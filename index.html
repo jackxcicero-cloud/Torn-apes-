@@ -156,25 +156,67 @@ P.extraInit = function () {
   const s = this.el.object3D;
   this.pieces = [];
   this.body = new T.Group(); s.add(this.body);
-  const FUR = 0x2f3b52;
-  mesh(new T.IcosahedronGeometry(.2,0), FUR, this.body, 0,-.33,-.1).scale.set(1.25,.95,.8);
-  [-.2,.2].forEach(x => mesh(ball(.085), FUR, this.body, x,-.24,-.08));
-  this.legs = new T.Group(); this.body.add(this.legs); // lower half of the body
-  mesh(new T.IcosahedronGeometry(.14,0), FUR, this.legs, 0,-.55,-.1);
+
+  // Stylized, rounded cartoon-zombie body. Kept centered on the camera
+  // so the existing VR body tracking and grab points continue to work.
+  const zombieMat = c => new T.MeshStandardMaterial({
+    color: c, roughness: 0.92, flatShading: false
+  });
+  const zombiePart = (geo, color, parent, x=0, y=0, z=0) => {
+    const part = new T.Mesh(geo, zombieMat(color));
+    part.position.set(x,y,z); parent.add(part); return part;
+  };
+  const oval = (parent, color, x,y,z, sx,sy,sz) => {
+    const part = zombiePart(new T.SphereGeometry(1, 20, 16), color, parent, x,y,z);
+    part.scale.set(sx,sy,sz); return part;
+  };
+  const skin = 0x789b55, skinLight = 0x9fbd70, skinDark = 0x526f3d;
+  const shirt = 0x536b78, shirtDark = 0x354956, pants = 0x514b43;
+
+  // Big rounded head, with a simple expressive cartoon face.
+  oval(this.body, skin, 0, -.015, -.045, .19,.205,.17);
+  oval(this.body, skinLight, -.105,.045,.075, .055,.07,.035);
+  oval(this.body, skinDark, .105,-.075,.075, .045,.06,.025);
+  oval(this.body, 0xe8dfbd, -.067,.025,.111, .043,.048,.025);
+  oval(this.body, 0x20251b, -.067,.025,.133, .018,.024,.012);
+  oval(this.body, 0xe8dfbd, .067,.025,.111, .043,.048,.025);
+  oval(this.body, 0x20251b, .067,.025,.133, .018,.024,.012);
+  oval(this.body, 0x39402d, 0,-.085,.116, .052,.018,.014);
+  oval(this.body, 0x9c6952, -.12,-.13,.045, .025,.035,.018);
+
+  // Short, chunky torso and a ragged shirt.
+  oval(this.body, shirt, 0,-.32,-.055, .205,.235,.135);
+  oval(this.body, shirtDark, 0,-.48,-.055, .17,.065,.12);
+  oval(this.body, 0x7b8d91, -.105,-.29,.055, .055,.12,.025);
+  oval(this.body, 0x7b8d91, .105,-.37,.055, .05,.085,.025);
+  oval(this.body, skin, -.205,-.31,-.035, .075,.105,.075);
+  oval(this.body, skin, .205,-.31,-.035, .075,.105,.075);
+  // Little patches and seams give the clothes some readable detail.
+  oval(this.body, 0xc2a66b, -.075,-.39,.075, .035,.025,.012);
+  oval(this.body, 0x293c45, .08,-.25,.075, .045,.018,.012);
+
+  // Lower body remains a separate group for the existing regrow/rip logic.
+  this.legs = new T.Group(); this.body.add(this.legs);
+  oval(this.legs, pants, 0,-.55,-.055, .17,.105,.12);
+  oval(this.legs, pants, -.105,-.69,-.055, .085,.16,.09);
+  oval(this.legs, pants, .105,-.69,-.055, .085,.16,.09);
+  oval(this.legs, 0x3a332d, -.105,-.81,.005, .105,.055,.14);
+  oval(this.legs, 0x3a332d, .105,-.81,.005, .105,.055,.14);
   for (const h of this.hands) {
     h.arm = new T.Group(); h.o.add(h.arm);
-    mesh(box(.08,.03,.09), SKIN, h.arm);
-    mesh(box(.06,.05,.24), SKIN, h.arm, 0,0,.17);
-    // Movable finger joints. Keep h.fingers as the visible meshes because
-    // the ripping system uses these meshes to find and grab individual fingers.
+    const palm = mesh(new T.SphereGeometry(1,16,12), 0x789b55, h.arm, 0,0,.015);
+    palm.scale.set(.052,.035,.09);
+    // Three rounded fingers plus one thumb. Joint order is preserved for
+    // trigger, grip, and A/X animation and for the existing grab system.
     h.fingers = [];
     h.fingerJoints = [];
-    const fingerXs = [-.032,-.011,.011,.032];
-    fingerXs.forEach(x => {
+    const fingerXs = [-.027,0,.027];
+    fingerXs.forEach((x, i) => {
       const joint = new T.Group();
-      joint.position.set(x, 0, -.045);
+      joint.position.set(x, 0, -.055);
       h.arm.add(joint);
-      const finger = mesh(box(.017,.018,.08), SKIN, joint, 0, 0, -.04);
+      const finger = mesh(new T.SphereGeometry(1,12,10), 0x789b55, joint, 0, 0, -.035);
+      finger.scale.set(.012,.014,.045);
       h.fingerJoints.push(joint);
       h.fingers.push(finger);
     });
@@ -271,15 +313,15 @@ P.extraTick = function (dt) {
 
     // The index finger is the finger nearest the thumb; the other three
     // fingers respond together to grip. The thumb responds to A/X.
-    const indexIndex = h.side === 'left' ? 3 : 0;
-    const gripIndices = h.side === 'left' ? [0,1,2] : [1,2,3];
+    const indexIndex = h.side === 'left' ? 2 : 0;
+    const gripIndices = [0,1,2].filter(i => i !== indexIndex);
     const smooth = Math.min(1, dt * 16);
     h.fingerJoints.forEach((joint, i) => {
       let targetX = 0;
       let targetY = 0;
       if (i === indexIndex) targetX = -trigger * 1.0;
-      else if (i < 4 && gripIndices.includes(i)) targetX = -grip * 1.0;
-      else if (i === 4) targetY = (h.side === 'left' ? 1 : -1) * thumbButton * .8;
+      else if (i < 3 && gripIndices.includes(i)) targetX = -grip * 1.0;
+      else if (i === 3) targetY = (h.side === 'left' ? 1 : -1) * thumbButton * .8;
       joint.rotation.x += (targetX - joint.rotation.x) * smooth;
       joint.rotation.y += (targetY - joint.rotation.y) * smooth;
     });
@@ -325,5 +367,3 @@ P.extraTick = function (dt) {
     <a-entity id="right" meta-touch-controls="hand: right; model: false"></a-entity>
   </a-entity>
 </a-scene>
-</body>
-</html>
