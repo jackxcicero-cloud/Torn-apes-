@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night Hunt</title>
+<script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+</head>
+<body>
+<script>
+const T = AFRAME.THREE, V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
+const mat = c => new T.MeshLambertMaterial({color:c, flatShading:true});
+const SKIN = 0x9a6b4f, BLOOD = 0x7a0000, BONE = 0xd8d0b8, VEIN = 0x3b1150;
+function mesh(geo, color, parent, x=0, y=0, z=0) {
+  const m = new T.Mesh(geo, mat(color)); m.position.set(x,y,z); parent.add(m); return m;
+}
+const box = (w,h,d) => new T.BoxGeometry(w,h,d), ball = r => new T.IcosahedronGeometry(r,1);
+
+// A torn-off head with veins; long = spine comes with it
+function makeHead(long) {
+  const g = new T.Group();
+  mesh(ball(.13), SKIN, g);
+  mesh(ball(.022), 0xffffff, g, -.045,.02,.12); mesh(ball(.022), 0xffffff, g, .045,.02,.12);
+  mesh(ball(.07), BLOOD, g, 0,-.11,0);
+  for (let i=0;i<8;i++) {
+    const v = mesh(box(.01,.14+Math.random()*.1,.01), i%2?VEIN:BLOOD, g, Math.random()*.12-.06,-.2,Math.random()*.1-.05);
+    v.rotation.z = Math.random()*.6-.3;
+  }
+  if (long) for (let i=0;i<10;i++) mesh(box(.07-i*.003,.035,.05), BONE, g, Math.sin(i*.6)*.02, -.15-i*.055, 0);
+  return g;
+}
+
+AFRAME.registerComponent('game', {
+  init() {
+    const s = this.el.object3D;
+    this.rig = document.getElementById('rig').object3D;
+    this.cam = document.getElementById('cam').object3D;
+    this.msg = document.getElementById('msg');
+    this.hands = ['left','right'].map(side => {
+      const el = document.getElementById(side);
+      const h = {el, side, o: el.object3D, prev: null, alive: true};
+      el.addEventListener('triggerdown', () => this.dead ? this.reset() : this.regen && this.regen());
+      return h;
+    });
+    for (let i=0;i<60;i++) {
+      const a = Math.random()*6.28, r = 4+Math.random()*22, x = Math.cos(a)*r, z = Math.sin(a)*r;
+      mesh(new T.CylinderGeometry(.2,.35,5,6), 0x2b211c, s, x,2.5,z);
+      mesh(new T.ConeGeometry(1.4,3,6), 0x0f2418, s, x,5.5,z);
+    }
+    const m = this.monster = new T.Group(); s.add(m);
+    mesh(box(.5,1.1,.3), 0x050505, m, 0,1.3,0);
+    mesh(ball(.25), 0x111111, m, 0,2.1,0);
+    [-.09,.09].forEach(x => mesh(ball(.04), 0xff0000, m, x,2.14,.23).material.emissive.set(0xff0000));
+    [-.4,.4].forEach(x => mesh(box(.12,1.4,.12), 0x080808, m, x,1.2,.1));
+    [-.15,.15].forEach(x => mesh(box(.15,.8,.15), 0x080808, m, x,.4,0));
+    this.trophy = null;
+    if (this.extraInit) this.extraInit();
+    this.reset();
+  },
+  reset() {
+    this.dead = false; this.wait = 6; this.vel = V();
+    this.rig.position.set(0,-.6,0);
+    this.monster.position.set(0,0,-15);
+    if (this.trophy) { this.el.object3D.remove(this.trophy); this.trophy = null; }
+    this.msg.setAttribute('value','RUN. Push off the ground with your hands.');
+    if (this.regen) this.regen();
+  },
+  die() {
+    this.dead = true; this.deadTime = 0;
+    const head = this.cam.getWorldPosition(V());
+    const dir = this.cam.getWorldDirection(V()).negate().setY(0).normalize();
+    this.monster.position.set(head.x+dir.x*1.1, 0, head.z+dir.z*1.1);
+    this.monster.lookAt(head.x,0,head.z);
+    this.trophy = makeHead(true); this.el.object3D.add(this.trophy);
+    this.from = head.clone().addScaledVector(dir,.6).add(V(0,-.6,0));
+    this.trophy.position.copy(this.from); this.trophy.lookAt(head);
+    this.msg.setAttribute('value','');
+  },
+  tick(time, ms) {
+    const dt = Math.min(ms/1000, .05), rig = this.rig.position;
+    const flash = document.getElementById('flash');
+    if (this.dead) {
+      this.deadTime += dt;
+      this.trophy.position.y = this.from.y + Math.min(this.deadTime*.6, .9);
+      flash.setAttribute('material','opacity', Math.max(0, .7-this.deadTime*.4));
+      if (this.deadTime > 2.5) this.msg.setAttribute('value','YOU DIED. Pull the trigger to retry.');
+      return;
+    }
+    flash.setAttribute('material','opacity',0);
+    let pushing = false;
+    for (const h of this.hands) {
+      const local = h.o.position.clone(), y = rig.y + local.y;
+      if (h.alive && h.prev && y < .12 && local.lengthSq() > 0) {
+        const step = h.prev.clone().sub(local);
+        this.vel.set(step.x/dt, 0, step.z/dt).clampLength(0,6);
+        rig.y = Math.min(rig.y + (.12-y), .6);
+        pushing = true;
+      }
+      h.prev = local;
+    }
+    rig.addScaledVector(this.vel, dt);
+    if (!pushing) { this.vel.multiplyScalar(1-1.5*dt); rig.y = Math.max(-.6, rig.y-1.5*dt); }
+    if (this.extraTick) this.extraTick(dt);
+    if ((this.wait -= dt) > 0) return;
+    this.msg.setAttribute('value','');
+    const p = this.cam.getWorldPosition(V()), mp = this.monster.position;
+    const to = V(p.x-mp.x, 0, p.z-mp.z), d = to.length();
+    mp.addScaledVector(to.normalize(), 1.7*dt);
+    this.monster.lookAt(p.x,0,p.z);
+    if (d < .9) this.die();
+  }
+});
+// PART 2: rip and regrow
+const P = AFRAME.components.game.Component.prototype;
+P.extraInit = function () {
+  const s = this.el.object3D;
+  this.pieces = [];
+  this.body = new T.Group(); s.add(this.body);
+  const FUR = 0x2f3b52;
+  mesh(new T.IcosahedronGeometry(.2,0), FUR, this.body, 0,-.33,-.1).scale.set(1.25,.95,.8);
+  [-.2,.2].forEach(x => mesh(ball(.085), FUR, this.body, x,-.24,-.08));
+  this.legs = new T.Group(); this.body.add(this.legs); // lower half of the body
+  mesh(new T.IcosahedronGeometry(.14,0), FUR, this.legs, 0,-.55,-.1);
+  for (const h of this.hands) {
+    h.arm = new T.Group(); h.o.add(h.arm);
+    mesh(box(.08,.03,.09), SKIN, h.arm);
+    mesh(box(.06,.05,.24), SKIN, h.arm, 0,0,.17);
+    h.fingers = [-.032,-.011,.011,.032,.055].map((x,i) =>
+      mesh(box(.017,.018,i==4?.055:.08), SKIN, h.arm, i==4?(h.side=='left'?.055:-.055):x, 0, i==4?0:-.085));
+    h.speed = 0; h.last = V();
+    h.el.addEventListener('gripdown', () => this.startGrab(h));
+    h.el.addEventListener('gripup', () => {
+      h.grab = null;
+      this.pieces.forEach(q => { if (q.holder === h) q.holder = null; });
+    });
+  }
+};
+// point relative to your head, turned the way you face
+P.bodyPoint = function (x,y,z) {
+  return V(x,y,z).applyAxisAngle(V(0,1,0), this.body.rotation.y).add(this.cam.getWorldPosition(V()));
+};
+P.startGrab = function (h) {
+  if (this.dead) return;
+  const at = h.o.getWorldPosition(V()), list = [];
+  const add = (key, socket, radius, pull, make, part) => {
+    if (this.pieces.some(q => q.key === key)) return;
+    const score = at.distanceTo(socket()) / radius;
+    if (score < 1) list.push({key, socket, pull, make, part, score});
+  };
+  for (const o of this.hands) {
+    if (o === h || !o.alive) continue;
+    o.fingers.forEach((f,i) => add(o.side+i, () => f.getWorldPosition(V()), .05, .15, () => f.clone(), f));
+    const x = o.side=='left' ? -.2 : .2;
+    add(o.side+'arm', () => this.bodyPoint(x,-.22,-.05), .2, .35, () => {
+      const c = o.arm.clone(); c.visible = true; return c;
+    }, o.arm);
+  }
+  add('head', () => this.bodyPoint(0,0,0), .25, .3, () => makeHead(h.speed > 1.5), null);
+  add('half', () => this.bodyPoint(0,-.52,-.08), .25, .35, () => this.legs.clone(), this.legs);
+  h.grab = list.sort((a,b) => a.score-b.score)[0];
+};
+P.rip = function (h, g) {
+  let piece = g.make();
+  if (g.key === 'half') {
+    const wrap = new T.Group(); piece.position.set(0,.55,.1); wrap.add(piece); piece = wrap;
+  } else piece.position.set(0,0,0);
+  this.el.object3D.add(piece); piece.position.copy(h.o.getWorldPosition(V()));
+  if (g.part) g.part.visible = false;
+  const owner = this.hands.find(o => g.key === o.side+'arm');
+  if (owner) owner.alive = false;
+  const strands = [0,1,2].map(i => mesh(new T.CylinderGeometry(.006,.006,1,4), i==2?VEIN:BLOOD, this.el.object3D));
+  const drops = Array.from({length:14}, () => {
+    const d = mesh(ball(.012), BLOOD, this.el.object3D);
+    d.position.copy(g.socket());
+    d.userData.v = V(Math.random()-.5, Math.random(), Math.random()-.5);
+    return d;
+  });
+  this.pieces.push({...g, piece, strands, drops, holder: h, vel: V()});
+  h.el.components['tracked-controls']?.controller?.gamepad?.hapticActuators?.[0]?.pulse(1, 200);
+};
+P.regen = function () {
+  if (!this.pieces) return;
+  const s = this.el.object3D;
+  this.pieces.forEach(q => {
+    s.remove(q.piece, ...q.strands, ...q.drops);
+    if (q.part) q.part.visible = true;
+  });
+  this.pieces = [];
+  this.hands.forEach(h => { h.alive = true; h.grab = null; });
+};
+P.extraTick = function (dt) {
+  const head = this.cam.getWorldPosition(V()), dir = this.cam.getWorldDirection(V());
+  this.body.position.copy(head);
+  this.body.rotation.y = Math.atan2(dir.x, dir.z);
+  for (const h of this.hands) {
+    const at = h.o.getWorldPosition(V());
+    h.speed = h.o.position.distanceTo(h.last) / dt;
+    h.last.copy(h.o.position);
+    if (h.grab && at.distanceTo(h.grab.socket()) > h.grab.pull) { this.rip(h, h.grab); h.grab = null; }
+  }
+  for (const q of this.pieces) {
+    const a = q.socket(), b = q.piece.position;
+    if (q.holder) b.copy(q.holder.o.getWorldPosition(V()));
+    else {
+      q.vel.y -= 5*dt; q.vel.multiplyScalar(.96);
+      b.addScaledVector(q.vel, dt);
+      const off = b.clone().sub(a);
+      if (off.length() > .55) { b.copy(a).add(off.setLength(.55)); q.vel.multiplyScalar(.5); }
+      b.y = Math.max(.05, b.y);
+    }
+    q.strands.forEach((st,i) => {
+      const end = b.clone().add(V((i-1)*.02,0,0)), d = end.clone().sub(a);
+      st.position.copy(a).add(end).multiplyScalar(.5);
+      st.scale.y = Math.max(.01, d.length());
+      st.quaternion.setFromUnitVectors(V(0,1,0), d.normalize());
+    });
+    q.drops.forEach(d => {
+      d.userData.v.y -= 4*dt;
+      d.position.addScaledVector(d.userData.v, dt);
+      if (d.position.y < .01) { d.position.y = .01; d.userData.v.set(0,0,0); }
+    });
+  }
+};
+</script>
+<a-scene game fog="type: exponential; color: #05070d; density: 0.09" background="color: #05070d">
+  <a-entity light="type: ambient; color: #8899bb; intensity: 1.2"></a-entity>
+  <a-entity light="type: directional; intensity: 0.6" position="2 6 1"></a-entity>
+  <a-plane rotation="-90 0 0" width="80" height="80" color="#1c2418"></a-plane>
+  <a-entity id="rig">
+    <a-camera id="cam" wasd-controls-enabled="false">
+      <a-plane id="flash" position="0 0 -0.2" width="2" height="2" material="color: #900; shader: flat; transparent: true; opacity: 0; depthTest: false"></a-plane>
+      <a-text id="msg" align="center" position="0 0.15 -1.2" width="1.6"></a-text>
+    </a-camera>
+    <a-entity id="left" meta-touch-controls="hand: left; model: false"></a-entity>
+    <a-entity id="right" meta-touch-controls="hand: right; model: false"></a-entity>
+  </a-entity>
+</a-scene>
+</body>
+</html>
