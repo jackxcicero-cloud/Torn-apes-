@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torn Apes</title>
+<script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+</head>
+<body>
+<script>
+const T = AFRAME.THREE, V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
+const mat = c => new T.MeshStandardMaterial({color:c, roughness:.78, metalness:.04, flatShading:false});
+const SKIN = 0x9a6b4f, BLOOD = 0x7a0000, BONE = 0xd8d0b8, VEIN = 0x3b1150;
+function mesh(geo, color, parent, x=0, y=0, z=0) {
+  const m = new T.Mesh(geo, mat(color)); m.position.set(x,y,z); parent.add(m); return m;
+}
+const box = (w,h,d) => new T.BoxGeometry(w,h,d), ball = r => new T.SphereGeometry(r,18,14);
+
+// A torn-off head with veins; long = spine comes with it
+function makeHead(long) {
+  const g = new T.Group();
+  mesh(ball(.13), SKIN, g);
+  mesh(ball(.022), 0xffffff, g, -.045,.02,.12); mesh(ball(.022), 0xffffff, g, .045,.02,.12);
+  mesh(ball(.07), BLOOD, g, 0,-.11,0);
+  for (let i=0;i<8;i++) {
+    const v = mesh(box(.01,.14+Math.random()*.1,.01), i%2?VEIN:BLOOD, g, Math.random()*.12-.06,-.2,Math.random()*.1-.05);
+    v.rotation.z = Math.random()*.6-.3;
+  }
+  if (long) for (let i=0;i<10;i++) mesh(box(.07-i*.003,.035,.05), BONE, g, Math.sin(i*.6)*.02, -.15-i*.055, 0);
+  return g;
+}
+
+function makeMonster(level=1) {
+  const g = new T.Group();
+  const crawler = level >= 2;
+  const hide = crawler ? 0x761c27 : 0x202a28;
+  const dark = crawler ? 0x3b1019 : 0x101416;
+  const flesh = crawler ? 0xa52b3b : 0x34433a;
+  const limb = (x,y,z,sx,sy,sz,rot=0) => {
+    const m = mesh(new T.CapsuleGeometry(.09, Math.max(.05, sy-.18), 8, 14), hide, g, x,y,z);
+    m.scale.set(sx/.09,1,sz/.09); m.rotation.z=rot; return m;
+  };
+  const torso=mesh(new T.CapsuleGeometry(.34,.7,10,18),dark,g,0,1.25,0);
+  torso.rotation.x=-.18;
+  const chest=mesh(new T.SphereGeometry(.34,24,18),hide,g,0,1.72,-.015); chest.scale.set(1.05,.9,.92);
+  const head=mesh(new T.SphereGeometry(.28,24,18),flesh,g,0,2.04,.1); head.scale.set(1,.9,.92);
+  // Deep mouth cavity and a hinged, hanging lower jaw.
+  const mouth=mesh(new T.SphereGeometry(.19,20,14),0x16070b,g,0,1.94,.34); mouth.scale.set(1.05,.72,.42);
+  const jaw=new T.Group(); jaw.position.set(0,1.88,.34); g.add(jaw);
+  const lower=mesh(new T.SphereGeometry(.19,20,14),crawler?0x81202d:hide,jaw,0,-.105,.035); lower.scale.set(1,.38,.48);
+  for(const x of [-.11,-.055,0,.055,.11]){
+    const tooth=mesh(new T.ConeGeometry(.026,.095,10),0xe9d9c7,g,x,1.91,.48); tooth.rotation.x=Math.PI;
+  }
+  for(const x of [-.13,.13]){
+    const e=mesh(new T.SphereGeometry(crawler?.045:.05,18,14),crawler?0xffb5a2:0xff382b,g,x,2.12,.31);
+    e.material.emissive.setHex(crawler?0x8c1422:0x55100a); e.material.emissiveIntensity=1.1;
+  }
+  for(const x of [-.42,.42]){
+    const shoulder=mesh(new T.SphereGeometry(.22,20,16),hide,g,x,1.55,0); shoulder.scale.set(1.15,1,.95);
+    limb(x*1.2,1.08,.04,.17,.95,.18,x<0?-.3:.3);
+    mesh(new T.SphereGeometry(.16,18,14),dark,g,x*1.22,.56,.1);
+    for(let k=0;k<4;k++) mesh(new T.ConeGeometry(.026,.16,8),flesh,g,x*1.22+(k-1.5)*.065,.43,.18).rotation.x=-.45;
+    limb(x*.48,.42,0,.18,.72,.18,x<0?-.1:.1);
+  }
+  if(crawler){
+    // Smooth fleshy ridges, tendrils and a long segmented vent-crawling body.
+    for(let i=0;i<6;i++){
+      const ridge=mesh(new T.SphereGeometry(.12,16,12),i%2?0x8d2634:0x54131e,g,Math.sin(i*.8)*.18,1.05-i*.15,-.22-i*.12);
+      ridge.scale.set(1.5,.6,1.2);
+    }
+    for(let i=0;i<4;i++){
+      const tendril=mesh(new T.CapsuleGeometry(.035,.42,8,12),0x4c111b,g,Math.sin(i*1.7)*.42,.9-i*.12,-.25);
+      tendril.rotation.z=(i-1.5)*.35;
+    }
+  }
+  g.userData.level=level; g.userData.jaw=jaw; g.userData.mouth=mouth;
+  return g;
+}
+
+AFRAME.registerComponent('game', {
+  init() {
+    const s = this.el.object3D;
+    this.rig = document.getElementById('rig').object3D;
+    this.cam = document.getElementById('cam').object3D;
+    this.msg = document.getElementById('msg');
+    this.hands = ['left','right'].map(side => {
+      const el = document.getElementById(side);
+      const h = {el, side, o: el.object3D, prev: null, alive: true};
+      el.addEventListener('triggerdown', () => this.dead ? this.reset() : this.regen && this.regen());
+      return h;
+    });
+    for (let i=0;i<60;i++) {
+      const a = Math.random()*6.28, r = 4+Math.random()*22, x = Math.cos(a)*r, z = Math.sin(a)*r;
+      mesh(new T.CylinderGeometry(.2,.35,5,6), 0x2b211c, s, x,2.5,z);
+      mesh(new T.ConeGeometry(1.4,3,6), 0x0f2418, s, x,5.5,z);
+    }
+    this.level = 1;
+    const m = this.monster = makeMonster(1); s.add(m);
+    // A dedicated tree marks the hidden route to Level 2.
+    this.levelTree = new T.Group(); this.levelTree.position.set(5,0,-12); s.add(this.levelTree);
+    mesh(new T.CylinderGeometry(.28,.42,5,7),0x39291e,this.levelTree,0,2.5,0);
+    mesh(new T.ConeGeometry(2.0,3.2,7),0x173d28,this.levelTree,0,5.0,0);
+    mesh(new T.ConeGeometry(1.55,2.6,7),0x205238,this.levelTree,0,6.0,0);
+    const levelButton=mesh(new T.CylinderGeometry(.15,.18,.07,20),0x4a5148,this.levelTree,0,.34,.39);
+    levelButton.rotation.x=Math.PI/2; levelButton.material.roughness=.95;
+    const buttonInset=mesh(new T.CircleGeometry(.105,20),0x6a493c,this.levelTree,0,.34,.432);
+    buttonInset.material.emissive.setHex(0x24110d); buttonInset.material.emissiveIntensity=.12;
+    const buttonSpots=[[-12,-9],[13,-17],[-18,7],[8,20],[22,4],[ -5,25]];
+    const chosen=buttonSpots[Math.floor(Math.random()*buttonSpots.length)];
+    this.levelTree.position.set(chosen[0],0,chosen[1]);
+    this.levelButtonPoint=V(chosen[0],.34,chosen[1]+.43);
+
+    // LEVEL 2: a compact safe room connected to a crawlspace vent network.
+    // Everything is built in its own world-space group so Level 1 is untouched.
+    this.level2Root = new T.Group();
+    this.level2Root.position.set(100,0,100);
+    s.add(this.level2Root);
+    this.level2Panels = [];
+    this.level2Loot = [];
+    this.level2Mimics = [];
+    this.level2Shots = [];
+    this.cookieDough = 0;
+    this.carriedLoot = 0;
+    this.level2Occluders = [];
+    const L = this.level2Root;
+    const wall = (w,h,d,x,y,z,c=0x59616b) => mesh(box(w,h,d),c,L,x,y,z);
+    const floorMat=0x343b43, metal=0x65717b, darkMetal=0x252d35;
+    // Starting room: intentionally small and completely safe.
+    wall(4,.16,4,0,-.08,0,floorMat); wall(4,.12,4,0,2.45,0,0x252b33);
+    wall(.14,2.45,4,-2,1.22,0); wall(.14,2.45,4,2,1.22,0);
+    wall(1.3,2.45,.14,-1.35,1.22,2); wall(1.3,2.45,.14,1.35,1.22,2);
+    wall(1.4,.65,.14,0,2.12,2);
+    wall(1.4,.65,.14,0,.33,2);
+    wall(1.32,2.45,.14,-1.34,1.22,-2.0,0x3e4852);
+    wall(1.32,2.45,.14,1.34,1.22,-2.0,0x3e4852);
+    wall(1.36,.65,.14,0,2.12,-2.0,0x3e4852);
+    wall(1.36,.65,.14,0,.33,-2.0,0x3e4852);
+    // The start-room vent grille is breakable by touching it with either hand.
+    const entryPanel=mesh(box(2.15,1.25,.09),metal,L,0,1.12,-1.92);
+    entryPanel.material.metalness=.7; entryPanel.material.roughness=.5;
+    this.level2Panels.push({mesh:entryPanel,kind:'entry'});
+    // Narrow, low vent tunnel. Its low ceiling encourages crawling.
+    wall(2.6,.16,22,0,-.08,-12.5,floorMat);
+    wall(2.6,.16,22,0,2.05,-12.5,darkMetal);
+    // Side walls are split to leave openings into the two loot rooms.
+    const rightA=wall(.14,2.0,4.1,1.3,.98,-4.55,metal);
+    const rightB=wall(.14,2.0,13.3,1.3,.98,-14.35,metal);
+    const leftA=wall(.14,2.0,10.8,-1.3,.98,-7.9,metal);
+    const leftB=wall(.14,2.0,6.3,-1.3,.98,-17.85,metal);
+    this.level2Occluders.push(rightA,rightB,leftA,leftB);
+    for(let z=-3;z>=-22;z-=2.2){
+      const rib=mesh(box(2.58,.07,.07),0x77828b,L,0,1.88,z);
+      rib.material.metalness=.65;
+    }
+    // Two loot rooms branch off the vent. Once inside, the hunter cannot enter.
+    const makeLootRoom=(cx,cz,side)=>{
+      wall(4,.14,4,cx,-.08,cz,floorMat); wall(4,.12,4,cx,2.42,cz,0x303943);
+      wall(.14,2.4,4,cx+side*2,1.2,cz);
+      wall(4,2.4,.14,cx,1.2,cz-2);
+      wall(4,2.4,.14,cx,1.2,cz+2);
+      // Wall facing the vent is split around a doorway.
+      wall(.14,2.4,1.25,cx-side*2,1.2,cz-1.38);
+      wall(.14,2.4,1.25,cx-side*2,1.2,cz+1.38);
+      wall(.14,.65,.5,cx-side*2,2.08,cz);
+      const panel=mesh(box(.12,1.15,1.45),0x7b8992,L,cx-side*1.97,1.05,cz);
+      panel.material.metalness=.75;
+      this.level2Panels.push({mesh:panel,kind:'room'});
+    };
+    makeLootRoom(3.65,-7,1);
+    makeLootRoom(-3.65,-14,-1);
+    // Furnished safe rooms: padded benches, shelves, crates, lamps, pipes and warning panels.
+    const furnishRoom=(cx,cz,side)=>{
+      const bench=mesh(box(1.35,.16,.48),0x394d59,L,cx+side*.55,.48,cz+.72);
+      mesh(box(1.25,.22,.42),0x795b4b,L,cx+side*.55,.65,cz+.72);
+      for(const dx of [-.5,.5]) mesh(new T.CylinderGeometry(.035,.045,.42,12),0x46515a,L,cx+side*.55+dx,.22,cz+.72);
+      mesh(box(.55,.08,.32),0x687d86,L,cx-side*.55,.92,cz-.65);
+      for(let n=0;n<3;n++) mesh(new T.SphereGeometry(.075,16,12),[0xd7a64a,0x7aa7a0,0x9a829c][n],L,cx-side*.72+n*.16,1.05,cz-.65);
+      const lamp=mesh(new T.SphereGeometry(.11,18,14),0xe9c77c,L,cx,1.95,cz-.7);
+      lamp.material.emissive.setHex(0x8a5b22); lamp.material.emissiveIntensity=.6;
+      const light=new T.PointLight(0xffc978,1.1,5); light.position.set(cx,1.9,cz-.7); L.add(light);
+      mesh(box(.5,.55,.5),0x5d493b,L,cx+side*.9,.28,cz-.85);
+      mesh(box(.54,.08,.54),0x92775d,L,cx+side*.9,.58,cz-.85);
+    };
+    furnishRoom(3.65,-7,1); furnishRoom(-3.65,-14,-1);
+    // Vent network detail: larger rounded pipe runs, grates, bolts and low amber guide lights.
+    for(const side of [-1,1]){
+      const pipe=mesh(new T.CylinderGeometry(.075,.075,20,16),0x59646d,L,side*1.12,1.72,-12.5);
+      pipe.rotation.x=Math.PI/2; pipe.material.metalness=.72; pipe.material.roughness=.38;
+      for(let z=-4;z>=-21;z-=4){
+        const guide=mesh(new T.SphereGeometry(.055,16,12),0xe5a64d,L,side*.92,.38,z);
+        guide.material.emissive.setHex(0x754016); guide.material.emissiveIntensity=.8;
+      }
+    }
+
+    const addLoot=(x,y,z,value,color,shape='orb')=>{
+      const g=new T.Group(); L.add(g); g.position.set(x,y,z);
+      let item;
+      if(shape==='box') item=mesh(box(.24,.18,.2),color,g,0,0,0);
+      else item=mesh(new T.IcosahedronGeometry(.14,1),color,g,0,0,0);
+      item.material.emissive.setHex(color); item.material.emissiveIntensity=.22;
+      this.level2Loot.push({root:g,value,kind:'cash'});
+    };
+    // Ordinary loot: bring it back to the starting room to bank it.
+    addLoot(2.8,.28,-6.2,8,0xe6b84b);
+    addLoot(4.4,.3,-8.1,12,0x5bd2c6,'box');
+    addLoot(-3.0,.28,-13.1,10,0x8ca9ff);
+    // A clearly toy-like zapper can be picked up and used to stun the crawler.
+    const weaponRoot=new T.Group(); L.add(weaponRoot); weaponRoot.position.set(-4.4,.35,-15.1);
+    mesh(box(.34,.13,.2),0x324b62,weaponRoot,0,0,0);
+    mesh(box(.12,.23,.12),0x24313d,weaponRoot,0,-.14,.015);
+    mesh(new T.CylinderGeometry(.055,.055,.16,10),0x42dfff,weaponRoot,0,0,-.13).rotation.x=Math.PI/2;
+    this.level2Loot.push({root:weaponRoot,value:0,kind:'weapon'});
+    // Mimic chest disguised among the loot. It is harmless until a hand reaches it.
+    const mimic=new T.Group(); L.add(mimic); mimic.position.set(4.55,.25,-6.45);
+    const mimicBase=mesh(new T.IcosahedronGeometry(.22,1),0xe6b84b,mimic,0,0,0);
+    mimicBase.material.emissive.setHex(0x614600); mimicBase.material.emissiveIntensity=.35;
+    const mimicLid=new T.Group(); mimic.add(mimicLid); mimicLid.position.set(0,-.04,.12); mimicLid.visible=false;
+    mesh(box(.3,.075,.06),0x171719,mimicLid,0,0,.08);
+    for(const x of [-.105,-.035,.035,.105]){
+      const tooth=mesh(new T.ConeGeometry(.025,.085,5),0xf0e4c9,mimicLid,x,-.005,.12); tooth.rotation.x=Math.PI;
+    }
+    this.level2Mimics.push({root:mimic,lid:mimicLid,shell:mimicBase,used:false,bite:0});
+    // Vent crawler stays in the duct network and only pursues a visible player.
+    this.ventMonster=makeMonster(2); this.ventMonster.scale.setScalar(.56);
+    this.ventMonster.position.set(0,.55,-27); this.ventMonster.rotation.x=Math.PI/2;
+    L.add(this.ventMonster);
+    this.ventMonster.visible=false;
+    this.level2Active=false;
+    // lobby room
+    const room = new T.Group(); room.position.x = 200; s.add(room);
+    mesh(box(10,.1,10), 0x555066, room, 0,-.06,0);
+    mesh(box(10,.1,10), 0x222230, room, 0,5,0);
+    [-5,5].forEach(v => { mesh(box(.2,5,10), 0x6b6480, room, v,2.5,0); mesh(box(10,5,.2), 0x5d5772, room, 0,2.5,v); });
+    // Side-wall mirror: tall panel starts exactly at floor height, away from the button.
+    mesh(box(.12,3.0,2.15),0x171e2b,room,-4.82,1.5,-.55);
+    const mirrorGlass=mesh(box(.035,2.82,1.97),0x647b8a,room,-4.745,1.41,-.55);
+    mirrorGlass.material.transparent=true; mirrorGlass.material.opacity=.38; mirrorGlass.material.metalness=.85; mirrorGlass.material.roughness=.12;
+    for(const z of [-1.62,.52]) mesh(box(.12,3.08,.09),0xc0a36a,room,-4.70,1.54,z);
+    mesh(box(.12,.09,2.2),0xc0a36a,room,-4.70,3.04,-.55);
+    this.mirrorBody=null; this.mirrorHands=[];
+    mesh(box(1.4,2.6,.1), 0x4a2e1c, room, -2.5,1.3,4.85); // door
+    mesh(ball(.07), 0xd4af37, room, -2,1.2,4.75);
+    mesh(box(1.4,.7,.6), 0x333333, room, 3,.35,-4.4); // computer
+    mesh(box(.9,.6,.08), 0x111111, room, 3,1.1,-4.5);
+    mesh(box(.8,.5,.02), 0x1f8f4a, room, 3,1.1,-4.45).material.emissive.set(0x0f5f30);
+    // MAIN GAME button on a stand
+    mesh(new T.CylinderGeometry(.2,.3,.5,8), 0x333344, room, 0,.25,-2);
+    const btn = mesh(new T.CylinderGeometry(.18,.18,.12,16), 0xdd1111, room, 0,.56,-2);
+    btn.material.emissive.set(0x550000);
+    // decorations
+    mesh(box(4,.02,4), 0x7a1f2b, room, 0,0,0); // rug
+    mesh(box(1,.5,2.4), 0x2e5d4e, room, -4.3,.25,0); mesh(box(.3,1.1,2.4), 0x2e5d4e, room, -4.75,.55,0); // couch
+    for (const y of [1.2,2]) {
+      mesh(box(.3,.08,2.5), 0x5a3b22, room, 4.75,y,1);
+      for (let i=0;i<5;i++) mesh(box(.2,.2+Math.random()*.3,.2), [0xd4af37,0x3a7bd5,0xc0392b][i%3], room, 4.75,y+.2,i*.45+.1);
+    }
+    for (const x of [-4.2,-3.4]) mesh(new T.CylinderGeometry(.35,.35,.9,10), 0x7a5230, room, x,.45,-4.2); // barrels
+    for (let i=0;i<5;i++) mesh(new T.TorusGeometry(.14,.04,6,10,2), 0xffd21f, room, -4.2+i*.07,.95,-4.2).rotation.y = i; // bananas
+    for (const x of [-3,0,3]) mesh(box(1.2,.05,.4), 0xfff2cc, room, x,4.9,0).material.emissive.set(0xfff2cc);
+    const lamp = new T.PointLight(0xffe0b0, 30); lamp.position.set(0,4,0); room.add(lamp);
+    // Extra lobby furnishing and trim to make the hub feel lived-in.
+    for(const x of [-3.5,3.5]){
+      mesh(box(1.4,.12,.55),0x71513a,room,x,.72,2.2);
+      for(const dx of [-.55,.55]) mesh(new T.CylinderGeometry(.045,.055,.7,12),0x4b3529,room,x+dx,.35,2.2);
+      mesh(box(1.25,.1,.48),0x9b7654,room,x,.84,2.2);
+    }
+    for(let i=0;i<4;i++){
+      const pot=mesh(new T.CylinderGeometry(.2,.16,.35,18),0x665047,room,-3.9+i*.48, .18,-1.7);
+      const leaf=mesh(new T.SphereGeometry(.24,18,14),0x3f7550,room,-3.9+i*.48,.52,-1.7); leaf.scale.set(.7,1.3,.7);
+    }
+    for(const x of [-4.8,4.8]){
+      const trim=mesh(box(.06,4.8,.08),0xc3a879,room,x,2.5,0); trim.material.metalness=.45;
+    }
+    const torch = new T.SpotLight(0xfff4d6, 30, 25, .5, .5, 1);
+    this.cam.add(torch, torch.target); torch.target.position.set(0,0,-1);
+    this.trophy = null;
+    if (this.extraInit) this.extraInit();
+    this.reset();
+  },
+  reset() {
+    this.dead = false; this.inLobby = true; this.vel = V(); this.verticalVel=0;
+    this.rig.position.set(200,-.6,2);
+    this.monster.position.set(0,0,-30);
+    if (this.trophy) { this.el.object3D.remove(this.trophy); this.trophy = null; }
+    this.msg.setAttribute('value','LOBBY. Touch the red button to play.');
+    this.level=1; this.level2Active=false;
+    this.monster.visible=true; this.monster.scale.setScalar(1);
+    if(this.ventMonster) this.ventMonster.visible=false;
+    if(this.level2Panels) this.level2Panels.forEach(p=>p.mesh.visible=true);
+    if(this.level2Loot) this.level2Loot.forEach(item=>item.root.visible=true);
+    if(this.level2Mimics) this.level2Mimics.forEach(m=>{m.used=false;m.bite=0;m.lid.rotation.x=0;m.lid.visible=false;m.root.scale.setScalar(1);m.shell.material.color.setHex(0xe6b84b);m.shell.material.emissive.setHex(0x614600);});
+    this.deadMonster=null;
+    if(this.levelTree){
+      const spots=[[-12,-9],[13,-17],[-18,7],[8,20],[22,4],[-5,25]];
+      const spot=spots[Math.floor(Math.random()*spots.length)];
+      this.levelTree.position.set(spot[0],0,spot[1]);
+      this.levelButtonPoint=V(spot[0],.34,spot[1]+.43);
+    }
+    if(this.level2Shots) this.level2Shots.forEach(q=>this.el.object3D.remove(q.mesh));
+    if(this.level2Shots) this.level2Shots=[];
+    this.carriedLoot=0;
+    this.hands.forEach(h=>{h.weapon=false;h.fireLatch=false;if(h.weaponModel){h.arm.remove(h.weaponModel);h.weaponModel=null;}});
+    if (this.regen) this.regen();
+  },
+  die() {
+    if(this.regen) this.regen();
+    this.hands.forEach(h=>{h.alive=true;if(h.arm)h.arm.visible=true;});
+    this.dead = true; this.deadTime = 0;
+    const head = this.cam.getWorldPosition(V());
+    const dir = this.cam.getWorldDirection(V()).negate().setY(0).normalize();
+    this.deadMonster=this.monster;
+    this.killMonsterStart = this.monster.position.clone();
+    this.killMonsterRotation = this.monster.rotation.clone();
+    this.killMonsterBaseScale=this.monster.scale.x;
+    // Place the monster's face at the player's upper-body height, not at floor level.
+    this.monster.position.set(head.x+dir.x*.85, head.y-1.35, head.z+dir.z*.85);
+    this.monster.lookAt(head.x,head.y-.35,head.z);
+    this.killMonsterTarget = this.monster.position.clone();
+    this.msg.setAttribute('value','');
+  },
+  startLevel2() {
+    this.level=2; this.level2Active=true; this.dead=false;
+    this.vel.set(0,0,0); this.verticalVel=0; this.rig.position.set(100,-.6,101);
+    this.monster.visible=false; this.ventMonster.visible=true;
+    this.ventMonster.position.set(0,.55,-27); this.ventMonster.rotation.set(Math.PI/2,0,0);
+    this.carriedLoot=0;
+    this.msg.setAttribute('value','LEVEL 2: BREAK THE VENT GRILLE. ROOMS ARE SAFE. BRING LOOT BACK FOR COOKIE DOUGH.');
+  },
+  tickLevel2(dt) {
+    const root=this.level2Root, p=this.cam.getWorldPosition(V());
+    const local=V(p.x-root.position.x,p.y-root.position.y,p.z-root.position.z);
+    const safeStart=Math.abs(local.x)<1.85 && local.z>-.1 && local.z<1.9;
+    const safeA=local.x>1.55 && local.x<5.65 && local.z>-9.0 && local.z<-5.0;
+    const safeB=local.x<-1.55 && local.x>-5.65 && local.z>-16.0 && local.z<-12.0;
+    const safe=safeStart||safeA||safeB;
+    // Break vent panels by reaching them with a hand.
+    for(const panel of this.level2Panels){
+      if(!panel.mesh.visible) continue;
+      const pos=panel.mesh.getWorldPosition(V());
+      if(this.hands.some(h=>h.o.getWorldPosition(V()).distanceTo(pos)<.58)){
+        panel.mesh.visible=false;
+        this.msg.setAttribute('value',panel.kind==='entry'?'VENT OPEN. CRAWL THROUGH.':'VENT BROKEN. LOOT ROOM AHEAD.');
+      }
+    }
+    // Pick up loot and the toy zapper by reaching toward it.
+    for(const item of this.level2Loot){
+      if(!item.root.visible) continue;
+      const pos=item.root.getWorldPosition(V());
+      const holder=this.hands.find(h=>h.o.getWorldPosition(V()).distanceTo(pos)<.42);
+      if(holder){
+        item.root.visible=false;
+        if(item.kind==='weapon'){
+          holder.weapon=true;
+          const zap= new T.Group(); holder.arm.add(zap); zap.position.set(0,-.015,-.11);
+          mesh(box(.19,.07,.22),0x324b62,zap,0,0,0);
+          mesh(new T.CylinderGeometry(.04,.04,.13,8),0x42dfff,zap,0,0,-.12).rotation.x=Math.PI/2;
+          holder.weaponModel=zap;
+          this.msg.setAttribute('value','ZAP TOOL FOUND. PRESS THE TRIGGER TO STUN THE VENT CRAWLER.');
+        } else {
+          this.carriedLoot+=item.value;
+          this.msg.setAttribute('value','LOOT FOUND: +'+item.value+' CARRYING COOKIE DOUGH. RETURN TO THE START ROOM TO BANK IT.');
+        }
+      }
+    }
+    // Mimic only attacks when a hand reaches it; the hand is hidden until banking.
+    for(const m of this.level2Mimics){
+      if(m.used) continue;
+      const pos=m.root.getWorldPosition(V());
+      const hand=this.hands.find(h=>h.alive && h.o.getWorldPosition(V()).distanceTo(pos)<.62);
+      if(hand){
+        m.used=true; m.bite=.32; m.lid.visible=true; m.shell.material.color.setHex(0x34434a); m.shell.material.emissive.setHex(0x0b1117); m.root.scale.setScalar(1.25);
+        hand.alive=false; if(hand.arm) hand.arm.visible=false;
+        this.msg.setAttribute('value','MIMIC! IT SNATCHED YOUR HAND. GET BACK TO THE SAFE ROOM TO RECOVER.');
+      }
+      if(m.bite>0){m.bite=Math.max(0,m.bite-dt);m.lid.rotation.x=-Math.sin((.32-m.bite)/.32*Math.PI)*1.15;}
+    }
+    // Banking is automatic when you return to the little starting room.
+    if(safeStart && this.carriedLoot>0){
+      this.cookieDough+=this.carriedLoot; this.carriedLoot=0;
+      this.hands.forEach(h=>{h.alive=true;if(h.arm)h.arm.visible=true;});
+      this.msg.setAttribute('value','BANKED! COOKIE DOUGH: '+this.cookieDough+'. HEAD BACK INTO THE VENTS.');
+    }
+    // The vent crawler patrols until it has a clear line of sight.
+    const monster=this.ventMonster, mp=monster.position;
+    if(!this.ventPatrolDir) this.ventPatrolDir=-1;
+    if(!safe){
+      const target=V(local.x,local.y,local.z);
+      const to=target.clone().sub(mp), dist=to.length();
+      const forward=V(0,0,this.ventPatrolDir);
+      const sees=dist<8 && forward.dot(to.clone().normalize())>.18;
+      if(sees){
+        to.y=0; if(to.lengthSq()>.001) mp.addScaledVector(to.normalize(),1.45*dt);
+        monster.rotation.set(Math.PI/2,Math.atan2(to.x,to.z),0);
+      } else {
+        mp.z+=this.ventPatrolDir*.48*dt;
+        if(mp.z<-27) this.ventPatrolDir=1;
+        if(mp.z>-3.2) this.ventPatrolDir=-1;
+        monster.rotation.set(Math.PI/2,this.ventPatrolDir<0?0:Math.PI,0);
+      }
+      if(sees && dist<.85){
+        if(this.regen) this.regen();
+        this.hands.forEach(h=>{h.alive=true;if(h.arm)h.arm.visible=true;});
+        this.dead=true; this.deadTime=0; this.deadMonster=monster;
+        this.killMonsterBaseScale=monster.scale.x;
+        this.killMonsterTarget=V(local.x,local.y-.25,local.z+.4);
+        this.msg.setAttribute('value','THE VENT CRAWLER CAUGHT YOU. PULL A TRIGGER TO RETRY.');
+      }
+    }
+    // Trigger-fired energy pulses can briefly stun the crawler.
+    const xr=this.el.sceneEl.renderer && this.el.sceneEl.renderer.xr;
+    const session=xr&&xr.getSession?xr.getSession():null;
+    const sources=session?Array.from(session.inputSources||[]):[];
+    for(const h of this.hands){
+      const src=sources.find(v=>v.handedness===h.side&&v.gamepad);
+      const pressed=!!(src&&src.gamepad.buttons[0]&&src.gamepad.buttons[0].pressed);
+      if(h.weapon&&pressed&&!h.fireLatch){
+        h.fireLatch=true;
+        const origin=h.o.getWorldPosition(V()), direction=this.cam.getWorldDirection(V()).normalize();
+        const orb=mesh(new T.SphereGeometry(.075,10,8),0x4beaff,this.el.object3D);
+        orb.material.emissive.set(0x19cfff); orb.position.copy(origin);
+        this.level2Shots.push({mesh:orb,velocity:direction.multiplyScalar(8),life:1.5});
+      }
+      if(!pressed) h.fireLatch=false;
+    }
+    for(let i=this.level2Shots.length-1;i>=0;i--){
+      const shot=this.level2Shots[i]; shot.life-=dt; shot.mesh.position.addScaledVector(shot.velocity,dt);
+      if(shot.mesh.position.distanceTo(monster.getWorldPosition(V()))<.55){
+        monster.userData.stunnedUntil=performance.now()+2200;
+        this.msg.setAttribute('value','VENT CRAWLER STUNNED. MOVE!'); shot.life=0;
+      }
+      if(shot.life<=0){this.el.object3D.remove(shot.mesh);this.level2Shots.splice(i,1);}
+    }
+    if(monster.userData.stunnedUntil && performance.now()<monster.userData.stunnedUntil){
+      monster.visible=false;
+    } else monster.visible=true;
+    // Keep the HUD useful without constantly replacing important messages.
+    if(!this.dead && Math.random()<.025){
+      this.msg.setAttribute('value','COOKIE DOUGH: '+this.cookieDough+'  |  CARRYING: '+this.carriedLoot+(safe?'  |  SAFE ROOM':'  |  IN THE VENTS'));
+    }
+  },
+  tick(time, ms) {
+    const dt = Math.min(ms/1000, .05), rig = this.rig.position;
+    const flash = document.getElementById('flash');
+    if (this.dead) {
+      this.deadTime += dt;
+      // Short, non-graphic lunge: the monster folds down toward the avatar's
+      // head/torso height so the animation lines up with the new rounded model.
+      const t=Math.min(this.deadTime/.42,1);
+      const attacker=this.deadMonster||this.monster;
+      attacker.position.lerp(this.killMonsterTarget,t);
+      attacker.rotation.x += (Math.sin(this.deadTime*13)*.035-attacker.rotation.x)*Math.min(1,dt*8);
+      if(attacker.userData.jaw){
+        const bite=Math.abs(Math.sin(this.deadTime*10));
+        attacker.userData.jaw.rotation.x=-.75-bite*.55;
+        attacker.userData.jaw.rotation.z=Math.sin(this.deadTime*5)*.08;
+      }
+      attacker.scale.setScalar((this.killMonsterBaseScale||1)*(1+Math.sin(Math.min(1,this.deadTime/.42)*Math.PI)*.07));
+      flash.setAttribute('material','opacity', Math.max(0, .62-this.deadTime*.5));
+      if (this.deadTime > 1.1) this.msg.setAttribute('value',this.level2Active?'THE CRAWLER DRAGGED YOU INTO THE DARK. PULL A TRIGGER TO RETRY.':'CAUGHT. Pull a trigger to retry.');
+      return;
+    }
+    flash.setAttribute('material','opacity',0);
+    let pushing = false;
+    for (const h of this.hands) {
+      const world=h.o.getWorldPosition(V());
+      if(h.alive && h.prevWorld){
+        const handVelocity=h.prevWorld.clone().sub(world).multiplyScalar(1/Math.max(dt,.001));
+        // A planted hand below the chest acts as a temporary ground contact.
+        if(world.y < .18 && handVelocity.length()>.12){
+          const push=V(handVelocity.x,0,handVelocity.z).multiplyScalar(.72);
+          this.vel.add(V(push.x,0,push.z)).clampLength(0,7.5);
+          if(handVelocity.y>.15) this.verticalVel=Math.min(3.8,this.verticalVel+handVelocity.y*.42);
+          const lift=Math.max(0,.18-world.y);
+          rig.y=Math.min(rig.y+lift*.45,.25);
+          pushing=true;
+        }
+      }
+      h.prevWorld=world.clone();
+      h.prev=h.o.position.clone();
+    }
+    // Momentum carries after a push; stronger damping keeps movement controllable.
+    rig.addScaledVector(this.vel,dt);
+    if(!pushing) this.vel.multiplyScalar(Math.max(0,1-1.05*dt));
+    this.verticalVel=Math.max(-5,this.verticalVel-9.8*dt);
+    rig.y+=this.verticalVel*dt;
+    if(rig.y<-.6){rig.y=-.6;this.verticalVel=0;}
+    if (this.extraTick) this.extraTick(dt);
+    if (this.inLobby) {
+      const h = this.cam.getWorldPosition(V());
+      // walls
+      rig.x += T.MathUtils.clamp(h.x, 195.4, 204.6) - h.x;
+      rig.z += T.MathUtils.clamp(h.z, -4.6, 4.6) - h.z;
+      const button = V(200,.6,-2);
+      if (this.hands.some(n => n.o.getWorldPosition(V()).distanceTo(button) < .35)) { // press MAIN GAME
+        this.inLobby = false; this.wait = 15; this.vel.set(0,0,0);
+        rig.set(0,-.6,0); this.monster.position.set(0,0,-35);
+        this.msg.setAttribute('value','You have 15 seconds. RUN.');
+      }
+      return;
+    }
+    if(this.level2Active){ this.tickLevel2(dt); return; }
+    if ((this.wait -= dt) > 0) return;
+    this.msg.setAttribute('value','');
+    const p = this.cam.getWorldPosition(V());
+    if(this.level===1 && this.hands.some(h=>h.o.getWorldPosition(V()).distanceTo(this.levelButtonPoint)<.42)) {
+      this.startLevel2(); return;
+    }
+    const mp=this.monster.position;
+    const to = V(p.x-mp.x, 0, p.z-mp.z), d = to.length();
+    const speed=this.level>=2?2.05:1.4;
+    mp.addScaledVector(to.normalize(), speed*dt);
+    this.monster.lookAt(p.x,0,p.z);
+    if (d < .9) this.die();
+  }
+});
+// PART 2: rip and regrow
+const P = AFRAME.components.game.Component.prototype;
+P.extraInit = function () {
+  const s = this.el.object3D;
+  this.pieces = [];
+  this.body = new T.Group(); s.add(this.body);
+
+  // Stylized, rounded cartoon-zombie body. Kept centered on the camera
+  // so the existing VR body tracking and grab points continue to work.
+  const zombieMat = c => new T.MeshStandardMaterial({
+    color: c, roughness: 0.92, flatShading: false
+  });
+  const zombiePart = (geo, color, parent, x=0, y=0, z=0) => {
+    const part = new T.Mesh(geo, zombieMat(color));
+    part.position.set(x,y,z); parent.add(part); return part;
+  };
+  const oval = (parent, color, x,y,z, sx,sy,sz) => {
+    const part = zombiePart(new T.SphereGeometry(1, 20, 16), color, parent, x,y,z);
+    part.scale.set(sx,sy,sz); return part;
+  };
+  const skin = 0x789b55, skinLight = 0x9fbd70, skinDark = 0x526f3d;
+  const shirt = 0x536b78, shirtDark = 0x354956, pants = 0x514b43;
+
+  // Big rounded head, with a simple expressive cartoon face.
+  oval(this.body, skin, 0, -.015, -.045, .19,.205,.17);
+  oval(this.body, skinLight, -.105,.045,.075, .055,.07,.035);
+  oval(this.body, skinDark, .105,-.075,.075, .045,.06,.025);
+  oval(this.body, 0xe8dfbd, -.067,.025,.111, .043,.048,.025);
+  oval(this.body, 0x20251b, -.067,.025,.133, .018,.024,.012);
+  oval(this.body, 0xe8dfbd, .067,.025,.111, .043,.048,.025);
+  oval(this.body, 0x20251b, .067,.025,.133, .018,.024,.012);
+  oval(this.body, 0x39402d, 0,-.085,.116, .052,.018,.014);
+  oval(this.body, 0x9c6952, -.12,-.13,.045, .025,.035,.018);
+
+  // Short, chunky torso and a ragged shirt.
+  oval(this.body, shirt, 0,-.32,-.055, .205,.235,.135);
+  oval(this.body, shirtDark, 0,-.48,-.055, .17,.065,.12);
+  oval(this.body, 0x7b8d91, -.105,-.29,.055, .055,.12,.025);
+  oval(this.body, 0x7b8d91, .105,-.37,.055, .05,.085,.025);
+  oval(this.body, skin, -.205,-.31,-.035, .075,.105,.075);
+  oval(this.body, skin, .205,-.31,-.035, .075,.105,.075);
+  // Little patches and seams give the clothes some readable detail.
+  oval(this.body, 0xc2a66b, -.075,-.39,.075, .035,.025,.012);
+  oval(this.body, 0x293c45, .08,-.25,.075, .045,.018,.012);
+
+  // Articulated upper/lower arms: smooth capsule segments follow the tracked hands.
+  this.avatarArms=[];
+  for(const side of [-1,1]){
+    const upper=zombiePart(new T.CapsuleGeometry(.052,.22,8,16),skin,this.body,side*.22,-.24,-.045);
+    const fore=zombiePart(new T.CapsuleGeometry(.045,.2,8,16),skin,this.body,side*.25,-.28,-.045);
+    this.avatarArms.push({side,upper,fore});
+  }
+
+  // Lower body remains a separate group for the existing regrow/rip logic.
+  this.legs = new T.Group(); this.body.add(this.legs);
+  oval(this.legs, pants, 0,-.55,-.055, .17,.105,.12);
+  oval(this.legs, pants, -.105,-.69,-.055, .085,.16,.09);
+  oval(this.legs, pants, .105,-.69,-.055, .085,.16,.09);
+  oval(this.legs, 0x3a332d, -.105,-.81,.005, .105,.055,.14);
+  oval(this.legs, 0x3a332d, .105,-.81,.005, .105,.055,.14);
+  for (const h of this.hands) {
+    h.arm = new T.Group(); h.o.add(h.arm);
+    const palm = mesh(new T.SphereGeometry(1,16,12), 0x789b55, h.arm, 0,0,.015);
+    palm.scale.set(.052,.035,.09);
+    // Three rounded fingers plus one thumb. Joint order is preserved for
+    // trigger, grip, and A/X animation and for the existing grab system.
+    h.fingers = [];
+    h.fingerJoints = [];
+    const fingerXs = [-.027,0,.027];
+    fingerXs.forEach((x, i) => {
+      const joint = new T.Group();
+      joint.position.set(x, 0, -.055);
+      h.arm.add(joint);
+      const finger = mesh(new T.SphereGeometry(1,12,10), 0x789b55, joint, 0, 0, -.035);
+      finger.scale.set(.012,.014,.045);
+      h.fingerJoints.push(joint);
+      h.fingers.push(finger);
+    });
+    // Thumb sits on the outside edge of each hand.
+    const thumbX = h.side === 'left' ? .055 : -.055;
+    const thumbJoint = new T.Group();
+    thumbJoint.position.set(thumbX, 0, 0);
+    h.arm.add(thumbJoint);
+    const thumb = mesh(box(.017,.018,.055), SKIN, thumbJoint);
+    h.fingerJoints.push(thumbJoint);
+    h.fingers.push(thumb);
+    h.speed = 0; h.last = V();
+    h.el.addEventListener('gripdown', () => this.startGrab(h));
+    h.el.addEventListener('gripup', () => {
+      h.grab = null;
+      this.pieces.forEach(q => { if (q.holder === h) q.holder = null; });
+    });
+  }
+  // Live mirrored avatar proxy on the lobby mirror surface.
+  this.mirrorBody = this.body.clone(true);
+  s.add(this.mirrorBody);
+  this.mirrorHands = this.hands.map(h => { const clone=h.arm.clone(true); s.add(clone); return clone; });
+};
+// point relative to your head, turned the way you face
+P.bodyPoint = function (x,y,z) {
+  return V(x,y,z).applyAxisAngle(V(0,1,0), this.body.rotation.y).add(this.cam.getWorldPosition(V()));
+};
+P.startGrab = function (h) {
+  if (this.dead) return;
+  const at = h.o.getWorldPosition(V()), list = [];
+  const add = (key, socket, radius, pull, make, part) => {
+    if (this.pieces.some(q => q.key === key)) return;
+    const score = at.distanceTo(socket()) / radius;
+    if (score < 1) list.push({key, socket, pull, make, part, score});
+  };
+  for (const o of this.hands) {
+    if (o === h || !o.alive) continue;
+    o.fingers.forEach((f,i) => add(o.side+i, () => f.getWorldPosition(V()), .05, .15, () => f.clone(), f));
+    const x = o.side=='left' ? -.2 : .2;
+    add(o.side+'arm', () => this.bodyPoint(x,-.22,-.05), .2, .35, () => {
+      const c = o.arm.clone(); c.visible = true; return c;
+    }, o.arm);
+  }
+  add('head', () => this.bodyPoint(0,0,0), .25, .3, () => makeHead(h.speed > 1.5), null);
+  add('half', () => this.bodyPoint(0,-.52,-.08), .25, .35, () => this.legs.clone(), this.legs);
+  h.grab = list.sort((a,b) => a.score-b.score)[0];
+};
+P.rip = function (h, g) {
+  let piece = g.make();
+  if (g.key === 'half') {
+    const wrap = new T.Group(); piece.position.set(0,.55,.1); wrap.add(piece); piece = wrap;
+  } else piece.position.set(0,0,0);
+  this.el.object3D.add(piece); piece.position.copy(h.o.getWorldPosition(V()));
+  if (g.part) g.part.visible = false;
+  const owner = this.hands.find(o => g.key === o.side+'arm');
+  if (owner) owner.alive = false;
+  const strands = [0,1,2].map(i => mesh(new T.CylinderGeometry(.006,.006,1,4), i==2?VEIN:BLOOD, this.el.object3D));
+  const drops = Array.from({length:14}, () => {
+    const d = mesh(ball(.012), BLOOD, this.el.object3D);
+    d.position.copy(g.socket());
+    d.userData.v = V(Math.random()-.5, Math.random(), Math.random()-.5);
+    return d;
+  });
+  this.pieces.push({...g, piece, strands, drops, holder: h, vel: V()});
+  h.el.components['tracked-controls']?.controller?.gamepad?.hapticActuators?.[0]?.pulse(1, 200);
+};
+P.regen = function () {
+  if (!this.pieces) return;
+  const s = this.el.object3D;
+  this.pieces.forEach(q => {
+    s.remove(q.piece, ...q.strands, ...q.drops);
+    if (q.part) q.part.visible = true;
+  });
+  this.pieces = [];
+  this.hands.forEach(h => { h.alive = true; h.grab = null; if(h.arm) h.arm.visible=true; });
+};
+P.extraTick = function (dt) {
+  const head = this.cam.getWorldPosition(V()), dir = this.cam.getWorldDirection(V());
+  this.body.position.copy(head);
+  this.body.rotation.y = Math.atan2(dir.x, dir.z);
+  this.body.updateMatrixWorld(true);
+  if(this.avatarArms){
+    const inv=this.body.matrixWorld.clone().invert();
+    this.avatarArms.forEach((arm,i)=>{
+      const hand=this.hands[i];
+      const shoulder=V(arm.side*.2,-.22,-.02);
+      const target=hand.o.getWorldPosition(V()).applyMatrix4(inv);
+      const elbow=shoulder.clone().lerp(target,.52).add(V(0,-.035,0));
+      const setSegment=(obj,a,b)=>{
+        const delta=b.clone().sub(a); obj.position.copy(a).add(b).multiplyScalar(.5);
+        obj.quaternion.setFromUnitVectors(V(0,1,0),delta.clone().normalize());
+        obj.scale.y=Math.max(.25,delta.length()/.32);
+        obj.visible=hand.alive;
+      };
+      setSegment(arm.upper,shoulder,elbow); setSegment(arm.fore,elbow,target);
+    });
+  }
+  if(this.mirrorBody) {
+    const visible=this.inLobby;
+    this.mirrorBody.visible=visible;
+    this.mirrorBody.position.set(195.35,head.y,head.z);
+    this.mirrorBody.rotation.set(0,-this.body.rotation.y,0);
+    this.mirrorHands.forEach((clone,i)=>{
+      const hand=this.hands[i], hp=hand.o.getWorldPosition(V());
+      clone.visible=visible && hand.alive;
+      clone.position.set(195.35,hp.y,hp.z);
+      clone.rotation.set(hand.o.rotation.x,-hand.o.rotation.y,-hand.o.rotation.z);
+    });
+  }
+
+  // Read the active WebXR Touch controller inputs. In the standard Quest
+  // mapping: 0 = trigger, 1 = grip/squeeze, 3 = A (right) / X (left).
+  const xr = this.el.sceneEl.renderer && this.el.sceneEl.renderer.xr;
+  const session = xr && xr.getSession ? xr.getSession() : null;
+  const sources = session ? Array.from(session.inputSources || []) : [];
+
+  for (const h of this.hands) {
+    const at = h.o.getWorldPosition(V());
+    h.speed = h.o.position.distanceTo(h.last) / dt;
+    h.last.copy(h.o.position);
+
+    const source = sources.find(input => input.handedness === h.side && input.gamepad);
+    const buttons = source && source.gamepad ? source.gamepad.buttons : [];
+    const trigger = buttons[0] ? buttons[0].value : 0;
+    const grip = buttons[1] ? buttons[1].value : 0;
+    const thumbButton = buttons[4] && buttons[4].pressed ? 1 : 0;
+
+    // The index finger is the finger nearest the thumb; the other three
+    // fingers respond together to grip. The thumb responds to A/X.
+    const indexIndex = h.side === 'left' ? 2 : 0;
+    const gripIndices = [0,1,2].filter(i => i !== indexIndex);
+    const smooth = Math.min(1, dt * 16);
+    h.fingerJoints.forEach((joint, i) => {
+      let targetX = 0;
+      let targetY = 0;
+      if (i === indexIndex) targetX = -trigger * 1.0;
+      else if (i < 3 && gripIndices.includes(i)) targetX = -grip * 1.0;
+      else if (i === 3) targetY = (h.side === 'left' ? 1 : -1) * thumbButton * .8;
+      joint.rotation.x += (targetX - joint.rotation.x) * smooth;
+      joint.rotation.y += (targetY - joint.rotation.y) * smooth;
+    });
+
+    if (h.grab && at.distanceTo(h.grab.socket()) > h.grab.pull) { this.rip(h, h.grab); h.grab = null; }
+  }
+  for (const q of this.pieces) {
+    const a = q.socket(), b = q.piece.position;
+    if (q.holder) b.copy(q.holder.o.getWorldPosition(V()));
+    else {
+      q.vel.y -= 5*dt; q.vel.multiplyScalar(.96);
+      b.addScaledVector(q.vel, dt);
+      const off = b.clone().sub(a);
+      if (off.length() > .55) { b.copy(a).add(off.setLength(.55)); q.vel.multiplyScalar(.5); }
+      b.y = Math.max(.05, b.y);
+    }
+    q.strands.forEach((st,i) => {
+      const end = b.clone().add(V((i-1)*.02,0,0)), d = end.clone().sub(a);
+      st.position.copy(a).add(end).multiplyScalar(.5);
+      st.scale.y = Math.max(.01, d.length());
+      st.quaternion.setFromUnitVectors(V(0,1,0), d.normalize());
+    });
+    q.drops.forEach(d => {
+      d.userData.v.y -= 4*dt;
+      d.position.addScaledVector(d.userData.v, dt);
+      if (d.position.y < .01) { d.position.y = .01; d.userData.v.set(0,0,0); }
+    });
+  }
+};
+
+AFRAME.registerComponent('multiplayer', {
+  init() {
+    this.socket = null;
+    this.clientId = null;
+    this.room = '';
+    this.remotes = new Map();
+    this.lastSend = 0;
+    this.connected = false;
+    this.makePanel();
+    this.makeComputerBrowser();
+  },
+  makePanel() {
+    const panel = document.createElement('div');
+    panel.id = 'ta-multiplayer-panel';
+    panel.style.cssText = 'position:fixed;z-index:9999;top:12px;left:12px;width:min(310px,calc(100vw - 24px));padding:12px;background:rgba(12,18,26,.94);border:1px solid #738391;border-radius:12px;color:#fff;font:14px Arial,sans-serif;box-sizing:border-box';
+    const title = document.createElement('div');
+    title.textContent = 'MULTIPLAYER CONNECTION';
+    title.style.cssText = 'font-weight:700;margin-bottom:8px;letter-spacing:.5px';
+    const server = document.createElement('input');
+    server.placeholder = 'wss://your-server-address';
+    server.autocapitalize = 'off';
+    server.autocomplete = 'url';
+    server.style.cssText = 'width:100%;box-sizing:border-box;margin:4px 0;padding:9px;border-radius:6px;border:1px solid #647484;background:#202a35;color:#fff';
+    const room = document.createElement('input');
+    room.value = 'lobby';
+    room.placeholder = 'Room name';
+    room.style.cssText = server.style.cssText;
+    const name = document.createElement('input');
+    name.value = 'Ape';
+    name.maxLength = 16;
+    name.placeholder = 'Player name';
+    name.style.cssText = server.style.cssText;
+    const button = document.createElement('button');
+    button.textContent = 'CONNECT';
+    button.style.cssText = 'width:100%;padding:10px;margin-top:5px;border:0;border-radius:7px;background:#c73535;color:white;font-weight:700';
+    const status = document.createElement('div');
+    status.textContent = 'Not connected';
+    status.style.cssText = 'margin-top:8px;color:#c8d4df;font-size:12px;line-height:1.4';
+    const hint = document.createElement('div');
+    hint.textContent = 'Up to 10 players per room. New players spawn in the lobby.';
+    hint.style.cssText = 'margin-top:5px;color:#9eacb9;font-size:11px;line-height:1.35';
+    room.style.display = 'none'; hint.textContent = 'Set the server address and player name here. Use the lobby computer to browse rooms.'; panel.append(title, server, name, button, status, hint);
+    document.body.appendChild(panel);
+    this.panel = panel;
+    this.serverInput = server;
+    this.roomInput = room;
+    this.nameInput = name;
+    this.status = status;
+    this.connectButton = button;
+    button.addEventListener('click', () => {
+      if (this.connected) this.disconnect();
+      else this.connect(server.value.trim(), room.value.trim(), name.value.trim() || 'Ape');
+    });
+    const params = new URLSearchParams(location.search);
+    if (params.get('server')) server.value = params.get('server');
+    if (params.get('room')) room.value = params.get('room');
+  },
+  setStatus(message, color) {
+    if (!this.status) return;
+    this.status.textContent = message;
+    if (color) this.status.style.color = color;
+  },
+  connect(url, room, name) {
+    if (!url || !/^wss?:\\/\\//i.test(url)) {
+      this.setStatus('Enter your multiplayer server URL (wss://...).', '#ffcf70');
+      return;
+    }
+    this.serverUrl = url;
+    this.playerName = (name || 'Ape').slice(0,16);
+    this.setStatus('Connecting to room directory…');
+    let ws;
+    try { ws = new WebSocket(url); } catch (e) {
+      this.setStatus('Could not open that server URL.', '#ff8c8c'); return;
+    }
+    this.socket = ws;
+    ws.addEventListener('open', () => {
+      this.connected = true;
+      this.connectButton.textContent = 'DISCONNECT';
+      ws.send(JSON.stringify({type:'list-rooms'}));
+      this.setStatus('Connected. Browse rooms on the lobby computer.', '#8ff0a5');
+      this.drawComputer();
+    });
+    ws.addEventListener('message', event => {
+      let data;
+      try { data = JSON.parse(event.data); } catch (_) { return; }
+      this.handleMessage(data);
+    });
+    ws.addEventListener('close', () => {
+      this.connected = false; this.clientId = null;
+      this.clearRemotes();
+      if (this.connectButton) this.connectButton.textContent = 'CONNECT';
+      this.setStatus('Disconnected. Check the server and reconnect.', '#ffcf70');
+      this.drawComputer();
+    });
+    ws.addEventListener('error', () => this.setStatus('Connection error. Check the server URL.', '#ff8c8c'));
+  },
+    disconnect() {
+    if (this.socket) this.socket.close();
+    this.connected = false;
+    this.clearRemotes();
+    this.connectButton.textContent = 'CONNECT';
+    this.setStatus('Disconnected.');
+    this.computerPage='home'; this.drawComputer();
+  },
+  handleMessage(data) {
+    if (data.type === 'welcome') {
+      this.clientId = data.id;
+      this.connected = true;
+      this.connectButton.textContent = 'DISCONNECT';
+      const players = Array.isArray(data.players) ? data.players : [];
+      players.forEach(p => this.updateRemote(p.id, p.name, p.pose));
+      this.setStatus('In "' + this.room + '" · ' + (players.length + 1) + '/10 players', '#8ff0a5');
+      this.drawComputer();
+    } else if (data.type === 'room-list') {
+      this.rooms = Array.isArray(data.rooms) ? data.rooms : [];
+      this.drawComputer();
+    } else if (data.type === 'player-joined') {
+      this.updateRemote(data.player.id, data.player.name, data.player.pose);
+      this.refreshCount();
+    } else if (data.type === 'pose') {
+      if (data.id !== this.clientId) this.updateRemote(data.id, data.name, data.pose);
+    } else if (data.type === 'player-left') {
+      this.removeRemote(data.id);
+      this.refreshCount();
+    } else if (data.type === 'error') {
+      this.setStatus(data.message || 'Server rejected the connection.', '#ff8c8c');
+      if (this.socket) this.socket.close();
+    }
+  },
+
+  makeComputerBrowser() {
+    const T = AFRAME.THREE;
+    const scene = this.el.sceneEl;
+    // A real screen surface on the lobby computer (the monitor mesh is at x=3,y=1.1,z=-4.45).
+    this.computerCanvas = document.createElement('canvas');
+    this.computerCanvas.width = 768; this.computerCanvas.height = 480;
+    this.computerCtx = this.computerCanvas.getContext('2d');
+    this.computerTexture = new T.CanvasTexture(this.computerCanvas);
+    this.computerTexture.colorSpace = T.SRGBColorSpace;
+    this.computerScreen = new T.Mesh(
+      new T.PlaneGeometry(.78,.48),
+      new T.MeshBasicMaterial({map:this.computerTexture, side:T.DoubleSide})
+    );
+    this.computerScreen.position.set(3,1.1,-4.405);
+    scene.object3D.add(this.computerScreen);
+    this.computerButtons = [];
+    this.rooms = [];
+    this.computerPage = 'home';
+    this.drawComputer();
+    // Touch a screen button with either tracked hand, then press the controller trigger.
+    this.touchHandler = (event) => {
+      const hand = event.currentTarget.object3D;
+      const world = hand.getWorldPosition(new T.Vector3());
+      const local = this.computerScreen.worldToLocal(world.clone());
+      if (Math.abs(local.x) > .43 || Math.abs(local.y) > .28 || Math.abs(local.z) > .16) return;
+      const x = Math.round((local.x/.78 + .5)*768);
+      const y = Math.round((.5 - local.y/.48)*480);
+      const hit = this.computerButtons.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);
+      if (hit) hit.action();
+    };
+    ['left','right'].forEach(id=>{
+      const hand=document.getElementById(id);
+      hand.addEventListener('triggerdown',this.touchHandler);
+    });
+  },
+  drawComputer() {
+    if (!this.computerCtx) return;
+    const c=this.computerCtx, w=768, h=480;
+    c.clearRect(0,0,w,h);
+    c.fillStyle='#101923'; c.fillRect(0,0,w,h);
+    c.fillStyle='#243746'; c.fillRect(0,0,w,58);
+    c.fillStyle='#f2f5f7'; c.font='bold 28px Arial'; c.fillText('TORN APES  /  SERVER BROWSER',22,38);
+    c.font='18px Arial'; c.fillStyle=this.connected?'#8ff0a5':'#ffcf70';
+    c.fillText(this.connected?'DIRECTORY ONLINE':'OFFLINE — CONNECT USING SERVER SETTINGS',22,88);
+    this.computerButtons=[];
+    const button=(x,y,bw,bh,label,action,color='#345d72')=>{
+      c.fillStyle=color; c.fillRect(x,y,bw,bh);
+      c.strokeStyle='#9db6c3'; c.lineWidth=2; c.strokeRect(x,y,bw,bh);
+      c.fillStyle='#fff'; c.font='bold 20px Arial'; c.fillText(label,x+14,y+bh/2+7);
+      this.computerButtons.push({x,y,w:bw,h:bh,action});
+    };
+    if (this.computerPage==='home') {
+      c.fillStyle='#dce5eb'; c.font='22px Arial'; c.fillText('Find a game or host your own room.',22,145);
+      button(22,180,330,72,'BROWSE SERVERS',()=>{this.computerPage='browse';this.drawComputer();});
+      button(390,180,330,72,'CREATE SERVER',()=>this.createRoom(),'#7a4935');
+      button(22,280,330,64,'JOIN WITH ROOM CODE',()=>{this.computerPage='join';this.drawComputer();});
+      c.fillStyle='#aab9c3'; c.font='17px Arial';
+      c.fillText('10 players max • Join-in-progress enabled',22,405);
+      c.fillText('Friends can join using the same room code.',22,435);
+    } else if (this.computerPage==='browse') {
+      button(22,105,160,48,'BACK',()=>{this.computerPage='home';this.drawComputer();});
+      button(590,105,155,48,'REFRESH',()=>this.requestRooms());
+      c.fillStyle='#e5edf2'; c.font='20px Arial'; c.fillText('ACTIVE SERVERS',22,190);
+      const rooms=this.rooms.slice(0,5);
+      if (!rooms.length) { c.fillStyle='#b6c4cc'; c.font='18px Arial'; c.fillText(this.connected?'No active rooms yet. Create one!':'Connect to a server first.',22,240); }
+      rooms.forEach((r,i)=>{
+        const y=210+i*48;
+        c.fillStyle='#273b49'; c.fillRect(22,y,720,40);
+        c.fillStyle='#fff'; c.font='18px Arial'; c.fillText(r.name,36,y+26);
+        c.fillStyle='#b9c8d1'; c.fillText(r.players+'/'+r.maxPlayers+' players',420,y+26);
+        button(610,y+3,120,34,'JOIN',()=>this.joinRoom(r.name), '#416c4e');
+      });
+    } else if (this.computerPage==='join') {
+      button(22,105,150,48,'BACK',()=>{this.computerPage='home';this.drawComputer();});
+      c.fillStyle='#e5edf2'; c.font='22px Arial'; c.fillText('Join by room code',22,205);
+      c.fillStyle='#fff'; c.font='bold 34px monospace'; c.fillText(this.joinCode||'Use Browse Servers',22,270);
+      c.fillStyle='#aab9c3'; c.font='17px Arial'; c.fillText('Room codes are shared by the host.',22,330);
+      button(22,365,220,58,'JOIN CODE',()=>this.joinRoom(this.joinCode||''),'#416c4e');
+      button(270,365,220,58,'SET CODE',()=>this.promptRoomCode());
+    } else if (this.computerPage==='room') {
+      c.fillStyle='#e5edf2'; c.font='bold 26px Arial'; c.fillText('ROOM: '+this.room,22,170);
+      c.fillStyle='#b9c8d1'; c.font='20px Arial'; c.fillText('Share this code with friends:',22,230);
+      c.fillStyle='#fff'; c.font='bold 34px monospace'; c.fillText(this.room,22,285);
+      c.fillStyle='#8ff0a5'; c.font='18px Arial'; c.fillText('You are connected. Travel from the lobby to the level.',22,345);
+      button(22,385,200,55,'DISCONNECT',()=>this.disconnect(),'#7a4935');
+    }
+    this.computerTexture.needsUpdate=true;
+  },
+  requestRooms() {
+    if (this.socket && this.socket.readyState===WebSocket.OPEN) this.socket.send(JSON.stringify({type:'list-rooms'}));
+    else this.setStatus('Connect to the multiplayer server first.','#ffcf70');
+  },
+  createRoom() {
+    if (!this.connected) { this.setStatus('Connect to the server first.','#ffcf70'); return; }
+    const code='apes-'+Math.random().toString(36).slice(2,7);
+    this.joinRoom(code);
+  },
+  promptRoomCode() {
+    const code=prompt('Enter your friend’s room code:');
+    if (code) { this.joinCode=code.trim(); this.joinRoom(this.joinCode); }
+  },
+  joinRoom(room) {
+    if (!this.connected || !this.socket || this.socket.readyState!==WebSocket.OPEN) {
+      this.setStatus('Connect to the multiplayer server first.','#ffcf70'); return;
+    }
+    if (!room || !/^[a-zA-Z0-9_-]{1,32}$/.test(room)) {
+      this.setStatus('That room code is not valid.','#ffcf70'); return;
+    }
+    this.room=room; this.computerPage='room';
+    this.socket.send(JSON.stringify({type:'join',room,name:this.playerName||'Ape'}));
+    this.drawComputer();
+  },
+  makeRemote(id, name) {
+    const T = AFRAME.THREE, root = new T.Group();
+    const color = 0x6d9b59;
+    const material = c => new T.MeshStandardMaterial({color:c, roughness:.85});
+    const head = new T.Mesh(new T.SphereGeometry(.16,16,12), material(0x9b704e));
+    const torso = new T.Mesh(new T.CapsuleGeometry(.13,.42,6,10), material(color));
+    torso.position.y = -.34;
+    root.add(head, torso);
+    const hands = [];
+    for (let i=0;i<2;i++) {
+      const h = new T.Mesh(new T.SphereGeometry(.075,12,10), material(0x789b55));
+      root.add(h); hands.push(h);
+    }
+    const labelCanvas = document.createElement('canvas');
+    labelCanvas.width = 256; labelCanvas.height = 64;
+    const ctx = labelCanvas.getContext('2d');
+    ctx.clearRect(0,0,256,64); ctx.fillStyle = '#ffffff'; ctx.font = 'bold 28px Arial';
+    ctx.textAlign = 'center'; ctx.fillText(String(name || 'Ape').slice(0,16),128,42);
+    const texture = new T.CanvasTexture(labelCanvas);
+    const sprite = new T.Sprite(new T.SpriteMaterial({map:texture, transparent:true, depthWrite:false}));
+    sprite.scale.set(.8,.2,1); sprite.position.y=.28; root.add(sprite);
+    this.el.sceneEl.object3D.add(root);
+    return {root, head, torso, hands, sprite, name};
+  },
+  updateRemote(id, name, pose) {
+    if (!id || id === this.clientId) return;
+    let remote = this.remotes.get(id);
+    if (!remote) { remote = this.makeRemote(id, name); this.remotes.set(id, remote); }
+    if (!pose || !pose.head) return;
+    const setPos = (obj,p) => {
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return;
+      obj.position.set(p.x,p.y,p.z);
+    };
+    setPos(remote.head, pose.head);
+    if (pose.head.qx !== undefined) remote.head.quaternion.set(pose.head.qx,pose.head.qy,pose.head.qz,pose.head.qw);
+    remote.torso.position.set(pose.head.x, pose.head.y-.34, pose.head.z);
+    remote.torso.quaternion.copy(remote.head.quaternion);
+    setPos(remote.hands[0], pose.left);
+    setPos(remote.hands[1], pose.right);
+  },
+  removeRemote(id) {
+    const remote = this.remotes.get(id);
+    if (!remote) return;
+    this.el.sceneEl.object3D.remove(remote.root);
+    remote.root.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (o.material.map) o.material.map.dispose();
+        o.material.dispose();
+      }
+    });
+    this.remotes.delete(id);
+  },
+  clearRemotes() {
+    for (const id of Array.from(this.remotes.keys())) this.removeRemote(id);
+  },
+  refreshCount() {
+    if (this.connected) this.setStatus('Connected to "' + this.room + '" · ' + (this.remotes.size + 1) + '/10 players', '#8ff0a5');
+  },
+  tick(time) {
+    if (!this.connected || !this.socket || this.socket.readyState !== WebSocket.OPEN || time - this.lastSend < 66) return;
+    this.lastSend = time;
+    const rig = document.getElementById('rig').object3D;
+    const cam = document.getElementById('cam').object3D;
+    const left = document.getElementById('left').object3D;
+    const right = document.getElementById('right').object3D;
+    const head = cam.getWorldPosition(new AFRAME.THREE.Vector3());
+    const q = cam.getWorldQuaternion(new AFRAME.THREE.Quaternion());
+    const lp = left.getWorldPosition(new AFRAME.THREE.Vector3());
+    const rp = right.getWorldPosition(new AFRAME.THREE.Vector3());
+    const round = n => Math.round(n*1000)/1000;
+    const pose = {
+      head:{x:round(head.x),y:round(head.y),z:round(head.z),qx:round(q.x),qy:round(q.y),qz:round(q.z),qw:round(q.w)},
+      left:{x:round(lp.x),y:round(lp.y),z:round(lp.z)},
+      right:{x:round(rp.x),y:round(rp.y),z:round(rp.z)},
+      level: document.querySelector('[game]')?.components?.game?.level || 0
+    };
+    try { this.socket.send(JSON.stringify({type:'pose',pose})); } catch (_) {}
+  },
+  remove() {
+    this.disconnect();
+    if (this.panel) this.panel.remove();
+    if (this.computerScreen) this.el.sceneEl.object3D.remove(this.computerScreen);
+    ['left','right'].forEach(id=>{const hand=document.getElementById(id); if(hand&&this.touchHandler) hand.removeEventListener('triggerdown',this.touchHandler);});
+  }
+});
+
+</script>
+<a-scene game multiplayer fog="type: exponential; color: #1b2540; density: 0.035" background="color: #1b2540">
+  <a-entity light="type: ambient; color: #aabbdd; intensity: 2.4"></a-entity>
+  <a-entity light="type: directional; intensity: 1.4" position="2 6 1"></a-entity>
+  <a-plane rotation="-90 0 0" width="80" height="80" color="#3d5233"></a-plane>
+  <a-text value="TORN APES" position="200 3.2 -4.8" align="center" width="10" color="#ff3b30"></a-text>
+  <a-text value="MAIN GAME\n(touch the button)" position="200 1.2 -2" align="center" width="2.5"></a-text>
+
+  <a-entity id="rig">
+    <a-camera id="cam" wasd-controls-enabled="false">
+      <a-plane id="flash" position="0 0 -0.2" width="2" height="2" material="color: #900; shader: flat; transparent: true; opacity: 0; depthTest: false"></a-plane>
+      <a-text id="msg" align="center" position="0 0.15 -1.2" width="1.6"></a-text>
+    </a-camera>
+    <a-entity id="left" meta-touch-controls="hand: left; model: false"></a-entity>
+    <a-entity id="right" meta-touch-controls="hand: right; model: false"></a-entity>
+  </a-entity>
+</a-scene>
+</body>
+</html>
