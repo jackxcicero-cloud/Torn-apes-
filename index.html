@@ -165,8 +165,27 @@ P.extraInit = function () {
     h.arm = new T.Group(); h.o.add(h.arm);
     mesh(box(.08,.03,.09), SKIN, h.arm);
     mesh(box(.06,.05,.24), SKIN, h.arm, 0,0,.17);
-    h.fingers = [-.032,-.011,.011,.032,.055].map((x,i) =>
-      mesh(box(.017,.018,i==4?.055:.08), SKIN, h.arm, i==4?(h.side=='left'?.055:-.055):x, 0, i==4?0:-.085));
+    // Movable finger joints. Keep h.fingers as the visible meshes because
+    // the ripping system uses these meshes to find and grab individual fingers.
+    h.fingers = [];
+    h.fingerJoints = [];
+    const fingerXs = [-.032,-.011,.011,.032];
+    fingerXs.forEach(x => {
+      const joint = new T.Group();
+      joint.position.set(x, 0, -.045);
+      h.arm.add(joint);
+      const finger = mesh(box(.017,.018,.08), SKIN, joint, 0, 0, -.04);
+      h.fingerJoints.push(joint);
+      h.fingers.push(finger);
+    });
+    // Thumb sits on the outside edge of each hand.
+    const thumbX = h.side === 'left' ? .055 : -.055;
+    const thumbJoint = new T.Group();
+    thumbJoint.position.set(thumbX, 0, 0);
+    h.arm.add(thumbJoint);
+    const thumb = mesh(box(.017,.018,.055), SKIN, thumbJoint);
+    h.fingerJoints.push(thumbJoint);
+    h.fingers.push(thumb);
     h.speed = 0; h.last = V();
     h.el.addEventListener('gripdown', () => this.startGrab(h));
     h.el.addEventListener('gripup', () => {
@@ -232,10 +251,39 @@ P.extraTick = function (dt) {
   const head = this.cam.getWorldPosition(V()), dir = this.cam.getWorldDirection(V());
   this.body.position.copy(head);
   this.body.rotation.y = Math.atan2(dir.x, dir.z);
+
+  // Read the active WebXR Touch controller inputs. In the standard Quest
+  // mapping: 0 = trigger, 1 = grip/squeeze, 3 = A (right) / X (left).
+  const xr = this.el.sceneEl.renderer && this.el.sceneEl.renderer.xr;
+  const session = xr && xr.getSession ? xr.getSession() : null;
+  const sources = session ? Array.from(session.inputSources || []) : [];
+
   for (const h of this.hands) {
     const at = h.o.getWorldPosition(V());
     h.speed = h.o.position.distanceTo(h.last) / dt;
     h.last.copy(h.o.position);
+
+    const source = sources.find(input => input.handedness === h.side && input.gamepad);
+    const buttons = source && source.gamepad ? source.gamepad.buttons : [];
+    const trigger = buttons[0] ? buttons[0].value : 0;
+    const grip = buttons[1] ? buttons[1].value : 0;
+    const thumbButton = buttons[4] && buttons[4].pressed ? 1 : 0;
+
+    // The index finger is the finger nearest the thumb; the other three
+    // fingers respond together to grip. The thumb responds to A/X.
+    const indexIndex = h.side === 'left' ? 3 : 0;
+    const gripIndices = h.side === 'left' ? [0,1,2] : [1,2,3];
+    const smooth = Math.min(1, dt * 16);
+    h.fingerJoints.forEach((joint, i) => {
+      let targetX = 0;
+      let targetY = 0;
+      if (i === indexIndex) targetX = -trigger * 1.0;
+      else if (i < 4 && gripIndices.includes(i)) targetX = -grip * 1.0;
+      else if (i === 4) targetY = (h.side === 'left' ? 1 : -1) * thumbButton * .8;
+      joint.rotation.x += (targetX - joint.rotation.x) * smooth;
+      joint.rotation.y += (targetY - joint.rotation.y) * smooth;
+    });
+
     if (h.grab && at.distanceTo(h.grab.socket()) > h.grab.pull) { this.rip(h, h.grab); h.grab = null; }
   }
   for (const q of this.pieces) {
