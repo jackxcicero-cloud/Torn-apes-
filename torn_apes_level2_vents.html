@@ -9,12 +9,12 @@
 <body>
 <script>
 const T = AFRAME.THREE, V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
-const mat = c => new T.MeshLambertMaterial({color:c, flatShading:true});
+const mat = c => new T.MeshStandardMaterial({color:c, roughness:.78, metalness:.04, flatShading:false});
 const SKIN = 0x9a6b4f, BLOOD = 0x7a0000, BONE = 0xd8d0b8, VEIN = 0x3b1150;
 function mesh(geo, color, parent, x=0, y=0, z=0) {
   const m = new T.Mesh(geo, mat(color)); m.position.set(x,y,z); parent.add(m); return m;
 }
-const box = (w,h,d) => new T.BoxGeometry(w,h,d), ball = r => new T.IcosahedronGeometry(r,1);
+const box = (w,h,d) => new T.BoxGeometry(w,h,d), ball = r => new T.SphereGeometry(r,18,14);
 
 // A torn-off head with veins; long = spine comes with it
 function makeHead(long) {
@@ -32,40 +32,48 @@ function makeHead(long) {
 
 function makeMonster(level=1) {
   const g = new T.Group();
-  const dark = level >= 2 ? 0x17212a : 0x101416;
-  const hide = level >= 2 ? 0x34434a : 0x202a28;
-  const eye = level >= 2 ? 0x42e8ff : 0xff382b;
+  const crawler = level >= 2;
+  const hide = crawler ? 0x761c27 : 0x202a28;
+  const dark = crawler ? 0x3b1019 : 0x101416;
+  const flesh = crawler ? 0xa52b3b : 0x34433a;
   const limb = (x,y,z,sx,sy,sz,rot=0) => {
-    const m = mesh(new T.CapsuleGeometry(.09, Math.max(.05, sy-.18), 4, 7), hide, g, x,y,z);
+    const m = mesh(new T.CapsuleGeometry(.09, Math.max(.05, sy-.18), 8, 14), hide, g, x,y,z);
     m.scale.set(sx/.09,1,sz/.09); m.rotation.z=rot; return m;
   };
-  // Broad hunched silhouette, layered shoulders, long arms and heavy legs.
-  const torso=mesh(new T.CapsuleGeometry(level>=2?.34:.27, .62, 5, 9), dark, g, 0,1.35,0);
-  torso.rotation.x=-.12;
-  mesh(new T.SphereGeometry(.29,12,10), hide,g,0,1.92,-.015).scale.set(1,.85,.9);
-  mesh(new T.SphereGeometry(.23,12,10), dark,g,0,2.12,.045);
-  // Jaw and face plates make the head readable from a distance.
-  mesh(new T.BoxGeometry(.28,.12,.24), hide,g,0,1.99,.22);
-  for(const x of [-.105,.105]) {
-    const e=mesh(new T.SphereGeometry(level>=2?.065:.045,12,10),eye,g,x,2.15,.225);
-    e.material.emissive.setHex(eye); e.material.emissiveIntensity=1.5;
-    mesh(new T.ConeGeometry(.055,.18,5), hide,g,x*1.8,2.36,.03).rotation.z=x<0?.35:-.35;
+  const torso=mesh(new T.CapsuleGeometry(.34,.7,10,18),dark,g,0,1.25,0);
+  torso.rotation.x=-.18;
+  const chest=mesh(new T.SphereGeometry(.34,24,18),hide,g,0,1.72,-.015); chest.scale.set(1.05,.9,.92);
+  const head=mesh(new T.SphereGeometry(.28,24,18),flesh,g,0,2.04,.1); head.scale.set(1,.9,.92);
+  // Deep mouth cavity and a hinged, hanging lower jaw.
+  const mouth=mesh(new T.SphereGeometry(.19,20,14),0x16070b,g,0,1.94,.34); mouth.scale.set(1.05,.72,.42);
+  const jaw=new T.Group(); jaw.position.set(0,1.88,.34); g.add(jaw);
+  const lower=mesh(new T.SphereGeometry(.19,20,14),crawler?0x81202d:hide,jaw,0,-.105,.035); lower.scale.set(1,.38,.48);
+  for(const x of [-.11,-.055,0,.055,.11]){
+    const tooth=mesh(new T.ConeGeometry(.026,.095,10),0xe9d9c7,g,x,1.91,.48); tooth.rotation.x=Math.PI;
   }
-  for(const x of [-.37,.37]) {
-    const shoulder=mesh(new T.SphereGeometry(.2,10,8),hide,g,x,1.72,0);
-    shoulder.scale.set(1.15,1,.95);
-    limb(x*1.18,1.2,.02,.14,.9,.14,x<0?-.18:.18);
-    mesh(new T.SphereGeometry(.16,9,7),dark,g,x*1.2,.72,.07);
-    for(let k=0;k<3;k++) mesh(new T.ConeGeometry(.035,.22,5),hide,g,x*1.2+(k-1)*.07,.55,.14).rotation.x=-.5;
-    limb(x*.48,.48,0,.16,.75,.16,x<0?-.08:.08);
+  for(const x of [-.13,.13]){
+    const e=mesh(new T.SphereGeometry(crawler?.045:.05,18,14),crawler?0xffb5a2:0xff382b,g,x,2.12,.31);
+    e.material.emissive.setHex(crawler?0x8c1422:0x55100a); e.material.emissiveIntensity=1.1;
   }
-  // Rib-like chest ridges and a few uneven back spines (cartoon, not graphic).
-  for(let i=0;i<3;i++) mesh(new T.TorusGeometry(.19-i*.025,.025,5,10,Math.PI),hide,g,0,1.48-i*.12,.19).rotation.z=Math.PI;
-  if(level>=2) {
-    for(let i=0;i<5;i++) mesh(new T.ConeGeometry(.11,.32,5),0x40565d,g,0,1.25+i*.2,-.25).rotation.x=-.3;
-    const aura=mesh(new T.SphereGeometry(1,12,8),0x123d4b,g,0,1.35,0); aura.scale.set(.65,1.3,.55); aura.material.transparent=true; aura.material.opacity=.12; aura.material.emissive.set(0x087c9b);
+  for(const x of [-.42,.42]){
+    const shoulder=mesh(new T.SphereGeometry(.22,20,16),hide,g,x,1.55,0); shoulder.scale.set(1.15,1,.95);
+    limb(x*1.2,1.08,.04,.17,.95,.18,x<0?-.3:.3);
+    mesh(new T.SphereGeometry(.16,18,14),dark,g,x*1.22,.56,.1);
+    for(let k=0;k<4;k++) mesh(new T.ConeGeometry(.026,.16,8),flesh,g,x*1.22+(k-1.5)*.065,.43,.18).rotation.x=-.45;
+    limb(x*.48,.42,0,.18,.72,.18,x<0?-.1:.1);
   }
-  g.userData.level=level;
+  if(crawler){
+    // Smooth fleshy ridges, tendrils and a long segmented vent-crawling body.
+    for(let i=0;i<6;i++){
+      const ridge=mesh(new T.SphereGeometry(.12,16,12),i%2?0x8d2634:0x54131e,g,Math.sin(i*.8)*.18,1.05-i*.15,-.22-i*.12);
+      ridge.scale.set(1.5,.6,1.2);
+    }
+    for(let i=0;i<4;i++){
+      const tendril=mesh(new T.CapsuleGeometry(.035,.42,8,12),0x4c111b,g,Math.sin(i*1.7)*.42,.9-i*.12,-.25);
+      tendril.rotation.z=(i-1.5)*.35;
+    }
+  }
+  g.userData.level=level; g.userData.jaw=jaw; g.userData.mouth=mouth;
   return g;
 }
 
@@ -93,10 +101,14 @@ AFRAME.registerComponent('game', {
     mesh(new T.CylinderGeometry(.28,.42,5,7),0x39291e,this.levelTree,0,2.5,0);
     mesh(new T.ConeGeometry(2.0,3.2,7),0x173d28,this.levelTree,0,5.0,0);
     mesh(new T.ConeGeometry(1.55,2.6,7),0x205238,this.levelTree,0,6.0,0);
-    const levelButton=mesh(new T.CylinderGeometry(.22,.22,.12,16),0x19c9e8,this.levelTree,0,1.45,.39);
-    levelButton.rotation.x=Math.PI/2; levelButton.material.emissive.set(0x087f9a); levelButton.material.emissiveIntensity=1.3;
-    mesh(new T.TorusGeometry(.27,.035,8,20),0x8cf4ff,this.levelTree,0,1.45,.47).rotation.x=Math.PI/2;
-    this.levelButtonPoint=V(5,1.45,-11.53);
+    const levelButton=mesh(new T.CylinderGeometry(.15,.18,.07,20),0x4a5148,this.levelTree,0,.34,.39);
+    levelButton.rotation.x=Math.PI/2; levelButton.material.roughness=.95;
+    const buttonInset=mesh(new T.CircleGeometry(.105,20),0x6a493c,this.levelTree,0,.34,.432);
+    buttonInset.material.emissive.setHex(0x24110d); buttonInset.material.emissiveIntensity=.12;
+    const buttonSpots=[[-12,-9],[13,-17],[-18,7],[8,20],[22,4],[ -5,25]];
+    const chosen=buttonSpots[Math.floor(Math.random()*buttonSpots.length)];
+    this.levelTree.position.set(chosen[0],0,chosen[1]);
+    this.levelButtonPoint=V(chosen[0],.34,chosen[1]+.43);
 
     // LEVEL 2: a compact safe room connected to a crawlspace vent network.
     // Everything is built in its own world-space group so Level 1 is untouched.
@@ -124,20 +136,20 @@ AFRAME.registerComponent('game', {
     wall(1.36,.65,.14,0,2.12,-2.0,0x3e4852);
     wall(1.36,.65,.14,0,.33,-2.0,0x3e4852);
     // The start-room vent grille is breakable by touching it with either hand.
-    const entryPanel=mesh(box(1.35,.82,.09),metal,L,0,1.15,-1.92);
+    const entryPanel=mesh(box(2.15,1.25,.09),metal,L,0,1.12,-1.92);
     entryPanel.material.metalness=.7; entryPanel.material.roughness=.5;
     this.level2Panels.push({mesh:entryPanel,kind:'entry'});
     // Narrow, low vent tunnel. Its low ceiling encourages crawling.
-    wall(1.6,.12,19,0,-.08,-11.5,floorMat);
-    wall(1.6,.12,19,0,1.32,-11.5,darkMetal);
+    wall(2.6,.16,22,0,-.08,-12.5,floorMat);
+    wall(2.6,.16,22,0,2.05,-12.5,darkMetal);
     // Side walls are split to leave openings into the two loot rooms.
-    const rightA=wall(.12,1.4,4.1,.8,.62,-4.55,metal);
-    const rightB=wall(.12,1.4,13.3,.8,.62,-14.35,metal);
-    const leftA=wall(.12,1.4,10.8,-.8,.62,-7.9,metal);
-    const leftB=wall(.12,1.4,6.3,-.8,.62,-17.85,metal);
+    const rightA=wall(.14,2.0,4.1,1.3,.98,-4.55,metal);
+    const rightB=wall(.14,2.0,13.3,1.3,.98,-14.35,metal);
+    const leftA=wall(.14,2.0,10.8,-1.3,.98,-7.9,metal);
+    const leftB=wall(.14,2.0,6.3,-1.3,.98,-17.85,metal);
     this.level2Occluders.push(rightA,rightB,leftA,leftB);
-    for(let z=-3;z>=-20;z-=2.2){
-      const rib=mesh(box(1.62,.055,.055),0x77828b,L,0,1.22,z);
+    for(let z=-3;z>=-22;z-=2.2){
+      const rib=mesh(box(2.58,.07,.07),0x77828b,L,0,1.88,z);
       rib.material.metalness=.65;
     }
     // Two loot rooms branch off the vent. Once inside, the hunter cannot enter.
@@ -150,12 +162,36 @@ AFRAME.registerComponent('game', {
       wall(.14,2.4,1.25,cx-side*2,1.2,cz-1.38);
       wall(.14,2.4,1.25,cx-side*2,1.2,cz+1.38);
       wall(.14,.65,.5,cx-side*2,2.08,cz);
-      const panel=mesh(box(.1,.82,1.1),0x7b8992,L,cx-side*1.97,1.12,cz);
+      const panel=mesh(box(.12,1.15,1.45),0x7b8992,L,cx-side*1.97,1.05,cz);
       panel.material.metalness=.75;
       this.level2Panels.push({mesh:panel,kind:'room'});
     };
     makeLootRoom(3.65,-7,1);
     makeLootRoom(-3.65,-14,-1);
+    // Furnished safe rooms: padded benches, shelves, crates, lamps, pipes and warning panels.
+    const furnishRoom=(cx,cz,side)=>{
+      const bench=mesh(box(1.35,.16,.48),0x394d59,L,cx+side*.55,.48,cz+.72);
+      mesh(box(1.25,.22,.42),0x795b4b,L,cx+side*.55,.65,cz+.72);
+      for(const dx of [-.5,.5]) mesh(new T.CylinderGeometry(.035,.045,.42,12),0x46515a,L,cx+side*.55+dx,.22,cz+.72);
+      mesh(box(.55,.08,.32),0x687d86,L,cx-side*.55,.92,cz-.65);
+      for(let n=0;n<3;n++) mesh(new T.SphereGeometry(.075,16,12),[0xd7a64a,0x7aa7a0,0x9a829c][n],L,cx-side*.72+n*.16,1.05,cz-.65);
+      const lamp=mesh(new T.SphereGeometry(.11,18,14),0xe9c77c,L,cx,1.95,cz-.7);
+      lamp.material.emissive.setHex(0x8a5b22); lamp.material.emissiveIntensity=.6;
+      const light=new T.PointLight(0xffc978,1.1,5); light.position.set(cx,1.9,cz-.7); L.add(light);
+      mesh(box(.5,.55,.5),0x5d493b,L,cx+side*.9,.28,cz-.85);
+      mesh(box(.54,.08,.54),0x92775d,L,cx+side*.9,.58,cz-.85);
+    };
+    furnishRoom(3.65,-7,1); furnishRoom(-3.65,-14,-1);
+    // Vent network detail: larger rounded pipe runs, grates, bolts and low amber guide lights.
+    for(const side of [-1,1]){
+      const pipe=mesh(new T.CylinderGeometry(.075,.075,20,16),0x59646d,L,side*1.12,1.72,-12.5);
+      pipe.rotation.x=Math.PI/2; pipe.material.metalness=.72; pipe.material.roughness=.38;
+      for(let z=-4;z>=-21;z-=4){
+        const guide=mesh(new T.SphereGeometry(.055,16,12),0xe5a64d,L,side*.92,.38,z);
+        guide.material.emissive.setHex(0x754016); guide.material.emissiveIntensity=.8;
+      }
+    }
+
     const addLoot=(x,y,z,value,color,shape='orb')=>{
       const g=new T.Group(); L.add(g); g.position.set(x,y,z);
       let item;
@@ -185,8 +221,8 @@ AFRAME.registerComponent('game', {
     }
     this.level2Mimics.push({root:mimic,lid:mimicLid,shell:mimicBase,used:false,bite:0});
     // Vent crawler stays in the duct network and only pursues a visible player.
-    this.ventMonster=makeMonster(2); this.ventMonster.scale.setScalar(.38);
-    this.ventMonster.position.set(0,.28,-19); this.ventMonster.rotation.x=Math.PI/2;
+    this.ventMonster=makeMonster(2); this.ventMonster.scale.setScalar(.56);
+    this.ventMonster.position.set(0,.55,-27); this.ventMonster.rotation.x=Math.PI/2;
     L.add(this.ventMonster);
     this.ventMonster.visible=false;
     this.level2Active=false;
@@ -222,6 +258,19 @@ AFRAME.registerComponent('game', {
     for (let i=0;i<5;i++) mesh(new T.TorusGeometry(.14,.04,6,10,2), 0xffd21f, room, -4.2+i*.07,.95,-4.2).rotation.y = i; // bananas
     for (const x of [-3,0,3]) mesh(box(1.2,.05,.4), 0xfff2cc, room, x,4.9,0).material.emissive.set(0xfff2cc);
     const lamp = new T.PointLight(0xffe0b0, 30); lamp.position.set(0,4,0); room.add(lamp);
+    // Extra lobby furnishing and trim to make the hub feel lived-in.
+    for(const x of [-3.5,3.5]){
+      mesh(box(1.4,.12,.55),0x71513a,room,x,.72,2.2);
+      for(const dx of [-.55,.55]) mesh(new T.CylinderGeometry(.045,.055,.7,12),0x4b3529,room,x+dx,.35,2.2);
+      mesh(box(1.25,.1,.48),0x9b7654,room,x,.84,2.2);
+    }
+    for(let i=0;i<4;i++){
+      const pot=mesh(new T.CylinderGeometry(.2,.16,.35,18),0x665047,room,-3.9+i*.48, .18,-1.7);
+      const leaf=mesh(new T.SphereGeometry(.24,18,14),0x3f7550,room,-3.9+i*.48,.52,-1.7); leaf.scale.set(.7,1.3,.7);
+    }
+    for(const x of [-4.8,4.8]){
+      const trim=mesh(box(.06,4.8,.08),0xc3a879,room,x,2.5,0); trim.material.metalness=.45;
+    }
     const torch = new T.SpotLight(0xfff4d6, 30, 25, .5, .5, 1);
     this.cam.add(torch, torch.target); torch.target.position.set(0,0,-1);
     this.trophy = null;
@@ -229,7 +278,7 @@ AFRAME.registerComponent('game', {
     this.reset();
   },
   reset() {
-    this.dead = false; this.inLobby = true; this.vel = V();
+    this.dead = false; this.inLobby = true; this.vel = V(); this.verticalVel=0;
     this.rig.position.set(200,-.6,2);
     this.monster.position.set(0,0,-30);
     if (this.trophy) { this.el.object3D.remove(this.trophy); this.trophy = null; }
@@ -241,6 +290,12 @@ AFRAME.registerComponent('game', {
     if(this.level2Loot) this.level2Loot.forEach(item=>item.root.visible=true);
     if(this.level2Mimics) this.level2Mimics.forEach(m=>{m.used=false;m.bite=0;m.lid.rotation.x=0;m.lid.visible=false;m.root.scale.setScalar(1);m.shell.material.color.setHex(0xe6b84b);m.shell.material.emissive.setHex(0x614600);});
     this.deadMonster=null;
+    if(this.levelTree){
+      const spots=[[-12,-9],[13,-17],[-18,7],[8,20],[22,4],[-5,25]];
+      const spot=spots[Math.floor(Math.random()*spots.length)];
+      this.levelTree.position.set(spot[0],0,spot[1]);
+      this.levelButtonPoint=V(spot[0],.34,spot[1]+.43);
+    }
     if(this.level2Shots) this.level2Shots.forEach(q=>this.el.object3D.remove(q.mesh));
     if(this.level2Shots) this.level2Shots=[];
     this.carriedLoot=0;
@@ -248,6 +303,8 @@ AFRAME.registerComponent('game', {
     if (this.regen) this.regen();
   },
   die() {
+    if(this.regen) this.regen();
+    this.hands.forEach(h=>{h.alive=true;if(h.arm)h.arm.visible=true;});
     this.dead = true; this.deadTime = 0;
     const head = this.cam.getWorldPosition(V());
     const dir = this.cam.getWorldDirection(V()).negate().setY(0).normalize();
@@ -263,9 +320,9 @@ AFRAME.registerComponent('game', {
   },
   startLevel2() {
     this.level=2; this.level2Active=true; this.dead=false;
-    this.vel.set(0,0,0); this.rig.position.set(100,-.6,101);
+    this.vel.set(0,0,0); this.verticalVel=0; this.rig.position.set(100,-.6,101);
     this.monster.visible=false; this.ventMonster.visible=true;
-    this.ventMonster.position.set(0,.28,-19); this.ventMonster.rotation.set(Math.PI/2,0,0);
+    this.ventMonster.position.set(0,.55,-27); this.ventMonster.rotation.set(Math.PI/2,0,0);
     this.carriedLoot=0;
     this.msg.setAttribute('value','LEVEL 2: BREAK THE VENT GRILLE. ROOMS ARE SAFE. BRING LOOT BACK FOR COOKIE DOUGH.');
   },
@@ -336,11 +393,13 @@ AFRAME.registerComponent('game', {
         monster.rotation.set(Math.PI/2,Math.atan2(to.x,to.z),0);
       } else {
         mp.z+=this.ventPatrolDir*.48*dt;
-        if(mp.z<-19) this.ventPatrolDir=1;
+        if(mp.z<-27) this.ventPatrolDir=1;
         if(mp.z>-3.2) this.ventPatrolDir=-1;
         monster.rotation.set(Math.PI/2,this.ventPatrolDir<0?0:Math.PI,0);
       }
       if(sees && dist<.85){
+        if(this.regen) this.regen();
+        this.hands.forEach(h=>{h.alive=true;if(h.arm)h.arm.visible=true;});
         this.dead=true; this.deadTime=0; this.deadMonster=monster;
         this.killMonsterBaseScale=monster.scale.x;
         this.killMonsterTarget=V(local.x,local.y-.25,local.z+.4);
@@ -390,25 +449,41 @@ AFRAME.registerComponent('game', {
       const attacker=this.deadMonster||this.monster;
       attacker.position.lerp(this.killMonsterTarget,t);
       attacker.rotation.x += (Math.sin(this.deadTime*13)*.035-attacker.rotation.x)*Math.min(1,dt*8);
+      if(attacker.userData.jaw){
+        const bite=Math.abs(Math.sin(this.deadTime*10));
+        attacker.userData.jaw.rotation.x=-.75-bite*.55;
+        attacker.userData.jaw.rotation.z=Math.sin(this.deadTime*5)*.08;
+      }
       attacker.scale.setScalar((this.killMonsterBaseScale||1)*(1+Math.sin(Math.min(1,this.deadTime/.42)*Math.PI)*.07));
       flash.setAttribute('material','opacity', Math.max(0, .62-this.deadTime*.5));
-      if (this.deadTime > 1.1) this.msg.setAttribute('value',this.level2Active?'THE VENT CRAWLER CAUGHT YOU. PULL A TRIGGER TO RETRY.':'CAUGHT. Pull a trigger to retry.');
+      if (this.deadTime > 1.1) this.msg.setAttribute('value',this.level2Active?'THE CRAWLER DRAGGED YOU INTO THE DARK. PULL A TRIGGER TO RETRY.':'CAUGHT. Pull a trigger to retry.');
       return;
     }
     flash.setAttribute('material','opacity',0);
     let pushing = false;
     for (const h of this.hands) {
-      const local = h.o.position.clone(), y = rig.y + local.y;
-      if (h.alive && h.prev && y < .12 && local.lengthSq() > 0) {
-        const step = h.prev.clone().sub(local);
-        this.vel.set(step.x/dt, 0, step.z/dt).clampLength(0,6);
-        rig.y = Math.min(rig.y + (.12-y), .6);
-        pushing = true;
+      const world=h.o.getWorldPosition(V());
+      if(h.alive && h.prevWorld){
+        const handVelocity=h.prevWorld.clone().sub(world).multiplyScalar(1/Math.max(dt,.001));
+        // A planted hand below the chest acts as a temporary ground contact.
+        if(world.y < .18 && handVelocity.length()>.12){
+          const push=V(handVelocity.x,0,handVelocity.z).multiplyScalar(.72);
+          this.vel.add(V(push.x,0,push.z)).clampLength(0,7.5);
+          if(handVelocity.y>.15) this.verticalVel=Math.min(3.8,this.verticalVel+handVelocity.y*.42);
+          const lift=Math.max(0,.18-world.y);
+          rig.y=Math.min(rig.y+lift*.45,.25);
+          pushing=true;
+        }
       }
-      h.prev = local;
+      h.prevWorld=world.clone();
+      h.prev=h.o.position.clone();
     }
-    rig.addScaledVector(this.vel, dt);
-    if (!pushing) { this.vel.multiplyScalar(1-1.5*dt); rig.y = Math.max(-.6, rig.y-1.5*dt); }
+    // Momentum carries after a push; stronger damping keeps movement controllable.
+    rig.addScaledVector(this.vel,dt);
+    if(!pushing) this.vel.multiplyScalar(Math.max(0,1-1.05*dt));
+    this.verticalVel=Math.max(-5,this.verticalVel-9.8*dt);
+    rig.y+=this.verticalVel*dt;
+    if(rig.y<-.6){rig.y=-.6;this.verticalVel=0;}
     if (this.extraTick) this.extraTick(dt);
     if (this.inLobby) {
       const h = this.cam.getWorldPosition(V());
@@ -482,6 +557,14 @@ P.extraInit = function () {
   // Little patches and seams give the clothes some readable detail.
   oval(this.body, 0xc2a66b, -.075,-.39,.075, .035,.025,.012);
   oval(this.body, 0x293c45, .08,-.25,.075, .045,.018,.012);
+
+  // Articulated upper/lower arms: smooth capsule segments follow the tracked hands.
+  this.avatarArms=[];
+  for(const side of [-1,1]){
+    const upper=zombiePart(new T.CapsuleGeometry(.052,.22,8,16),skin,this.body,side*.22,-.24,-.045);
+    const fore=zombiePart(new T.CapsuleGeometry(.045,.2,8,16),skin,this.body,side*.25,-.28,-.045);
+    this.avatarArms.push({side,upper,fore});
+  }
 
   // Lower body remains a separate group for the existing regrow/rip logic.
   this.legs = new T.Group(); this.body.add(this.legs);
@@ -579,12 +662,29 @@ P.regen = function () {
     if (q.part) q.part.visible = true;
   });
   this.pieces = [];
-  this.hands.forEach(h => { h.alive = true; h.grab = null; });
+  this.hands.forEach(h => { h.alive = true; h.grab = null; if(h.arm) h.arm.visible=true; });
 };
 P.extraTick = function (dt) {
   const head = this.cam.getWorldPosition(V()), dir = this.cam.getWorldDirection(V());
   this.body.position.copy(head);
   this.body.rotation.y = Math.atan2(dir.x, dir.z);
+  this.body.updateMatrixWorld(true);
+  if(this.avatarArms){
+    const inv=this.body.matrixWorld.clone().invert();
+    this.avatarArms.forEach((arm,i)=>{
+      const hand=this.hands[i];
+      const shoulder=V(arm.side*.2,-.22,-.02);
+      const target=hand.o.getWorldPosition(V()).applyMatrix4(inv);
+      const elbow=shoulder.clone().lerp(target,.52).add(V(0,-.035,0));
+      const setSegment=(obj,a,b)=>{
+        const delta=b.clone().sub(a); obj.position.copy(a).add(b).multiplyScalar(.5);
+        obj.quaternion.setFromUnitVectors(V(0,1,0),delta.clone().normalize());
+        obj.scale.y=Math.max(.25,delta.length()/.32);
+        obj.visible=hand.alive;
+      };
+      setSegment(arm.upper,shoulder,elbow); setSegment(arm.fore,elbow,target);
+    });
+  }
   if(this.mirrorBody) {
     const visible=this.inLobby;
     this.mirrorBody.visible=visible;
@@ -662,7 +762,7 @@ P.extraTick = function (dt) {
   <a-plane rotation="-90 0 0" width="80" height="80" color="#3d5233"></a-plane>
   <a-text value="TORN APES" position="200 3.2 -4.8" align="center" width="10" color="#ff3b30"></a-text>
   <a-text value="MAIN GAME\n(touch the button)" position="200 1.2 -2" align="center" width="2.5"></a-text>
-  <a-text value="LEVEL 2: FIND THE GLOWING TREE BUTTON. ENTER THE VENTS AND BRING LOOT HOME." position="5 2.1 -11.4" align="center" width="4" color="#8cf4ff"></a-text>
+
   <a-entity id="rig">
     <a-camera id="cam" wasd-controls-enabled="false">
       <a-plane id="flash" position="0 0 -0.2" width="2" height="2" material="color: #900; shader: flat; transparent: true; opacity: 0; depthTest: false"></a-plane>
