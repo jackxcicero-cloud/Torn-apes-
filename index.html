@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Night Hunt</title>
+<title>Torn Apes</title>
 <script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
 </head>
 <body>
@@ -755,8 +755,338 @@ P.extraTick = function (dt) {
     });
   }
 };
+
+AFRAME.registerComponent('multiplayer', {
+  init() {
+    this.socket = null;
+    this.clientId = null;
+    this.room = '';
+    this.remotes = new Map();
+    this.lastSend = 0;
+    this.connected = false;
+    this.makePanel();
+    this.makeComputerBrowser();
+  },
+  makePanel() {
+    const panel = document.createElement('div');
+    panel.id = 'ta-multiplayer-panel';
+    panel.style.cssText = 'position:fixed;z-index:9999;top:12px;left:12px;width:min(310px,calc(100vw - 24px));padding:12px;background:rgba(12,18,26,.94);border:1px solid #738391;border-radius:12px;color:#fff;font:14px Arial,sans-serif;box-sizing:border-box';
+    const title = document.createElement('div');
+    title.textContent = 'MULTIPLAYER CONNECTION';
+    title.style.cssText = 'font-weight:700;margin-bottom:8px;letter-spacing:.5px';
+    const server = document.createElement('input');
+    server.placeholder = 'wss://your-server-address';
+    server.autocapitalize = 'off';
+    server.autocomplete = 'url';
+    server.style.cssText = 'width:100%;box-sizing:border-box;margin:4px 0;padding:9px;border-radius:6px;border:1px solid #647484;background:#202a35;color:#fff';
+    const room = document.createElement('input');
+    room.value = 'lobby';
+    room.placeholder = 'Room name';
+    room.style.cssText = server.style.cssText;
+    const name = document.createElement('input');
+    name.value = 'Ape';
+    name.maxLength = 16;
+    name.placeholder = 'Player name';
+    name.style.cssText = server.style.cssText;
+    const button = document.createElement('button');
+    button.textContent = 'CONNECT';
+    button.style.cssText = 'width:100%;padding:10px;margin-top:5px;border:0;border-radius:7px;background:#c73535;color:white;font-weight:700';
+    const status = document.createElement('div');
+    status.textContent = 'Not connected';
+    status.style.cssText = 'margin-top:8px;color:#c8d4df;font-size:12px;line-height:1.4';
+    const hint = document.createElement('div');
+    hint.textContent = 'Up to 10 players per room. New players spawn in the lobby.';
+    hint.style.cssText = 'margin-top:5px;color:#9eacb9;font-size:11px;line-height:1.35';
+    room.style.display = 'none'; hint.textContent = 'Set the server address and player name here. Use the lobby computer to browse rooms.'; panel.append(title, server, name, button, status, hint);
+    document.body.appendChild(panel);
+    this.panel = panel;
+    this.serverInput = server;
+    this.roomInput = room;
+    this.nameInput = name;
+    this.status = status;
+    this.connectButton = button;
+    button.addEventListener('click', () => {
+      if (this.connected) this.disconnect();
+      else this.connect(server.value.trim(), room.value.trim(), name.value.trim() || 'Ape');
+    });
+    const params = new URLSearchParams(location.search);
+    if (params.get('server')) server.value = params.get('server');
+    if (params.get('room')) room.value = params.get('room');
+  },
+  setStatus(message, color) {
+    if (!this.status) return;
+    this.status.textContent = message;
+    if (color) this.status.style.color = color;
+  },
+  connect(url, room, name) {
+    if (!url || !/^wss?:\\/\\//i.test(url)) {
+      this.setStatus('Enter your multiplayer server URL (wss://...).', '#ffcf70');
+      return;
+    }
+    this.serverUrl = url;
+    this.playerName = (name || 'Ape').slice(0,16);
+    this.setStatus('Connecting to room directory…');
+    let ws;
+    try { ws = new WebSocket(url); } catch (e) {
+      this.setStatus('Could not open that server URL.', '#ff8c8c'); return;
+    }
+    this.socket = ws;
+    ws.addEventListener('open', () => {
+      this.connected = true;
+      this.connectButton.textContent = 'DISCONNECT';
+      ws.send(JSON.stringify({type:'list-rooms'}));
+      this.setStatus('Connected. Browse rooms on the lobby computer.', '#8ff0a5');
+      this.drawComputer();
+    });
+    ws.addEventListener('message', event => {
+      let data;
+      try { data = JSON.parse(event.data); } catch (_) { return; }
+      this.handleMessage(data);
+    });
+    ws.addEventListener('close', () => {
+      this.connected = false; this.clientId = null;
+      this.clearRemotes();
+      if (this.connectButton) this.connectButton.textContent = 'CONNECT';
+      this.setStatus('Disconnected. Check the server and reconnect.', '#ffcf70');
+      this.drawComputer();
+    });
+    ws.addEventListener('error', () => this.setStatus('Connection error. Check the server URL.', '#ff8c8c'));
+  },
+    disconnect() {
+    if (this.socket) this.socket.close();
+    this.connected = false;
+    this.clearRemotes();
+    this.connectButton.textContent = 'CONNECT';
+    this.setStatus('Disconnected.');
+    this.computerPage='home'; this.drawComputer();
+  },
+  handleMessage(data) {
+    if (data.type === 'welcome') {
+      this.clientId = data.id;
+      this.connected = true;
+      this.connectButton.textContent = 'DISCONNECT';
+      const players = Array.isArray(data.players) ? data.players : [];
+      players.forEach(p => this.updateRemote(p.id, p.name, p.pose));
+      this.setStatus('In "' + this.room + '" · ' + (players.length + 1) + '/10 players', '#8ff0a5');
+      this.drawComputer();
+    } else if (data.type === 'room-list') {
+      this.rooms = Array.isArray(data.rooms) ? data.rooms : [];
+      this.drawComputer();
+    } else if (data.type === 'player-joined') {
+      this.updateRemote(data.player.id, data.player.name, data.player.pose);
+      this.refreshCount();
+    } else if (data.type === 'pose') {
+      if (data.id !== this.clientId) this.updateRemote(data.id, data.name, data.pose);
+    } else if (data.type === 'player-left') {
+      this.removeRemote(data.id);
+      this.refreshCount();
+    } else if (data.type === 'error') {
+      this.setStatus(data.message || 'Server rejected the connection.', '#ff8c8c');
+      if (this.socket) this.socket.close();
+    }
+  },
+
+  makeComputerBrowser() {
+    const T = AFRAME.THREE;
+    const scene = this.el.sceneEl;
+    // A real screen surface on the lobby computer (the monitor mesh is at x=3,y=1.1,z=-4.45).
+    this.computerCanvas = document.createElement('canvas');
+    this.computerCanvas.width = 768; this.computerCanvas.height = 480;
+    this.computerCtx = this.computerCanvas.getContext('2d');
+    this.computerTexture = new T.CanvasTexture(this.computerCanvas);
+    this.computerTexture.colorSpace = T.SRGBColorSpace;
+    this.computerScreen = new T.Mesh(
+      new T.PlaneGeometry(.78,.48),
+      new T.MeshBasicMaterial({map:this.computerTexture, side:T.DoubleSide})
+    );
+    this.computerScreen.position.set(3,1.1,-4.405);
+    scene.object3D.add(this.computerScreen);
+    this.computerButtons = [];
+    this.rooms = [];
+    this.computerPage = 'home';
+    this.drawComputer();
+    // Touch a screen button with either tracked hand, then press the controller trigger.
+    this.touchHandler = (event) => {
+      const hand = event.currentTarget.object3D;
+      const world = hand.getWorldPosition(new T.Vector3());
+      const local = this.computerScreen.worldToLocal(world.clone());
+      if (Math.abs(local.x) > .43 || Math.abs(local.y) > .28 || Math.abs(local.z) > .16) return;
+      const x = Math.round((local.x/.78 + .5)*768);
+      const y = Math.round((.5 - local.y/.48)*480);
+      const hit = this.computerButtons.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);
+      if (hit) hit.action();
+    };
+    ['left','right'].forEach(id=>{
+      const hand=document.getElementById(id);
+      hand.addEventListener('triggerdown',this.touchHandler);
+    });
+  },
+  drawComputer() {
+    if (!this.computerCtx) return;
+    const c=this.computerCtx, w=768, h=480;
+    c.clearRect(0,0,w,h);
+    c.fillStyle='#101923'; c.fillRect(0,0,w,h);
+    c.fillStyle='#243746'; c.fillRect(0,0,w,58);
+    c.fillStyle='#f2f5f7'; c.font='bold 28px Arial'; c.fillText('TORN APES  /  SERVER BROWSER',22,38);
+    c.font='18px Arial'; c.fillStyle=this.connected?'#8ff0a5':'#ffcf70';
+    c.fillText(this.connected?'DIRECTORY ONLINE':'OFFLINE — CONNECT USING SERVER SETTINGS',22,88);
+    this.computerButtons=[];
+    const button=(x,y,bw,bh,label,action,color='#345d72')=>{
+      c.fillStyle=color; c.fillRect(x,y,bw,bh);
+      c.strokeStyle='#9db6c3'; c.lineWidth=2; c.strokeRect(x,y,bw,bh);
+      c.fillStyle='#fff'; c.font='bold 20px Arial'; c.fillText(label,x+14,y+bh/2+7);
+      this.computerButtons.push({x,y,w:bw,h:bh,action});
+    };
+    if (this.computerPage==='home') {
+      c.fillStyle='#dce5eb'; c.font='22px Arial'; c.fillText('Find a game or host your own room.',22,145);
+      button(22,180,330,72,'BROWSE SERVERS',()=>{this.computerPage='browse';this.drawComputer();});
+      button(390,180,330,72,'CREATE SERVER',()=>this.createRoom(),'#7a4935');
+      button(22,280,330,64,'JOIN WITH ROOM CODE',()=>{this.computerPage='join';this.drawComputer();});
+      c.fillStyle='#aab9c3'; c.font='17px Arial';
+      c.fillText('10 players max • Join-in-progress enabled',22,405);
+      c.fillText('Friends can join using the same room code.',22,435);
+    } else if (this.computerPage==='browse') {
+      button(22,105,160,48,'BACK',()=>{this.computerPage='home';this.drawComputer();});
+      button(590,105,155,48,'REFRESH',()=>this.requestRooms());
+      c.fillStyle='#e5edf2'; c.font='20px Arial'; c.fillText('ACTIVE SERVERS',22,190);
+      const rooms=this.rooms.slice(0,5);
+      if (!rooms.length) { c.fillStyle='#b6c4cc'; c.font='18px Arial'; c.fillText(this.connected?'No active rooms yet. Create one!':'Connect to a server first.',22,240); }
+      rooms.forEach((r,i)=>{
+        const y=210+i*48;
+        c.fillStyle='#273b49'; c.fillRect(22,y,720,40);
+        c.fillStyle='#fff'; c.font='18px Arial'; c.fillText(r.name,36,y+26);
+        c.fillStyle='#b9c8d1'; c.fillText(r.players+'/'+r.maxPlayers+' players',420,y+26);
+        button(610,y+3,120,34,'JOIN',()=>this.joinRoom(r.name), '#416c4e');
+      });
+    } else if (this.computerPage==='join') {
+      button(22,105,150,48,'BACK',()=>{this.computerPage='home';this.drawComputer();});
+      c.fillStyle='#e5edf2'; c.font='22px Arial'; c.fillText('Join by room code',22,205);
+      c.fillStyle='#fff'; c.font='bold 34px monospace'; c.fillText(this.joinCode||'Use Browse Servers',22,270);
+      c.fillStyle='#aab9c3'; c.font='17px Arial'; c.fillText('Room codes are shared by the host.',22,330);
+      button(22,365,220,58,'JOIN CODE',()=>this.joinRoom(this.joinCode||''),'#416c4e');
+      button(270,365,220,58,'SET CODE',()=>this.promptRoomCode());
+    } else if (this.computerPage==='room') {
+      c.fillStyle='#e5edf2'; c.font='bold 26px Arial'; c.fillText('ROOM: '+this.room,22,170);
+      c.fillStyle='#b9c8d1'; c.font='20px Arial'; c.fillText('Share this code with friends:',22,230);
+      c.fillStyle='#fff'; c.font='bold 34px monospace'; c.fillText(this.room,22,285);
+      c.fillStyle='#8ff0a5'; c.font='18px Arial'; c.fillText('You are connected. Travel from the lobby to the level.',22,345);
+      button(22,385,200,55,'DISCONNECT',()=>this.disconnect(),'#7a4935');
+    }
+    this.computerTexture.needsUpdate=true;
+  },
+  requestRooms() {
+    if (this.socket && this.socket.readyState===WebSocket.OPEN) this.socket.send(JSON.stringify({type:'list-rooms'}));
+    else this.setStatus('Connect to the multiplayer server first.','#ffcf70');
+  },
+  createRoom() {
+    if (!this.connected) { this.setStatus('Connect to the server first.','#ffcf70'); return; }
+    const code='apes-'+Math.random().toString(36).slice(2,7);
+    this.joinRoom(code);
+  },
+  promptRoomCode() {
+    const code=prompt('Enter your friend’s room code:');
+    if (code) { this.joinCode=code.trim(); this.joinRoom(this.joinCode); }
+  },
+  joinRoom(room) {
+    if (!this.connected || !this.socket || this.socket.readyState!==WebSocket.OPEN) {
+      this.setStatus('Connect to the multiplayer server first.','#ffcf70'); return;
+    }
+    if (!room || !/^[a-zA-Z0-9_-]{1,32}$/.test(room)) {
+      this.setStatus('That room code is not valid.','#ffcf70'); return;
+    }
+    this.room=room; this.computerPage='room';
+    this.socket.send(JSON.stringify({type:'join',room,name:this.playerName||'Ape'}));
+    this.drawComputer();
+  },
+  makeRemote(id, name) {
+    const T = AFRAME.THREE, root = new T.Group();
+    const color = 0x6d9b59;
+    const material = c => new T.MeshStandardMaterial({color:c, roughness:.85});
+    const head = new T.Mesh(new T.SphereGeometry(.16,16,12), material(0x9b704e));
+    const torso = new T.Mesh(new T.CapsuleGeometry(.13,.42,6,10), material(color));
+    torso.position.y = -.34;
+    root.add(head, torso);
+    const hands = [];
+    for (let i=0;i<2;i++) {
+      const h = new T.Mesh(new T.SphereGeometry(.075,12,10), material(0x789b55));
+      root.add(h); hands.push(h);
+    }
+    const labelCanvas = document.createElement('canvas');
+    labelCanvas.width = 256; labelCanvas.height = 64;
+    const ctx = labelCanvas.getContext('2d');
+    ctx.clearRect(0,0,256,64); ctx.fillStyle = '#ffffff'; ctx.font = 'bold 28px Arial';
+    ctx.textAlign = 'center'; ctx.fillText(String(name || 'Ape').slice(0,16),128,42);
+    const texture = new T.CanvasTexture(labelCanvas);
+    const sprite = new T.Sprite(new T.SpriteMaterial({map:texture, transparent:true, depthWrite:false}));
+    sprite.scale.set(.8,.2,1); sprite.position.y=.28; root.add(sprite);
+    this.el.sceneEl.object3D.add(root);
+    return {root, head, torso, hands, sprite, name};
+  },
+  updateRemote(id, name, pose) {
+    if (!id || id === this.clientId) return;
+    let remote = this.remotes.get(id);
+    if (!remote) { remote = this.makeRemote(id, name); this.remotes.set(id, remote); }
+    if (!pose || !pose.head) return;
+    const setPos = (obj,p) => {
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return;
+      obj.position.set(p.x,p.y,p.z);
+    };
+    setPos(remote.head, pose.head);
+    if (pose.head.qx !== undefined) remote.head.quaternion.set(pose.head.qx,pose.head.qy,pose.head.qz,pose.head.qw);
+    remote.torso.position.set(pose.head.x, pose.head.y-.34, pose.head.z);
+    remote.torso.quaternion.copy(remote.head.quaternion);
+    setPos(remote.hands[0], pose.left);
+    setPos(remote.hands[1], pose.right);
+  },
+  removeRemote(id) {
+    const remote = this.remotes.get(id);
+    if (!remote) return;
+    this.el.sceneEl.object3D.remove(remote.root);
+    remote.root.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (o.material.map) o.material.map.dispose();
+        o.material.dispose();
+      }
+    });
+    this.remotes.delete(id);
+  },
+  clearRemotes() {
+    for (const id of Array.from(this.remotes.keys())) this.removeRemote(id);
+  },
+  refreshCount() {
+    if (this.connected) this.setStatus('Connected to "' + this.room + '" · ' + (this.remotes.size + 1) + '/10 players', '#8ff0a5');
+  },
+  tick(time) {
+    if (!this.connected || !this.socket || this.socket.readyState !== WebSocket.OPEN || time - this.lastSend < 66) return;
+    this.lastSend = time;
+    const rig = document.getElementById('rig').object3D;
+    const cam = document.getElementById('cam').object3D;
+    const left = document.getElementById('left').object3D;
+    const right = document.getElementById('right').object3D;
+    const head = cam.getWorldPosition(new AFRAME.THREE.Vector3());
+    const q = cam.getWorldQuaternion(new AFRAME.THREE.Quaternion());
+    const lp = left.getWorldPosition(new AFRAME.THREE.Vector3());
+    const rp = right.getWorldPosition(new AFRAME.THREE.Vector3());
+    const round = n => Math.round(n*1000)/1000;
+    const pose = {
+      head:{x:round(head.x),y:round(head.y),z:round(head.z),qx:round(q.x),qy:round(q.y),qz:round(q.z),qw:round(q.w)},
+      left:{x:round(lp.x),y:round(lp.y),z:round(lp.z)},
+      right:{x:round(rp.x),y:round(rp.y),z:round(rp.z)},
+      level: document.querySelector('[game]')?.components?.game?.level || 0
+    };
+    try { this.socket.send(JSON.stringify({type:'pose',pose})); } catch (_) {}
+  },
+  remove() {
+    this.disconnect();
+    if (this.panel) this.panel.remove();
+    if (this.computerScreen) this.el.sceneEl.object3D.remove(this.computerScreen);
+    ['left','right'].forEach(id=>{const hand=document.getElementById(id); if(hand&&this.touchHandler) hand.removeEventListener('triggerdown',this.touchHandler);});
+  }
+});
+
 </script>
-<a-scene game fog="type: exponential; color: #1b2540; density: 0.035" background="color: #1b2540">
+<a-scene game multiplayer fog="type: exponential; color: #1b2540; density: 0.035" background="color: #1b2540">
   <a-entity light="type: ambient; color: #aabbdd; intensity: 2.4"></a-entity>
   <a-entity light="type: directional; intensity: 1.4" position="2 6 1"></a-entity>
   <a-plane rotation="-90 0 0" width="80" height="80" color="#3d5233"></a-plane>
