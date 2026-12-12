@@ -267,7 +267,7 @@ P.extraTick = function (dt) {
     const buttons = source && source.gamepad ? source.gamepad.buttons : [];
     const trigger = buttons[0] ? buttons[0].value : 0;
     const grip = buttons[1] ? buttons[1].value : 0;
-    const thumbButton = buttons[3] && buttons[3].pressed ? 1 : 0;
+    const thumbButton = buttons[4] && buttons[4].pressed ? 1 : 0;
 
     // The index finger is the finger nearest the thumb; the other three
     // fingers respond together to grip. The thumb responds to A/X.
