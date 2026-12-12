@@ -173,35 +173,52 @@ P.extraInit = function () {
   const skin = 0x789b55, skinLight = 0x9fbd70, skinDark = 0x526f3d;
   const shirt = 0x536b78, shirtDark = 0x354956, pants = 0x514b43;
 
-  // Big rounded head, with a simple expressive cartoon face.
-  oval(this.body, skin, 0, -.015, -.045, .19,.205,.17);
-  oval(this.body, skinLight, -.105,.045,.075, .055,.07,.035);
-  oval(this.body, skinDark, .105,-.075,.075, .045,.06,.025);
-  oval(this.body, 0xe8dfbd, -.067,.025,.111, .043,.048,.025);
-  oval(this.body, 0x20251b, -.067,.025,.133, .018,.024,.012);
-  oval(this.body, 0xe8dfbd, .067,.025,.111, .043,.048,.025);
-  oval(this.body, 0x20251b, .067,.025,.133, .018,.024,.012);
-  oval(this.body, 0x39402d, 0,-.085,.116, .052,.018,.014);
-  oval(this.body, 0x9c6952, -.12,-.13,.045, .025,.035,.018);
+  // Separate, rounded model sections make grabbing and reattaching reliable.
+  this.head = new T.Group(); this.body.add(this.head);
+  oval(this.head, skin, 0, -.015, -.045, .19,.205,.17);
+  oval(this.head, skinLight, -.105,.045,.075, .055,.07,.035);
+  oval(this.head, skinDark, .105,-.075,.075, .045,.06,.025);
+  oval(this.head, 0xe8dfbd, -.067,.025,.111, .043,.048,.025);
+  oval(this.head, 0x20251b, -.067,.025,.133, .018,.024,.012);
+  oval(this.head, 0xe8dfbd, .067,.025,.111, .043,.048,.025);
+  oval(this.head, 0x20251b, .067,.025,.133, .018,.024,.012);
+  oval(this.head, 0x39402d, 0,-.085,.116, .052,.018,.014);
+  oval(this.head, 0x9c6952, -.12,-.13,.045, .025,.035,.018);
 
-  // Short, chunky torso and a ragged shirt.
-  oval(this.body, shirt, 0,-.32,-.055, .205,.235,.135);
-  oval(this.body, shirtDark, 0,-.48,-.055, .17,.065,.12);
-  oval(this.body, 0x7b8d91, -.105,-.29,.055, .055,.12,.025);
-  oval(this.body, 0x7b8d91, .105,-.37,.055, .05,.085,.025);
-  oval(this.body, skin, -.205,-.31,-.035, .075,.105,.075);
-  oval(this.body, skin, .205,-.31,-.035, .075,.105,.075);
-  // Little patches and seams give the clothes some readable detail.
-  oval(this.body, 0xc2a66b, -.075,-.39,.075, .035,.025,.012);
-  oval(this.body, 0x293c45, .08,-.25,.075, .045,.018,.012);
+  this.torso = new T.Group(); this.body.add(this.torso);
+  oval(this.torso, shirt, 0,-.32,-.055, .205,.235,.135);
+  oval(this.torso, shirtDark, 0,-.48,-.055, .17,.065,.12);
+  oval(this.torso, 0x7b8d91, -.105,-.29,.055, .055,.12,.025);
+  oval(this.torso, 0x7b8d91, .105,-.37,.055, .05,.085,.025);
+  oval(this.torso, skin, -.205,-.31,-.035, .075,.105,.075);
+  oval(this.torso, skin, .205,-.31,-.035, .075,.105,.075);
+  oval(this.torso, 0xc2a66b, -.075,-.39,.075, .035,.025,.012);
+  oval(this.torso, 0x293c45, .08,-.25,.075, .045,.018,.012);
 
-  // Lower body remains a separate group for the existing regrow/rip logic.
   this.legs = new T.Group(); this.body.add(this.legs);
   oval(this.legs, pants, 0,-.55,-.055, .17,.105,.12);
   oval(this.legs, pants, -.105,-.69,-.055, .085,.16,.09);
   oval(this.legs, pants, .105,-.69,-.055, .085,.16,.09);
   oval(this.legs, 0x3a332d, -.105,-.81,.005, .105,.055,.14);
   oval(this.legs, 0x3a332d, .105,-.81,.005, .105,.055,.14);
+
+  // Main-lobby mirror: a framed reflective panel with a live mirrored avatar.
+  this.mirror = new T.Group(); this.el.object3D.add(this.mirror);
+  this.mirror.position.set(200, 0, 0);
+  mesh(box(2.35,2.85,.12), 0x332c3d, this.mirror, 0,2.05,-4.78);
+  const mirrorGlass = mesh(box(2.12,2.62,.025), 0x8ca6b5, this.mirror, 0,2.08,-4.70);
+  mirrorGlass.material = new T.MeshStandardMaterial({
+    color:0x9bbac7, metalness:.88, roughness:.12, transparent:true, opacity:.42
+  });
+  this.mirrorAvatar = this.body.clone(true);
+  this.mirrorAvatar.scale.set(.82,.82,.82);
+  this.mirror.add(this.mirrorAvatar);
+  this.mirrorAvatar.position.set(0, 0, -4.66);
+  // Small corner highlights make it read clearly as a mirror.
+  for (const x of [-1.02,1.02]) {
+    const glint = mesh(box(.035,2.45,.018), 0xd7edf2, this.mirror, x,2.08,-4.675);
+    glint.material.emissive.set(0x344b55);
+  }
   for (const h of this.hands) {
     h.arm = new T.Group(); h.o.add(h.arm);
     const palm = mesh(new T.SphereGeometry(1,16,12), 0x789b55, h.arm, 0,0,.015);
@@ -236,56 +253,73 @@ P.extraInit = function () {
     });
   }
 };
-// point relative to your head, turned the way you face
+// Detachable cartoon body sections. Parts are detached as real scene objects,
+// preserving their world transforms, then restored to their exact original parent.
 P.bodyPoint = function (x,y,z) {
   return V(x,y,z).applyAxisAngle(V(0,1,0), this.body.rotation.y).add(this.cam.getWorldPosition(V()));
 };
 P.startGrab = function (h) {
-  if (this.dead) return;
-  const at = h.o.getWorldPosition(V()), list = [];
-  const add = (key, socket, radius, pull, make, part) => {
-    if (this.pieces.some(q => q.key === key)) return;
-    const score = at.distanceTo(socket()) / radius;
-    if (score < 1) list.push({key, socket, pull, make, part, score});
-  };
-  for (const o of this.hands) {
-    if (o === h || !o.alive) continue;
-    o.fingers.forEach((f,i) => add(o.side+i, () => f.getWorldPosition(V()), .05, .15, () => f.clone(), f));
-    const x = o.side=='left' ? -.2 : .2;
-    add(o.side+'arm', () => this.bodyPoint(x,-.22,-.05), .2, .35, () => {
-      const c = o.arm.clone(); c.visible = true; return c;
-    }, o.arm);
+  if (this.dead || this.inLobby) return;
+  const handPos = h.o.getWorldPosition(V());
+  const candidates = [
+    {key:'head', object:this.head, radius:.34, pull:.30},
+    {key:'torso', object:this.torso, radius:.38, pull:.34},
+    {key:'legs', object:this.legs, radius:.36, pull:.32}
+  ];
+  let best = null;
+  for (const target of candidates) {
+    if (this.pieces.some(q => q.key === target.key)) continue;
+    const point = target.object.getWorldPosition(V());
+    const distance = handPos.distanceTo(point);
+    const score = distance / target.radius;
+    if (score < 1 && (!best || score < best.score)) {
+      best = {...target, score, start:point.clone()};
+    }
   }
-  add('head', () => this.bodyPoint(0,0,0), .25, .3, () => makeHead(h.speed > 1.5), null);
-  add('half', () => this.bodyPoint(0,-.52,-.08), .25, .35, () => this.legs.clone(), this.legs);
-  h.grab = list.sort((a,b) => a.score-b.score)[0];
+  h.grab = best;
 };
-P.rip = function (h, g) {
-  let piece = g.make();
-  if (g.key === 'half') {
-    const wrap = new T.Group(); piece.position.set(0,.55,.1); wrap.add(piece); piece = wrap;
-  } else piece.position.set(0,0,0);
-  this.el.object3D.add(piece); piece.position.copy(h.o.getWorldPosition(V()));
-  if (g.part) g.part.visible = false;
-  const owner = this.hands.find(o => g.key === o.side+'arm');
-  if (owner) owner.alive = false;
-  const strands = [0,1,2].map(i => mesh(new T.CylinderGeometry(.006,.006,1,4), i==2?VEIN:BLOOD, this.el.object3D));
-  const drops = Array.from({length:14}, () => {
-    const d = mesh(ball(.012), BLOOD, this.el.object3D);
-    d.position.copy(g.socket());
-    d.userData.v = V(Math.random()-.5, Math.random(), Math.random()-.5);
-    return d;
+P.rip = function (h, target) {
+  if (!target || this.pieces.some(q => q.key === target.key)) return;
+  const object = target.object;
+  const parent = object.parent;
+  const original = {
+    position:object.position.clone(),
+    quaternion:object.quaternion.clone(),
+    scale:object.scale.clone()
+  };
+  // attach() reparents without changing the part's world position/orientation.
+  this.el.object3D.attach(object);
+  const start = target.start.clone();
+  const tether = [];
+  for (let i=0;i<3;i++) {
+    const beam = mesh(new T.CylinderGeometry(.008,.014,1,6), [0x70d9b2,0x9ce6d1,0xe0c76b][i], this.el.object3D);
+    tether.push(beam);
+  }
+  const sparks = Array.from({length:10}, (_,i) => {
+    const spark = mesh(new T.SphereGeometry(.018,8,6), i%2 ? 0xb5f3d9 : 0xf0d77a, this.el.object3D);
+    spark.position.copy(start);
+    spark.userData.phase = i * .628;
+    return spark;
   });
-  this.pieces.push({...g, piece, strands, drops, holder: h, vel: V()});
-  h.el.components['tracked-controls']?.controller?.gamepad?.hapticActuators?.[0]?.pulse(1, 200);
+  this.pieces.push({
+    key:target.key, object, parent, original, holder:h,
+    socket:() => parent.localToWorld(original.position.clone()),
+    tether, sparks, velocity:V(), lastHand:h.o.getWorldPosition(V())
+  });
+  h.grab = null;
+  const actuator = h.el.components['tracked-controls']?.controller?.gamepad?.hapticActuators?.[0];
+  if (actuator) actuator.pulse(.45, 90);
 };
 P.regen = function () {
   if (!this.pieces) return;
-  const s = this.el.object3D;
-  this.pieces.forEach(q => {
-    s.remove(q.piece, ...q.strands, ...q.drops);
-    if (q.part) q.part.visible = true;
-  });
+  for (const q of this.pieces) {
+    q.parent.add(q.object);
+    q.object.position.copy(q.original.position);
+    q.object.quaternion.copy(q.original.quaternion);
+    q.object.scale.copy(q.original.scale);
+    q.tether.forEach(o => o.parent && o.parent.remove(o));
+    q.sparks.forEach(o => o.parent && o.parent.remove(o));
+  }
   this.pieces = [];
   this.hands.forEach(h => { h.alive = true; h.grab = null; });
 };
@@ -294,60 +328,62 @@ P.extraTick = function (dt) {
   this.body.position.copy(head);
   this.body.rotation.y = Math.atan2(dir.x, dir.z);
 
-  // Read the active WebXR Touch controller inputs. In the standard Quest
-  // mapping: 0 = trigger, 1 = grip/squeeze, 3 = A (right) / X (left).
+  // Keep the lobby mirror's miniature reflection aligned with the live player.
+  if (this.mirrorAvatar && this.inLobby) {
+    const relX = this.body.position.x - 200;
+    this.mirrorAvatar.position.set(-relX, this.body.position.y, -4.66);
+    this.mirrorAvatar.rotation.y = Math.PI - this.body.rotation.y;
+  }
+
   const xr = this.el.sceneEl.renderer && this.el.sceneEl.renderer.xr;
   const session = xr && xr.getSession ? xr.getSession() : null;
   const sources = session ? Array.from(session.inputSources || []) : [];
-
   for (const h of this.hands) {
-    const at = h.o.getWorldPosition(V());
-    h.speed = h.o.position.distanceTo(h.last) / dt;
+    const handPos = h.o.getWorldPosition(V());
+    h.speed = h.o.position.distanceTo(h.last) / Math.max(dt,.001);
     h.last.copy(h.o.position);
-
     const source = sources.find(input => input.handedness === h.side && input.gamepad);
     const buttons = source && source.gamepad ? source.gamepad.buttons : [];
     const trigger = buttons[0] ? buttons[0].value : 0;
     const grip = buttons[1] ? buttons[1].value : 0;
     const thumbButton = buttons[4] && buttons[4].pressed ? 1 : 0;
-
-    // The index finger is the finger nearest the thumb; the other three
-    // fingers respond together to grip. The thumb responds to A/X.
     const indexIndex = h.side === 'left' ? 2 : 0;
     const gripIndices = [0,1,2].filter(i => i !== indexIndex);
     const smooth = Math.min(1, dt * 16);
     h.fingerJoints.forEach((joint, i) => {
-      let targetX = 0;
-      let targetY = 0;
-      if (i === indexIndex) targetX = -trigger * 1.0;
-      else if (i < 3 && gripIndices.includes(i)) targetX = -grip * 1.0;
+      let targetX = 0, targetY = 0;
+      if (i === indexIndex) targetX = -trigger;
+      else if (i < 3 && gripIndices.includes(i)) targetX = -grip;
       else if (i === 3) targetY = (h.side === 'left' ? 1 : -1) * thumbButton * .8;
       joint.rotation.x += (targetX - joint.rotation.x) * smooth;
       joint.rotation.y += (targetY - joint.rotation.y) * smooth;
     });
-
-    if (h.grab && at.distanceTo(h.grab.socket()) > h.grab.pull) { this.rip(h, h.grab); h.grab = null; }
+    if (h.grab && handPos.distanceTo(h.grab.start) > h.grab.pull) this.rip(h, h.grab);
   }
+
   for (const q of this.pieces) {
-    const a = q.socket(), b = q.piece.position;
-    if (q.holder) b.copy(q.holder.o.getWorldPosition(V()));
-    else {
-      q.vel.y -= 5*dt; q.vel.multiplyScalar(.96);
-      b.addScaledVector(q.vel, dt);
-      const off = b.clone().sub(a);
-      if (off.length() > .55) { b.copy(a).add(off.setLength(.55)); q.vel.multiplyScalar(.5); }
-      b.y = Math.max(.05, b.y);
+    const handPos = q.holder ? q.holder.o.getWorldPosition(V()) : null;
+    if (handPos) {
+      q.object.position.lerp(handPos, Math.min(1,dt*18));
+      q.velocity.copy(handPos).sub(q.lastHand).multiplyScalar(1/Math.max(dt,.001));
+      q.lastHand.copy(handPos);
+    } else {
+      q.velocity.y -= 2.8*dt;
+      q.velocity.multiplyScalar(Math.pow(.985,dt*60));
+      q.object.position.addScaledVector(q.velocity,dt);
+      if (q.object.position.y < .08) { q.object.position.y=.08; q.velocity.y=Math.max(0,q.velocity.y)*.25; }
     }
-    q.strands.forEach((st,i) => {
-      const end = b.clone().add(V((i-1)*.02,0,0)), d = end.clone().sub(a);
-      st.position.copy(a).add(end).multiplyScalar(.5);
-      st.scale.y = Math.max(.01, d.length());
-      st.quaternion.setFromUnitVectors(V(0,1,0), d.normalize());
+    const a = q.socket(), b = q.object.getWorldPosition(V());
+    q.tether.forEach((beam,i) => {
+      const end = b.clone().add(V((i-1)*.035,0,0));
+      const delta = end.clone().sub(a);
+      beam.position.copy(a).add(end).multiplyScalar(.5);
+      beam.scale.y = Math.max(.005,delta.length());
+      beam.quaternion.setFromUnitVectors(V(0,1,0),delta.normalize());
     });
-    q.drops.forEach(d => {
-      d.userData.v.y -= 4*dt;
-      d.position.addScaledVector(d.userData.v, dt);
-      if (d.position.y < .01) { d.position.y = .01; d.userData.v.set(0,0,0); }
+    q.sparks.forEach((spark,i) => {
+      const t = (performance.now()*.001 + spark.userData.phase);
+      spark.position.set(a.x + Math.sin(t*2+i)*.06, a.y + Math.cos(t*2+i)*.045, a.z + Math.sin(t*1.7+i)*.05);
     });
   }
 };
@@ -367,3 +403,7 @@ P.extraTick = function (dt) {
     <a-entity id="right" meta-touch-controls="hand: right; model: false"></a-entity>
   </a-entity>
 </a-scene>
+</body>
+
+
+  
