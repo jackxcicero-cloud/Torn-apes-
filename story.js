@@ -3,8 +3,8 @@ const face = (from, to) => Math.atan2(to.x - from.x, to.z - from.z), smooth = x 
 const JINGLE = [659, 587, 523, 587, 659, 659, 659, 0, 587, 587, 587, 0, 659, 784, 784, 0];
 
 class Man extends Ape {                                 // tall, two-legged; happy or not
-  constructor(g) {
-    super(g.tpl.man); this.g = g; this.p = V(); this.face = 0; this.phase = 0; this.order(3); this.skin = this.mats.find(m => m.name === 'man'); this.skin.normalMap = g.manTex.normal; this.skin.roughness = .8; this.skin.metalness = 0;
+  constructor(g, tpl = g.tpl.man, skin = 'man') {
+    super(tpl); this.g = g; this.p = V(); this.face = 0; this.phase = 0; this.order(3); this.skin = this.mats.find(m => m.name === skin); this.skin.normalMap = g.manTex.normal; this.skin.roughness = .8; this.skin.metalness = 0;
     this.l1 = wpos(this.b.thighL).distanceTo(wpos(this.b.shinL)); this.l2 = wpos(this.b.shinL).distanceTo(wpos(this.b.footL)); this.outfit(true); this.put(0, 0, 0);
   }
   outfit(happy) {
@@ -41,7 +41,7 @@ class Man extends Ape {                                 // tall, two-legged; hap
       else if (!i && o.wave) { p = sh.clone().addScaledVector(Lf, .35 + Math.sin(t * 7) * .10).add(V(0, .45, 0)).addScaledVector(F, .15); fingers = UP.clone(); back = F.clone().multiplyScalar(-1); }
       else if (i) { p = sh.clone().addScaledVector(Lf, -.16).addScaledVector(F, .24 + k * .22).add(V(0, -.60, 0)); fingers = F.clone().addScaledVector(UP, -.5).normalize(); back = Lf.clone().multiplyScalar(-1).addScaledVector(UP, .2); }
       else { p = sh.clone().addScaledVector(Lf, .13).addScaledVector(F, .06 + k * .25).add(V(0, -.70, 0)); fingers = UP.clone().multiplyScalar(-1).addScaledVector(F, .25).normalize(); back = Lf.clone(); }
-      this.reach(S, p, handQuat(S, fingers, back), V(0, -.7, 0).addScaledVector(Lf, s * .6).addScaledVector(F, -.7)); this.curl(S, i ? .85 : o.left ? .5 : .25, i ? .85 : o.left ? .5 : .25, i ? .8 : .2);
+      this.reach(S, p, handQuat(S, fingers, back), V(0, -.7, 0).addScaledVector(Lf, s * .6).addScaledVector(F, -.7)); const c = this.grip ?? .85; this.curl(S, i ? c : o.left ? .5 : .25, i ? c : o.left ? .5 : .25, i ? c * .95 : .2);
     });
   }
   speak(n) { this.vo?.stop(); this.vo = this.g.sound.voice(n, this.root.position, 2.6); return this.vo.dur; }
@@ -134,7 +134,7 @@ class FreeCandy {
     if (!town) {
       const L = this.lid.position, at = this.atHatch = Math.abs(me.x - L.x) < 1 && me.z < .5 && me.z > -1.7; let on = 0; if (at) { if (!this.told) { this.told = true; g.say(g.vr ? 'PUSH THE HATCH UP WITH YOUR HANDS!' : 'PRESS SPACE AGAIN AND AGAIN!', 4); } if (g.vr) for (const h of g.hands) if (g.pad[h.side] && h.pos.y > 2.28) on += dt * .22 + Math.max(0, h.pos.y - (h.py ?? h.pos.y)) * 1.1; } g.hands.forEach(h => { h.py = h.pos.y; });
       if (on) { this.open += on; this.creak(); } else if (this.open > 0) this.open = Math.max(0, this.open - dt * .05); this.lid.rotation.x += ((-Math.min(1, this.open) * 1.25) - this.lid.rotation.x) * Math.min(1, dt * 10); this.glow.intensity = this.open * 9; g.hud(at ? `HATCH ${Math.min(100, Math.round(this.open * 100))}%` : '', '#9fc4ff'); if (this.open >= 1) this.outside();
-    } else { const n = Math.round(Math.hypot(me.x + .6, me.z - 9)); g.hud(`GET HOME   ${n}m`, '#9fc4ff'); if (me.z < 8.3 && Math.abs(me.x) < 10) { g.sound.thud(V(-.6, 1, 9), 6, 260, .5); g.sound.lock(V(-.6, 1, 9)); g.sound.rattle(V(-.6, 1, 9)); g.store.escaped = (g.store.escaped || 0) + 1; g.save(); g.finish('YOU ESCAPED', 'DO NOT TAKE CANDY FROM STRANGERS'); } }
+    } else { const n = Math.round(Math.hypot(me.x + .6, me.z - 9)); g.hud(`GET HOME   ${n}m`, '#9fc4ff'); if (me.z < 8.3 && Math.abs(me.x) < 10) { g.sound.thud(V(-.6, 1, 9), 6, 260, .5); g.sound.lock(V(-.6, 1, 9)); g.sound.rattle(V(-.6, 1, 9)); const first = !g.store.escaped; g.store.escaped = (g.store.escaped || 0) + 1; if (first) { g.profile.hats.body = MILK[Math.floor(Math.random() * MILK.length)]; g.changed(); } g.save(); g.finish('YOU ESCAPED', first ? 'YOU WON THE MILK CARTON. IT IS IN COSMETICS' : 'DO NOT TAKE CANDY FROM STRANGERS'); } }
   }
   outside() { const g = this.g, h = V().setFromMatrixPosition(g.areas.lobby.anchors.hatch); this.phase = 'town'; this.t = 0; this.apes.forEach(a => { a.root.visible = false; }); this.lid.visible = false; g.sound.thud(null, 4, 400, .4); g.setNight(true); g.enter('lobby', V(h.x, .9, h.z - 1.9), 0); g.sound.setHum(.9); g.fadeOut = 1; this.glow.intensity = 0; this.man.put(h.x, h.z - .1, Math.PI); g.say('RUN HOME!', 3); this.hx = h; }
   /* caught: he lifts you, then you watch what happens from across the room (your view never gets thrown around) */

@@ -54,7 +54,7 @@ class BeMonster {                                       // one monster, twenty r
   }
   ghost(on) { this.out = on; this.g.ghost = on; if (this.g.me === this.g.bodies.ape) this.g.me.root.visible = this.g.twin.root.visible = !on; }
   fill(n) {
-    const g = this.g, nav = NAV.warehouse, hats = ['', ...Object.keys(g.hats)];
+    const g = this.g, nav = NAV.warehouse, hats = ['', ...Object.keys(HATS)];
     for (let i = 0; i < n; i++) { const a = new Ape(g.tpl.lite); a.order(3); a.cull(); a.color(i % 7 ? [(i * 5 + 2) % 10, (i * 3 + 4) % 10, (i * 7 + 1) % 10] : null); const h = hats[(i * 5) % hats.length]; if (h) a.wear(g.slot(h), g.hats[h]); g.scene.add(a.root); const w = new Walker(a, i % 4 ? null : g.sound), at = i % 9, p = nav.n[at].clone().add(V(Math.random() * 2 - 1, 0, Math.random() * 2 - 1)), q = p.clone().setY(.4); World.pushOut(q, .3); w.put(q.x, q.z, Math.random() * 6); a.root.visible = this.hunter; this.bots.push({ w, at, rest: Math.random() * 3, panic: 0, off: V(Math.random() * 1.6 - .8, 0, Math.random() * 1.6 - .8), i }); }
   }
   clear() { this.bots.forEach(a => { a.w.ape.root.removeFromParent(); a.w.ape.mats.forEach(m => m.dispose()); }); this.bots = []; }

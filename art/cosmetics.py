@@ -36,7 +36,15 @@ def shades():
 def bowtie():                                      # sits on the chest
     for s in(-1,1): blob((s*.058,-.118,-.205),(.050,.020,.036),redb,.12,3,s)
     blob((0,-.126,-.205),(.017,.017,.020),ruby,0,2)
-for n,f in dict(beanie=beanie,crown=crown,tophat=tophat,party=party,banana=banana,headphones=phones,shades=shades,bowtie=bowtie).items(): solo(n,f)
+def milk(low):                                     # a whole body: carton from the hips to over the head; the photo and lettering are added by the game
+    w,d,cy=.27,.235,.03; paper,blue=M_('milkw','f3f5f4',.45),M_('milkb','2f7fd0',.45); top=-.235 if low else .205
+    box(-w,w,cy-d,cy+d,-.70,top,paper,.012); box(-w-.002,w+.002,cy-d-.002,cy+d+.002,-.702,-.56,blue,.012)
+    if low: return
+    bm=bmesh.new(); v=[bm.verts.new(c) for c in((-w,cy-d,.20),(w,cy-d,.20),(w,cy+d,.20),(-w,cy+d,.20),(-w+.01,cy-.012,.40),(w-.01,cy-.012,.40),(w-.01,cy+.012,.40),(-w+.01,cy+.012,.40),(-w+.13,cy,.36),(w-.13,cy,.36))]
+    for f in((0,1,5,4),(2,3,7,6),(4,5,6,7)): bm.faces.new([v[i] for i in f])
+    for a,b,c_,e_,m in((0,3,4,7,8),(2,1,6,5,9)): bm.faces.new((v[b],v[a],v[m])); bm.faces.new((v[a],v[c_],v[m])); bm.faces.new((v[e_],v[b],v[m]))
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:]); finish(bm,blue); box(-w+.005,w-.005,cy-.016,cy+.016,.385,.475,paper,.006); box(-w+.004,w-.004,cy-.017,cy+.017,.40,.42,blue,.004)
+for n,f in dict(milk=lambda:milk(False),milklow=lambda:milk(True),beanie=beanie,crown=crown,tophat=tophat,party=party,banana=banana,headphones=phones,shades=shades,bowtie=bowtie).items(): solo(n,f)
 bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in solos]
 print({o.name:len(o.data.polygons) for o in solos})
 bpy.ops.export_scene.gltf(filepath=f'{OUTD}/cosmetics.glb',export_format='GLB',use_selection=True,export_yup=True)

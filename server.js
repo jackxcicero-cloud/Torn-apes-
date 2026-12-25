@@ -2,11 +2,11 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { WebSocketServer } = require('ws'), Arena = require('./arena.js');
 const PORT = Number(process.env.PORT || 2567), MAX = 21, ROOT = __dirname, rooms = new Map();
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg' };
-const PUBLIC = /^\/(index\.html|(engine|arena|net|computer|modes|story|school|game)\.js|assets\/((tex|voice)\/)?[a-z0-9_]+\.(jpg|glb|json|mp3))$/;
+const PUBLIC = /^\/(index\.html|(engine|arena|net|computer|modes|story|school|carnival|game)\.js|assets\/((tex|voice)\/)?[a-z0-9_]+\.(jpg|glb|json|mp3))$/;
 const BAD = /FUCK|SHIT|NIGG|FAGG|CUNT|BITCH|RAPE|NAZI|HITLER|PORN|PENIS|DICK|SLUT|WHORE/;
 const code = (v, n) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, n);
 const profile = d => { let name = code(d.name, 12); const plain = name.replace(/1/g, 'I').replace(/0/g, 'O').replace(/3/g, 'E').replace(/4/g, 'A').replace(/5/g, 'S'); if (!name || BAD.test(name) || BAD.test(plain)) name = 'APE';
-  return { name, color: Array.isArray(d.color) && d.color.length === 3 ? d.color.map(v => Math.max(0, Math.min(9, Math.round(Number(v) || 0)))) : null, hats: Object.fromEntries(['hat', 'face', 'neck'].map(k => [k, typeof d.hats?.[k] === 'string' ? d.hats[k].replace(/[^a-z]/g, '').slice(0, 12) : ''])) }; };
+  return { name, color: Array.isArray(d.color) && d.color.length === 3 ? d.color.map(v => Math.max(0, Math.min(9, Math.round(Number(v) || 0)))) : null, hats: Object.fromEntries(['body', 'hat', 'face', 'neck'].map(k => [k, typeof d.hats?.[k] === 'string' ? d.hats[k].replace(/[^a-z]/g, '').slice(0, 12) : ''])) }; };
 const pose = p => Array.isArray(p) && p.length === 21 && p.every(v => Number.isFinite(v) && Math.abs(v) < 500) ? p : null;
 
 const server = http.createServer((req, res) => {

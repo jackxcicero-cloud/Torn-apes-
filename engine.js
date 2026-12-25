@@ -4,7 +4,7 @@ const wpos = o => o.getWorldPosition(V());
 
 /* ---------- tweak these ---------- */
 const TUNE = {
-  brightness: { lobby: 1.3, warehouse: 2.4, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6 },
+  brightness: { lobby: 1.3, warehouse: 2.4, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3 },
   jump: 1.15, maxJump: 6.5, gravity: 9.8, stickSpeed: 2.4,
   handRoll: 0.9,                                        // how far palms turn inward, in radians
   monsterSize: 1.75,
@@ -12,6 +12,7 @@ const TUNE = {
   beMonster: { runners: 20, seconds: 180, head: 8, apeSpeed: 3.0, reach: .6, chew: 2 },
   freeCandy: { van: 4.5, sprint: 1.35, walk: 2.3, rush: 2.85, town: 2.95 },
   nightSchool: { seconds: 360, walk: .85, check: 2.4, fooled: 6, notice: .8 },
+  carnival: { gate: 11, chase: 2.2, top: 2.9 },
   lockDoors: { prep: 25, hour: 25, pick: 7, inside: 26, roam: 1.25, chase: 2.9 }
 };
 const BODY = [[0, .15], [-.30, .17], [-.57, .17]];      // body as balls hanging from the eyes: [offset, radius]
@@ -79,6 +80,7 @@ const NAV = {
     [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 10], [10, 9], [9, 11], [11, 12], [12, 13], [13, 14], [14, 0], [14, 1], [6, 15], [8, 16]]),
   basement: new Nav([[0, .6], [3, 0], [4.15, 0], [5.2, .1], [5.2, 8.4], [4.15, 8.5], [3.1, 8.3], [1.6, 7.1], [-3.2, 7.2], [-4.15, 7.2], [-5.6, 7.2], [-8.3, 5.6], [-8.8, 4], [-8.8, 2.85], [-8.8, 1.9], [5.2, -3]],
     [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13], [13, 14], [3, 15]]),
+  carnival: new Nav([0, 1, 2, 3, 4, 5, 6, 7].map(i => [3.6 * Math.sin(i * Math.PI / 4), 3.6 * Math.cos(i * Math.PI / 4)]).concat([[0, 6.6], [2.4, 6.2], [-5.4, 0], [5.4, 0], [0, -5]]), [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 0], [0, 8], [0, 9], [1, 9], [8, 9], [6, 10], [2, 11], [4, 12]]),
   lobby: new Nav([[24.2, 29.2], [24.2, 22], [10, 21.8], [-.6, 21.6], [-.6, 17.4], [-.6, 14.4], [-.6, 11], [-.6, 7.6], [0, 3], [-20, 21.8], [36, 21.8]], [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [3, 9], [1, 10]])
 };
 
@@ -110,7 +112,8 @@ class Ape {
   env(tex, k = .8) { for (const m of this.mats) { m.envMapIntensity = k; if (m.envMap !== tex) { const had = !!m.envMap; m.envMap = tex; if (!had) m.needsUpdate = true; } } }
   wear(slot, src) {
     if (this.worn[slot]) { this.worn[slot].removeFromParent(); this.mats = this.mats.filter(m => !this.worn[slot].mats.includes(m)); delete this.worn[slot]; }
-    if (!src) return; const bone = slot === 'neck' ? 'spine' : 'head', o = src.clone(true); o.mats = []; o.position.set(0, 0, 0); o.quaternion.identity();
+    const shell = slot === 'body', worn = this.worn.body && !shell; if (shell && !this.own) this.b.head.scale.setScalar(src ? .001 : 1);      // inside a carton there is no head to see
+    if (!src) return; const bone = shell || slot === 'neck' || (worn && !this.own) ? 'spine' : 'head', o = src.clone(true); o.mats = []; if (worn) o.position.set(0, slot === 'hat' ? .17 : 0, slot === 'hat' ? 0 : .065); else o.position.set(0, 0, 0); o.quaternion.identity();
     o.traverse(q => { if (q.isMesh) { q.material = q.material.clone(); o.mats.push(q.material); q.renderOrder = this.ord || 0; } }); this.mats.push(...o.mats);
     const g = new T.Group(); this.rest[bone].inv.decompose(g.position, g.quaternion, g.scale); g.add(o); g.mats = o.mats; this.b[bone].add(g); this.worn[slot] = g;
   }

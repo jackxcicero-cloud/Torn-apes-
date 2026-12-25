@@ -2,7 +2,7 @@
 A VR ape horror game that runs in the browser.
 
 **Lobby:** portals, cosmetics room, and a computer for your name, color, settings and server.
-**Modes:** Be the Monster (multiplayer: 1 monster hunts 20 apes for 3 minutes, computer apes fill empty spots), Lock the Doors, Night School (cheat on the test, distract the teacher), Survive.
+**Modes:** Be the Monster (multiplayer: 1 monster hunts 20 apes for 3 minutes, computer apes fill empty spots), Lock the Doors, Night School (cheat on the test, distract the teacher), Broken Carnival (win three tickets before the clown takes you apart), Survive.
 **Outside:** a white van drives around the neighborhood. Do not get in.
 
 **Moving:** push off floors and walls with your hands. The joystick only turns you. On a computer: WASD and mouse.
@@ -18,3 +18,5 @@ On plain web hosting (GitHub Pages) the game works, but solo. To connect it to a
 
 ## Change things
 Speeds, timers, brightness and difficulty are in `TUNE` at the top of `engine.js`. The 3D art is built by the scripts in `art/`.
+
+Escape the butcher (get in the FREE CANDY van and get back out) to win the milk carton body in the cosmetics room. Touch its stand to change whose face is missing.

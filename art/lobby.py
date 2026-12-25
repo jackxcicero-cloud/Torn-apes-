@@ -115,7 +115,7 @@ shelf(9.78,2.6,-R); shelf(-8.9,8.75,0)
 def plant(x,y,s=1):
     p=place(x,y); lathe([(.16*s,0),(.22*s,.3*s),(.2*s,.32*s),(.17*s,.28*s)],'white',p,20); col(x-.2,x+.2,y-.2,y+.2,0,.5*s)
     for k in range(11): a=k*2.4; L=random.uniform(.35,.6)*s; tube([(x,y,.25*s),(x+math.cos(a)*L*.4,y+math.sin(a)*L*.4,(.8+.03*k)*s),(x+math.cos(a)*L,y+math.sin(a)*L,(.75+.04*k)*s)],lambda t:.012+.05*s*math.sin(math.pi*min(1,t*1.02))**2*(t>.2),'leaf',6)
-plant(9.4,8.4,1.4); plant(-9.4,.9,1.2); plant(-3.6,-8.5,1.3); plant(4.4,8.6,1.1); plant(-4.4,8.6,1.1); plant(0,8.6,1.0)
+plant(9.4,7.0,1.2); plant(-9.4,.9,1.2); plant(-3.6,-8.5,1.3); 
 rug(0,-3.2,5,4); picture(-9.98,-3.0,2.0,R,.7,.55,'pic2'); picture(9.98,-2.3,1.9,-R,.8,.6,'pic1'); floorlamp(-5.4,5.6,1.6,20); floorlamp(9.4,-1.9,1.6,20)
 # kitchen under the loft, loft bedroom, stairs
 LX=4.6; LY=-5.4; box(LX,10,-9,LY,2.3,2.45,'oak',.01); col(LX,10,-9,LY,2.25,2.45); box(LX-.05,10,LY-.02,LY+.05,2.18,2.48,'white',.01); box(LX-.05,LX+.02,-9,LY,2.18,2.48,'white',.01); rect('white',LX,10,-9,LY,2.295,-1)
@@ -139,7 +139,7 @@ def pendant(x,y,z,power): pipe((x,y,z+.3),(x,y,RIDGE-SL*abs(x)),.012,'dark'); p=
 for x,y,z in((-4,-2.6,4.0),(4,-2.6,4.0),(-4.4,3.4,4.4),(4.4,3.4,4.4),(0,1.2,4.9)): pendant(x,y,z,215)
 point(0,0,6.4,170,(1,.88,.72),1.2)
 # portals: white archways
-PORT=[(-6.6,(.9,.05,.03)),(-2.2,(1,.42,.06)),(2.2,(.12,1,.55)),(6.6,(.35,.2,1))]
+PORT=[(-7.7,(.9,.05,.03)),(-3.85,(1,.42,.06)),(0,(.12,1,.55)),(3.85,(1,.15,.65)),(7.7,(.35,.2,1))]
 for i,(x,c) in enumerate(PORT):
     p=place(x,8.2); B=lambda *a:box(*a,'white',.015,p)
     for s in(-1,1):
@@ -173,6 +173,7 @@ for i,x in enumerate((11.5,13.0,14.5,16.0)):
     for s in(-1,1):
         p=place(x,s*2.95); lathe([(.3,0),(.3,.06),(.22,.1),(.2,.45),(.27,.52),(.27,.56)],'white',p,24); pcol(p,-.22,.22,-.22,.22,0,.56); anchor(f'stand{i*2+(s>0)}',place(x,s*2.95,0 if s>0 else math.pi)@M.Translation((0,0,.56)))
         l=bpy.data.lights.new('s','SPOT'); l.energy=45; l.spot_size=.75; l.color=(1,.88,.7); l.shadow_soft_size=.06; o=bpy.data.objects.new('s',l); o.location=(x,s*2.5,3.2); o.rotation_euler=(s*.18,0,0); sc.collection.objects.link(o); lathe([(.07,3.18),(.05,3.3)],'dark',place(x,s*2.5),14)
+p=place(16.2,1.62); lathe([(.36,0),(.36,.06),(.28,.1),(.26,.45),(.34,.52),(.34,.56)],'white',p,28); pcol(p,-.27,.27,-.27,.27,0,.56); anchor('stand8',place(16.2,1.62,-R)@M.Translation((0,0,.56))); point(15.4,1.4,2.2,10,(1,.88,.7),.1)       # the milk carton
 point(13.6,0,2.7,120,(1,.8,.55),.3); anchor('mirror',M.Translation((16.97,0,0)))
 # daylight
 def skylight(x,y,z,w,h,r,power):                          # soft light coming in through a window

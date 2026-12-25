@@ -121,3 +121,9 @@ g=np.minimum(np.abs((6*X+.5)%1-.5),np.abs((6*Y+.5)%1-.5)); gr=1-sm(.02,.05,g); t
 _p=os.path.join(sys.argv[1],'vanw.jpg'); _i=cv2.imread(_p).astype(float); _g=_i.mean(2,keepdims=True); _i=(_g+(_i-_g)*.35)*226/np.percentile(_g,60); cv2.imwrite(_p,np.clip(_i,0,248).astype('uint8'),[1,90])
 save('vanr',grime(mix(mix(full('cfccc6'),col('8a4a22'),sm(.1,.9,noise(1.7,4))*.85),col('3c1c0e'),sm(.9,1.6,noise(1.6,6))*.9),.9,'2a2018'),noise(1,30)*.12+sm(.1,.9,noise(1.7,4))*.1,.8)
 save('schw',grime(mix(full('7f8b72'),col('5c6a58'),sm(-.6,1.4,noise(1.8,3))*.6),1.1,'2c2a1c'),noise(1,30)*.05+noise(2,4)*.03,.6)
+
+# the carnival: trodden mud, faded canvas stripes, toy plush
+_s=lambda a,b,n: mix(full(a),col(b),sm(0,.03,(X*n)%1)*(1-sm(.5,.53,(X*n)%1)))
+for _n,_a,_b in(('tentr','d8ccb0','9a1d1a'),('tentg','d8ccb0','1f6a5a'),('tentp','d2c4a8','5a2a6a')): save(_n,grime(_s(_a,_b,4),1.15,'2a2015'),noise(1.6,6)*.25+noise(1,120)*.06,.7)
+save('mud',mix(mix(full('4a3a2a'),col('2a2019'),sm(-.6,1.2,noise(1.8,3))),col('5f6a3a'),sm(1.0,1.9,noise(1.4,8))*.6),noise(1.7,4)*.7+noise(1,40)*.25,1.3)
+save('plush',grime(full('b0673a')*(1+.12*noise(1,60)[...,None]),.7,'2a1a10'),noise(1,50)*.5,1.)

@@ -2,15 +2,16 @@
 Blender runs from Python: `pip install bpy numpy scipy scikit-image opencv-python-headless`
 
     python art/textures.py assets/tex
-    python art/lobby.py assets/tex assets 24     # also house.py, room.py (the warehouse), school.py, candy.py and basement.py
+    python art/lobby.py assets/tex assets 24     # also house.py, room.py (the warehouse), school.py, carnival.py, candy.py and basement.py
     python art/cosmetics.py assets               # hats and accessories
     python art/ape.py assets preview.png         # player ape
     python art/monster.py out preview.png        # writes out/ape.glb; copy it to assets/monster.glb
     python art/man.py out                        # the candy man; copy man.glb and man_*.jpg to assets/
     python art/teacher.py out                    # the teacher; copy teacher.glb and teacher_*.jpg to assets/
+    python art/clown.py out                      # the clown; copy clown.glb and clown_*.jpg to assets/
     python art/lite.py assets                    # lighter player ape for crowds
 
     python art/voices.py joe.onnx assets/voice   # spoken lines
 
-Voices: the butcher and the monster start from the Piper voice `en_US-joe-medium` (CC0), the teacher from SVOX Pico `en-GB` (Apache 2.0).
+Voices: the butcher, the clown and the monster start from the Piper voice `en_US-joe-medium` (CC0), the teacher from SVOX Pico `en-GB` (Apache 2.0).
 `van.py` is the candy van, used by lobby.py. `kit.py` holds the shared walls, furniture and light baking.
