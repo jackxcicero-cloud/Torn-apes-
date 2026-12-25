@@ -9,20 +9,24 @@ def setup(h,rooms,main,rails=None):
     global H,MAIN,RAILS
     H=h; ROOMS[:]=rooms; MAIN=main
     if rails: RAILS=rails
-SCALE=dict(wall=3,floor=2,ceil=3,stone=2.4,bark=1.6,leaf=.9,plank=1.5,paper=1.5,teal=1.6,cream=1.6,check=1.6,sofa=1.0,rug=1.6,pic1=1,pic2=1,grass=3,quilt=1.2,metal=1.6,dark=1.2,blue=1.4,yellow=1.4,red=1.4,green=1.4,hazard=.8,wood=.55,card=1)
+ALIAS={}                                          # swap one material for another across all furniture
+SCALE=dict(white=1.6,vanw=2,glass2=1,frost=2.4,cookie=1.6,cane=.5,choc=1.6,gump=1.2,gumb=1.2,gumy=1.2,gumg=1.2,lolly=1,wafer=.8,blood=1,grime=1.6,flesh=1,sage=1.6,butter=1.6,slate=1.2,moss=1.4,walk=2,red2=1.4,blue2=1.4,yellow2=1.4,honey=.6,oak=1.8,siding=1.6,sidb=1.6,sidy=1.6,sidr=1.6,brick=1.1,shingle=2,road=3,lawn=3,navy=1.0,wall=3,floor=2,ceil=3,stone=2.4,bark=1.6,leaf=.9,plank=1.5,paper=1.5,teal=1.6,cream=1.6,check=1.6,sofa=1.0,rug=1.6,pic1=1,pic2=1,grass=3,quilt=1.2,metal=1.6,dark=1.2,blue=1.4,yellow=1.4,red=1.4,green=1.4,hazard=.8,wood=.55,card=1)
 mats={}
 def mat(n):
     if n in mats: return mats[n]
     m=mats[n]=bpy.data.materials.new(n); m.use_nodes=True; nt=m.node_tree; b=next(x for x in nt.nodes if x.type=='BSDF_PRINCIPLED')
     if n.startswith('glow'):
-        c=dict(glowred=(1,.03,.015,1),glowwarm=(1,.55,.22,1)).get(n,(.8,.92,1,1))
+        c=dict(glowred=(1,.03,.015,1),glowwarm=(1,.55,.22,1),glowfire=(1,.28,.05,1)).get(n,(.8,.92,1,1))
         b.inputs['Base Color'].default_value=(0,0,0,1); b.inputs['Emission Color'].default_value=c; b.inputs['Emission Strength'].default_value=1
     else:
         t=nt.nodes.new('ShaderNodeTexImage'); t.image=bpy.data.images.load(f'{TEX}/{n}.jpg'); u=nt.nodes.new('ShaderNodeUVMap'); u.uv_map='uv'
         nt.links.new(u.outputs[0],t.inputs[0]); nt.links.new(t.outputs[0],b.inputs['Base Color']); b.inputs['Roughness'].default_value=.8
     return m
 objs=[]; cols=[]
+def far(n):                                        # objects made since n are scenery: give them less of the light map
+    for o in objs[n:]: a=o.data.attributes.new('far','FLOAT','POINT'); a.data.foreach_set('value',[1.]*len(o.data.vertices))
 def finish(bm,m,xf=None,bev=0,smooth=False):
+    m=ALIAS.get(m,m)
     if xf: bm.transform(xf)
     if bev: bmesh.ops.bevel(bm,geom=bm.edges[:],offset=bev,segments=2,profile=.6,affect='EDGES')
     bm.normal_update(); uv=bm.loops.layers.uv.new('uv'); s=SCALE.get(m,1)
@@ -208,8 +212,11 @@ def export(name):
     for o in objs: o.select_set(True)
     bpy.context.view_layer.objects.active=objs[0]; bpy.ops.object.convert(target='MESH'); bpy.ops.object.join(); ob=bpy.context.object; ob.name=name
     me=ob.data; me.uv_layers.new(name='light'); me.uv_layers.active=me.uv_layers['light']
+    co=np.empty(len(me.vertices)*3,np.float32); me.vertices.foreach_get('co',co)
+    if 'far' in me.attributes: f=np.empty(len(me.vertices),np.float32); me.attributes['far'].data.foreach_get('value',f); me.vertices.foreach_set('co',(co.reshape(-1,3)*np.where(f>.5,.22,1)[:,None]).ravel())
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=1.15,island_margin=.0006,scale_to_bounds=False); bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.uv.smart_project(angle_limit=1.15,island_margin=.0006,scale_to_bounds=False); bpy.ops.object.mode_set(mode='OBJECT'); me.vertices.foreach_set('co',co); me.update()
+    if 'far' in me.attributes: me.attributes.remove(me.attributes['far'])
     print('tris',sum(len(p.vertices)-2 for p in me.polygons),flush=True)
     SZ=4096 if SPP>64 else 2048; im=bpy.data.images.new('lm',SZ,SZ,float_buffer=True)
     for m in me.materials:

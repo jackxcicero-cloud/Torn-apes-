@@ -86,3 +86,33 @@ sky=Y[...,None]; c=col('e8a35a')*sky+col('3e5f8a')*(1-sky); hill=Y>.62+.08*np.si
 c=full('6b4a5a'); c=mix(c,col('b06a35'),(np.hypot(X-.5,(Y-.52)*.95)<.27)*1.); c=mix(c,col('f3dcb8'),(np.hypot(X-.5,(Y-.62)*1.2)<.18)*1.); 
 for s in(-1,1): c=mix(c,col('f3dcb8'),(np.hypot(X-.5-s*.09,Y-.47)<.10)*1.); c=mix(c,col('120c0a'),(np.hypot(X-.5-s*.085,Y-.48)<.045)*1.)
 save('pic2',c,noise(1,60)*.1,.6)
+# ---- neighborhood house (clean and bright) ----
+for n_,c_ in dict(white='ece6d8',sage='b9c4a2',butter='e6cf9a',slate='4a535e',moss='4c8a55',walk='b3aea2',red2='b5402f',blue2='3b6f9e',yellow2='e0ac3a').items(): clean(n_,c_,.08,.35)
+def boards(name,k,a,b_,seam,stag=False,amt=.10):
+    b=(Y*k).astype(int); g=noise(1.3,2,400,9,1); fib=noise(.8,20,400,12,1); tone=np.random.default_rng(k).uniform(.88,1.12,k)[b]; e=1-sm(.01,.04,np.minimum((k*Y)%1,1-(k*Y)%1))
+    if stag: xo=(X+np.random.default_rng(k+1).uniform(0,1,k)[b])%1; e=np.maximum(e,1-sm(.001,.003,np.minimum(xo,1-xo)))
+    c=mix(full(a),col(b_),sm(-.4,2,g))*(1+.04*fib[...,None])*tone[...,None]; save(name,grime(mix(c,col(seam),e*.8),amt),g*.08+fib*.04-e*1.2,.8)
+boards('honey',4,'c08a4e','9a6630','5a3718'); boards('oak',6,'c4935a','a06e3a','5f3d1f',True)
+def siding(name,base): s=(Y*8)%1; save(name,grime(full(base)*(.72+.28*sm(0,.16,s))[...,None]*(1+.02*noise(1,40)[...,None]),.12),s*2,1.2)
+siding('siding','e9e3d3'); siding('sidb','7f9fb5'); siding('sidy','dfc27e'); siding('sidr','b5705c')
+r=(Y*8).astype(int); u=(X*4+.5*(r%2))%1; v=(Y*8)%1; e=np.minimum(np.minimum(u,1-u)*2,np.minimum(v,1-v)); m=sm(.05,.14,e); t=np.random.default_rng(3).uniform(.8,1.15,(8,4))[r,(X*4+.5*(r%2)).astype(int)%4]
+save('brick',grime(mix(full('c9bda8'),col('a5533c'),m)*(t*m+1-m)[...,None],.15),m*1.6+noise(1.5,20)*.15,1.2)
+m=sm(.0,.10,np.minimum(u,1-u))*sm(0,.12,v); save('shingle',full('55504f')*(.5+.5*m*t)[...,None]*(1+.10*noise(1,80)[...,None]),m+v,1.2)
+n=noise(1,60); save('road',full('55575a')*(1+.08*n[...,None]),n*.3,.8); save('lawn',mix(full('5a7a3c')*(1+.10*noise(1.4,6)[...,None]),col('7f9a4e'),sm(.0,1.8,noise(1,50))),noise(1,50)*.4,1)
+save('navy',full('3f5f7d')*(1+.10*wv[...,None]),wv*.25,1)
+# ---- the van, candy world and the basement ----
+save('vanw',grime(mix(full('e4e0d6'),col('7a4526'),sm(1.7,2.3,noise(1.8,4)+.4*Y*2-.4)*.8),.45,'5a5145'),noise(1,30)*.05,.4); clean('glass2','141a20',.05,.1)
+def dots(c,h,n,cols,r0,r1,seed,ln=3.2):               # sprinkles
+    q=np.random.default_rng(seed)
+    for k in range(n):
+        cx,cy,a,r=q.uniform(0,N),q.uniform(0,N),q.uniform(0,3.14),q.uniform(r0,r1); s=int(r*ln+3); yy,xx=np.mgrid[-s:s+1,-s:s+1]; p=np.abs(xx*np.cos(a)+yy*np.sin(a)); o=-xx*np.sin(a)+yy*np.cos(a); M=np.hypot(np.maximum(p-r*(ln-1),0),o)<r; I=((yy+int(cy))%N)[M],((xx+int(cx))%N)[M]; c[I]=col(cols[k%len(cols)])*(1.1-.3*np.abs(o[M])/r)[:,None]; h[I]=1.5
+    return c,h
+PAL=['ff5f7e','ffd447','57c7f2','8fe06a','ffffff','b98cff']
+c=mix(full('ffc3dc'),col('ffe3ef'),sm(-.5,1.6,noise(1.8,3))); c,h=dots(c,noise(1.6,6)*.3,260,PAL,4,6,9); save('frost',c,h,1)
+c=mix(full('d59a55'),col('b87637'),sm(-.6,1.6,noise(1.4,6))); c,h=dots(c,noise(1.3,14)*.5,46,['4a2614','5b301a'],16,28,4,1.3); g=np.minimum(np.abs((2*X+.5)%1-.5),np.abs((2*Y+.5)%1-.5)); e=1-sm(.006,.03,g); save('cookie',c,h,1.1)
+s=((X+Y)*2)%1; m=sm(0,.02,s)*(1-sm(.5,.52,s)); save('cane',mix(full('fff8f2'),col('e5283c'),m),m*.2,.3); save('choc',full('6a3a20')*(1+.10*noise(1.8,3)[...,None]),noise(1.8,4)*.5,1)
+for n_,c_ in dict(gump='ff7fb8',gumb='66c8f5',gumy='ffd84d',gumg='8fe07a').items(): sp=sm(1.0,1.8,noise(.5,150)); save(n_,mix(full(c_)*(1+.05*noise(1,8)[...,None]),col('ffffff'),sp*.6),sp*.8,1)
+rr=np.hypot(X-.5,Y-.5); s=(np.arctan2(Y-.5,X-.5)/6.2832*3+rr*7)%1; c=full('ffffff'); c=mix(c,col('ff5fa2'),(s<.34)*1.); c=mix(c,col('ffd84d'),((s>=.34)*(s<.67))*1.); save('lolly',c,noise(1,20)*.1,.3)
+g=np.minimum(np.abs((4*X+.5)%1-.5),np.abs((4*Y+.5)%1-.5)); e=1-sm(.05,.12,g); save('wafer',mix(full('d9a35c'),col('f0c988'),e),e*1.5,1.2)
+b=noise(1.9,4)+.35*noise(1,40); save('blood',mix(full('3a0705'),col('140302'),sm(-.5,1.5,b)),b*.3,.8)
+g=np.minimum(np.abs((6*X+.5)%1-.5),np.abs((6*Y+.5)%1-.5)); gr=1-sm(.02,.05,g); t=np.random.default_rng(8).uniform(.8,1.1,(6,6))[(Y*6).astype(int)%6,(X*6).astype(int)%6]; c=mix(full('9aa08c')*t[...,None],col('1c1a15'),gr*.9); c=grime(c,1.,'2a2114'); c=mix(c,col('3f0a07'),sm(1.5,2.0,noise(2,5))*.85); save('grime',c,-gr*1.4,1.1); save('flesh',mix(full('7a2620'),col('c98a7a'),sm(.6,1.6,noise(1.5,8))),noise(1.5,12)*.6,1.2)

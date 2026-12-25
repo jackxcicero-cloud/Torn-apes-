@@ -31,32 +31,57 @@ class Survive {
   stop() { this.h.stop(); }
 }
 
-class BeMonster {
+class BeMonster {                                       // one monster, twenty runners; empty spots are filled by computer apes
   constructor(g) { this.g = g; }
   start() {
-    const g = this.g, c = TUNE.beMonster, nav = NAV.warehouse; g.enter('warehouse', V(0, 1.4, 4.6), 0, true); this.t = c.seconds; this.apes = []; this.bits = []; const spots = [2, 3, 5, 6, 9, 10, 4, 7].sort(() => Math.random() - .5);
-    for (let i = 0; i < c.apes; i++) { const a = new Ape(g.tpl.ape); a.order(3); a.color([[9, 2, 2], [2, 5, 9], [3, 8, 3], [9, 8, 2], [7, 3, 9], [9, 5, 8]][i % 6]); const hats = Object.keys(g.hats).filter(h => g.slot(h) === 'hat'); a.wear('hat', g.hats[hats[(i * 2 + Math.floor(Math.random() * 2)) % hats.length]]); g.scene.add(a.root); const w = new Walker(a, g.sound), n = nav.n[spots[i % spots.length]]; w.put(n.x, n.z, Math.random() * 6); this.apes.push({ w, at: spots[i % spots.length], rest: Math.random() * 2, panic: 0 }); }
-    g.say('YOU ARE THE MONSTER. GRAB THEM ALL.', 4); g.sound.growl(g.head, 2, 1.6, 44);
+    const g = this.g, c = TUNE.beMonster; this.bots = []; this.s = { phase: 'none' }; this.out = false; this.sent = 0; g.enter('warehouse', this.spot(), Math.random() * 6);
+    this.me = g.net.room ? g.net.id : 'me'; if (g.net.room) g.net.say({ t: 'arena', on: true }); else { this.solo = new Arena(d => this.heard(d), { wait: 3, seconds: c.seconds, head: c.head, runners: c.runners, chew: c.chew }); this.solo.join('me'); }
+  }
+  spot() { const n = NAV.warehouse.n[Math.floor(Math.random() * 9)], p = V(n.x + Math.random() - .5, .8, n.z + Math.random() - .5); World.boxes = this.g.areas.warehouse.boxes; World.ceiling = 4.2; World.pushOut(p, .3); return p; }
+  get monster() { return this.s.phase === 'play' || this.s.phase === 'end' ? this.s.monster : ''; }
+  get hunter() { return this.monster === this.me; }
+  hides(id) { return id === this.monster || this.s.out?.includes(id); }
+  heard(d) {
+    const g = this.g, old = this.s; if (d.t === 'bots') { for (let i = 0; i + 4 < d.b.length; i += 5) { const a = this.bots[d.b[i]]; if (a) { a.net = V(d.b[i + 1], 0, d.b[i + 2]); a.panic = d.b[i + 4]; if (!a.seen) { a.seen = true; a.w.put(a.net.x, a.net.z, d.b[i + 3]); } } } return; }
+    this.s = d; this.clock = d.time; this.ends = performance.now() + d.time * 1000; const round = d.phase === 'play' && old.phase !== 'play';
+    if (round) { this.clear(); this.out = d.out.includes(this.me); if (this.hunter) { g.enter('warehouse', V(10.9, 1.4, 1), Math.PI, true); g.say('YOU ARE THE MONSTER', 4); g.sound.growl(g.head, 3, 2, 42); } else { g.enter('warehouse', this.spot(), Math.random() * 6); g.say(this.out ? 'ROUND IN PROGRESS. YOU ARE WATCHING' : 'RUN! ONE OF YOU IS THE MONSTER', 4); } this.fill(d.bots); }
+    if (this.monster) { this.ghost(d.out.includes(this.me) && !this.hunter); d.gone.forEach(i => { const a = this.bots[i]; if (a && !a.gone) this.eat(a); }); if (d.hit && d.hit !== this.me && !d.hit.startsWith('b')) { const o = g.net.others.get(d.hit); if (o) { this.pop(o.p || g.head); g.say((this.hunter ? 'YOU GOT ' : 'IT GOT ') + o.name, 1.6); } } }
+    if (d.hit === this.me) { g.flash(0xb00000, 1); g.sound.splat(g.head); g.sound.growl(g.head, 4, 1.4, 70); g.buzzAll(1, 400); g.say('IT GOT YOU. NOW YOU CAN WATCH', 4); }
+    if (d.phase === 'end' && old.phase === 'play') { const win = d.result === 'monster', mine = this.hunter ? win : d.result !== 'monster'; g.sound.chime(mine); let t = d.result === 'left' ? 'THE MONSTER LEFT' : win ? 'THE MONSTER GOT EVERYONE' : "TIME'S UP. THE RUNNERS WIN"; if (win && this.hunter) t += `  BEST ${g.best('monster20', d.took, true)}s`; g.say(t, 5); }
+    if (d.phase === 'wait' && old.phase !== 'wait') { this.clear(); this.out = false; if (old.phase !== 'none') g.enter('warehouse', this.spot(), Math.random() * 6); this.ghost(false); }
+  }
+  ghost(on) { this.out = on; this.g.ghost = on; if (this.g.me === this.g.bodies.ape) this.g.me.root.visible = this.g.twin.root.visible = !on; }
+  fill(n) {
+    const g = this.g, nav = NAV.warehouse, hats = ['', ...Object.keys(g.hats)];
+    for (let i = 0; i < n; i++) { const a = new Ape(g.tpl.lite); a.order(3); a.cull(); a.color(i % 7 ? [(i * 5 + 2) % 10, (i * 3 + 4) % 10, (i * 7 + 1) % 10] : null); const h = hats[(i * 5) % hats.length]; if (h) a.wear(g.slot(h), g.hats[h]); g.scene.add(a.root); const w = new Walker(a, i % 4 ? null : g.sound), at = i % 9, p = nav.n[at].clone().add(V(Math.random() * 2 - 1, 0, Math.random() * 2 - 1)), q = p.clone().setY(.4); World.pushOut(q, .3); w.put(q.x, q.z, Math.random() * 6); a.root.visible = this.hunter; this.bots.push({ w, at, rest: Math.random() * 3, panic: 0, off: V(Math.random() * 1.6 - .8, 0, Math.random() * 1.6 - .8), i }); }
+  }
+  clear() { this.bots.forEach(a => { a.w.ape.root.removeFromParent(); a.w.ape.mats.forEach(m => m.dispose()); }); this.bots = []; }
+  pop(p) { this.g.burst(p, [0xf2c832, 0xffffff, 0xb06a35, 0xc42020], 26); this.g.sound.thud(p, 2, 500, .2); this.g.sound.tone(p, 500, .4, .3, 'square', 0, 90); }
+  eat(a) { a.gone = true; this.pop(a.w.ape.root.position.clone().add(V(0, -.25, 0))); a.w.ape.root.removeFromParent(); }
+  think(a, dt, foe) {                                   // computer apes wander, and run for the far doorways when the monster is close
+    const g = this.g, c = TUNE.beMonster, nav = NAV.warehouse, w = a.w, d = w.p.distanceTo(foe); if ((a.peek = (a.peek || 0) - dt) < 0) { a.peek = .25; a.scared = d < 7.5 && World.clear(w.p, foe, 0, .7); }
+    if (a.scared) { if (a.panic <= 0 && Math.random() < .5) g.sound.tone(w.p, 700 + Math.random() * 300, .5, .25, 'triangle', 0, 1300); a.panic = 2.2; } a.panic -= dt; const run = a.panic > 0;
+    if (a.to === undefined && (run || (a.rest -= dt) < 0)) { const opts = nav.next(a.at), score = n => { const p = nav.n[n], dir = p.clone().sub(w.p).normalize().dot(foe.clone().sub(w.p).normalize()); return p.distanceTo(foe) - dir * 6 + nav.next(n).length * .5 + (n === a.prev ? -1 : 0) + Math.random() * 2; }; a.to = run ? opts.sort((m, n) => score(n) - score(m))[0] : opts[Math.floor(Math.random() * opts.length)]; a.rest = 1 + Math.random() * 3; }
+    if (a.to !== undefined) { const n = nav.n[a.to], narrow = [2, 5, 9].includes(a.to); a.stuck = (a.stuck || 0) + dt; if (w.go(narrow ? n : n.clone().add(a.off), run ? c.apeSpeed : 1.1, dt) < .6 || a.stuck > 6) { a.prev = a.at; a.at = a.to; a.to = undefined; a.stuck = 0; } else if (a.scared && d < 3 && a.to !== a.at && n.clone().sub(w.p).normalize().dot(foe.clone().sub(w.p).normalize()) > .5) { const o = a.to; a.to = a.at; a.at = o; a.stuck = 0; } }
+    for (const b of this.bots) if (b !== a && !b.gone) { const e = w.p.clone().sub(b.w.p), l = e.length(); if (l < .55 && l > .01) w.p.addScaledVector(e, (.55 - l) / l * Math.min(1, dt * 4)); }
   }
   tick(dt) {
-    const g = this.g, c = TUNE.beMonster, nav = NAV.warehouse; if (this.end) { if ((this.end -= dt) < 0) return g.finish(...this.result); } else this.t -= dt;
-    const left = this.apes.filter(a => !a.gone);
-    for (const a of left) {
-      const w = a.w, d = w.p.distanceTo(flat(g.head)), scared = d < 6.5 && World.clear(w.p, flat(g.head), 0, .7); if (scared) { if (a.panic <= 0) g.sound.tone(w.p, 700 + Math.random() * 300, .5, .25, 'triangle', 0, 1300); a.panic = 2.2; } a.panic -= dt; const run = a.panic > 0;
-      if (a.to === undefined && (run || (a.rest -= dt) < 0)) {   // pick the next doorway: away from you when scared
-        const opts = nav.next(a.at), score = n => { const p = nav.n[n], away = p.distanceTo(flat(g.head)), dir = p.clone().sub(w.p).normalize().dot(flat(g.head).sub(w.p).normalize()); return away - dir * 6 + nav.next(n).length * .5 + (n === a.prev ? -1 : 0) + Math.random(); };
-        a.to = run ? opts.sort((m, n) => score(n) - score(m))[0] : opts[Math.floor(Math.random() * opts.length)]; a.rest = 1 + Math.random() * 3;
-      }
-      if (a.to !== undefined) { const n = nav.n[a.to]; a.stuck = (a.stuck || 0) + dt; if (w.go(n, run ? c.apeSpeed : 1.1, dt) < .5 || a.stuck > 7) { a.prev = a.at; a.at = a.to; a.to = undefined; a.stuck = 0; } else if (scared && d < 3 && a.to !== a.at && n.clone().sub(w.p).normalize().dot(flat(g.head).sub(w.p).normalize()) > .5) { const o = a.to; a.to = a.at; a.at = o; a.stuck = 0; } }
-      w.pose(dt, { look: run && Math.sin(performance.now() / 300) > .3 ? g.head : null, jaw: run ? .35 : 0 }); w.ape.env(g.probe(w.p));
-      const chest = w.ape.root.position.clone().add(V(0, -.25, 0)), grab = g.handPose.some(h => h.p.distanceTo(chest) < c.reach) || (!g.vr && d < 1.35);
-      if (grab && !this.end) { a.gone = true; w.ape.root.removeFromParent(); g.burst(chest, [0xf2c832, 0xffffff, 0xb06a35], 26); g.sound.thud(chest, 2, 500, .2); g.sound.tone(chest, 500, .4, .3, 'square', 0, 90); g.buzzAll(.8, 120); const n = left.length - 1; if (n) g.say(n + (n === 1 ? ' APE LEFT' : ' APES LEFT'), 1.5); }
+    const g = this.g, c = TUNE.beMonster, s = this.s; if (this.solo) this.solo.tick(dt); this.clock = Math.max(0, this.solo ? this.clock - dt : (this.ends - performance.now()) / 1000); this.n = (this.n || 0) + 1;
+    const start = s.phase === 'play' && this.clock > s.seconds, foe = this.hunter ? g.head : g.net.others.get(this.monster)?.p, look = foe || g.head; g.freeze = this.hunter && start; g.speed = this.hunter ? 1 : 1.3;
+    this.bots.forEach((a, i) => {
+      if (a.gone) return; const w = a.w; if (this.hunter) { if (s.phase === 'play') this.think(a, dt, flat(foe)); } else if (a.net) { w.ape.root.visible = true; const d = w.p.distanceTo(a.net); if (d > 4) w.put(a.net.x, a.net.z, w.yaw); else if (d > .06) w.go(a.net, Math.min(5, d * 5), dt, false); }
+      a.dt = (a.dt || 0) + dt; const far = w.p.distanceTo(flat(g.head)); if ((this.n + i) % (far > 7 ? 4 : far > 3.5 ? 2 : 1)) return; const run = a.panic > 0; w.pose(a.dt, { look: run && Math.sin(performance.now() / 300 + i) > .3 ? look : null, jaw: run ? .35 : 0 }); a.dt = 0; w.ape.env(g.probe(w.p));
+    });
+    if (this.hunter && s.phase === 'play' && !this.solo && (this.sent += dt) > .125) { this.sent = 0; const r = v => Math.round(v * 100) / 100; g.net.say({ t: 'bots', b: this.bots.filter(a => !a.gone).flatMap(a => [a.i, r(a.w.p.x), r(a.w.p.z), r(a.w.yaw), a.panic > 0 ? 1 : 0]) }); }
+    this.full = Math.max(0, (this.full || 0) - dt); if (this.hunter && s.phase === 'play' && !start) {
+      const near = p => g.handPose.some(h => h.p.distanceTo(p) < c.reach) || (!g.vr && flat(p).distanceTo(flat(g.head)) < 1.15), tag = id => { this.full = c.chew + .1; g.sound.crack(g.head); g.buzzAll(.8, 120); this.solo ? this.solo.tag('me', id) : g.net.say({ t: 'tag', id }); };
+      for (const a of this.bots) if (!this.full && !a.gone && near(a.w.ape.root.position.clone().add(V(0, -.25, 0)))) { this.eat(a); tag('b' + a.i); }
+      for (const [id, o] of g.net.others) if (s.in.includes(id) && !s.out.includes(id) && !this.full && o.p && near(o.p.clone().add(V(0, -.25, 0))) && (o.hitAt || 0) < performance.now()) { o.hitAt = performance.now() + 500; tag(id); }
     }
-    const n = this.apes.filter(a => !a.gone).length; g.hud(this.end ? '' : `${clock(this.t)}   APES ${n}`);
-    if (!this.end && !n) { const s = Math.round(c.seconds - this.t), b = g.best('monster', s, true); this.end = 2.5; this.result = ['YOU ATE THEM ALL', `TIME ${s}s   BEST ${b}s`]; g.say('YOU GOT THEM ALL', 2.5); g.sound.growl(g.head, 3, 2, 40); }
-    else if (!this.end && this.t <= 0) { this.end = 2.5; this.result = ['THEY ESCAPED', `${n} GOT AWAY`]; g.say("TIME'S UP", 2.5); g.sound.chime(false); }
+    if (foe && !this.hunter && !this.out) { const d = foe.distanceTo(g.head); g.flicker = T.MathUtils.clamp(1 - d / 8, 0, 1); if ((this.voice = (this.voice || 3) - dt) < 0) { this.voice = 3 + Math.random() * 3; g.sound.growl(foe, 2, 1.2, 50); } } else g.flicker = 0;
+    g.hud(s.phase === 'wait' ? (this.solo ? 'STARTING...' : `STARTS IN ${Math.ceil(this.clock)}   PLAYERS ${s.in.length}`) : s.phase === 'play' ? (start ? (this.hunter ? `HUNT IN ${Math.ceil(this.clock - s.seconds)}` : `HIDE! ${Math.ceil(this.clock - s.seconds)}`) : `${clock(this.clock)}   ${s.left} LEFT${this.out ? '   WATCHING' : this.full ? '   CHEWING...' : ''}`) : '');
   }
-  stop() { this.apes.forEach(a => { a.w.ape.root.removeFromParent(); a.w.ape.mats.forEach(m => m.dispose()); }); }
+  stop() { this.clear(); this.ghost(false); if (!this.solo) this.g.net.say({ t: 'arena', on: false }); this.s = { phase: 'none' }; this.g.net.others.forEach(o => { if (o.giant) o.giant.root.visible = false; }); }
 }
 
 class LockDoors {
