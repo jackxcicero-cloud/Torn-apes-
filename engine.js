@@ -1,0 +1,238 @@
+/* Shared machinery: solid world, posable apes, walking, sound. */
+const T = AFRAME.THREE, V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0), Q = () => new T.Quaternion();
+const wpos = o => o.getWorldPosition(V());
+
+/* ---------- tweak these ---------- */
+const TUNE = {
+  brightness: { lobby: 3.6, warehouse: 2.4, house: 2.6 },
+  jump: 1.15, maxJump: 6.5, gravity: 9.8, stickSpeed: 2.4,
+  handRoll: 0.9,                                        // how far palms turn inward, in radians
+  monsterSize: 1.75,
+  survive: { wakes: 25, roam: 1.2, chase: 2.7, sees: 9 },
+  beMonster: { apes: 5, seconds: 90, apeSpeed: 2.7, reach: .55 },
+  lockDoors: { prep: 25, hour: 25, pick: 7, inside: 26, roam: 1.25, chase: 2.9 }
+};
+const BODY = [[0, .15], [-.30, .17], [-.57, .17]];      // body as balls hanging from the eyes: [offset, radius]
+const HAND_R = .05;
+
+/* ---------- solid world ---------- */
+const World = {
+  boxes: [], ceiling: 9,
+  pushOut(p, r) {                                       // moves p out of anything solid; true if it touched
+    let hit = false;
+    if (p.y < r) { p.y = r; hit = true; }
+    if (p.y > this.ceiling - r) { p.y = this.ceiling - r; hit = true; }
+    for (const { a, b } of this.boxes) {
+      if (p.x < a.x - r || p.x > b.x + r || p.y < a.y - r || p.y > b.y + r || p.z < a.z - r || p.z > b.z + r) continue;
+      const c = p.clone().clamp(a, b), d = p.clone().sub(c), l = d.length();
+      if (l >= r) continue;
+      hit = true;
+      if (l > 1e-5) { p.copy(c).addScaledVector(d, r / l); continue; }
+      const out = [[p.x - a.x, 'x', a.x - r], [b.x - p.x, 'x', b.x + r], [p.y - a.y, 'y', a.y - r], [b.y - p.y, 'y', b.y + r], [p.z - a.z, 'z', a.z - r], [b.z - p.z, 'z', b.z + r]]
+        .filter(o => o[2] > 0 || o[1] !== 'y').sort((m, n) => m[0] - n[0])[0];
+      p[out[1]] = out[2];
+    }
+    return hit;
+  },
+  sweep(from, to, r) {                                  // slide a small ball so it can't skip through walls
+    const p = from.clone(), n = Math.max(1, Math.ceil(from.distanceTo(to) / (r * .7))), step = to.clone().sub(from).divideScalar(n);
+    let hit = false;
+    for (let i = 0; i < n; i++) { p.add(step); if (this.pushOut(p, r)) hit = true; }
+    return { p, hit };
+  },
+  clear(p, q, pad = 0, y = 1) {                         // is the straight line free of anything at height y?
+    for (const { a, b } of this.boxes) {
+      if (a.y > y || b.y < y) continue;
+      let t0 = 0, t1 = 1, ok = true;
+      for (const k of ['x', 'z']) {
+        const d = q[k] - p[k], lo = a[k] - pad, hi = b[k] + pad;
+        if (Math.abs(d) < 1e-6) { if (p[k] < lo || p[k] > hi) { ok = false; break; } continue; }
+        const m = (lo - p[k]) / d, n = (hi - p[k]) / d;
+        t0 = Math.max(t0, Math.min(m, n)); t1 = Math.min(t1, Math.max(m, n));
+      }
+      if (ok && t0 <= t1) return false;
+    }
+    return true;
+  }
+};
+
+/* ---------- walking routes ---------- */
+class Nav {
+  constructor(nodes, edges) { this.n = nodes.map(a => V(a[0], 0, a[1])); this.e = edges; }
+  nearest(p) { const f = V(p.x, 0, p.z); let best = 0, bd = 1e9; this.n.forEach((n, i) => { const d = n.distanceTo(f) + (World.clear(f, n, .1) ? 0 : 50); if (d < bd) { bd = d; best = i; } }); return best; }
+  next(i) { return this.e.filter(e => e.includes(i)).map(e => e[0] === i ? e[1] : e[0]); }
+  route(a, b) {
+    const dist = this.n.map(() => 1e9), prev = [], left = new Set(this.n.keys()); dist[a] = 0;
+    while (left.size) {
+      const u = [...left].sort((m, n) => dist[m] - dist[n])[0]; left.delete(u); if (u === b) break;
+      for (const v of this.next(u)) { const d = dist[u] + this.n[u].distanceTo(this.n[v]); if (d < dist[v]) { dist[v] = d; prev[v] = u; } }
+    }
+    const out = [b]; while (out[0] !== a && prev[out[0]] !== undefined) out.unshift(prev[out[0]]); return out;
+  }
+}
+const NAV = {
+  warehouse: new Nav([[0, 3], [0, -3.5], [0, -7.15], [0, -12.2], [4.2, -12.2], [7.6, -12.2], [7.6, .8], [5.5, 1.6], [2, 2.6], [10.9, -12.2], [10.9, 1]],
+    [[0, 1], [0, 8], [1, 2], [1, 8], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 6]]),
+  house: new Nav([[-2.6, .8], [.3, 1.2], [3, .4], [4.1, .4], [4.85, .4], [5.1, -1.4], [6.65, -2.2], [6.65, -3.6], [6.65, -4.9], [2.1, -5.95], [4.2, -5.4], [.6, -5.95], [-1.3, -5.2], [-1.55, -3.6], [-1.6, -2.3], [8.3, -1.5], [7.6, -5.9]],
+    [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 10], [10, 9], [9, 11], [11, 12], [12, 13], [13, 14], [14, 0], [14, 1], [6, 15], [8, 16]])
+};
+
+/* ---------- a posable ape (player, friends, mirror, monster) ---------- */
+function cloneRig(src) {
+  const c = src.clone(true), map = new Map(), pair = (a, b) => { map.set(a, b); a.children.forEach((k, i) => pair(k, b.children[i])); }; pair(src, c);
+  src.traverse(o => { if (o.isSkinnedMesh) { const m = map.get(o); m.skeleton = new T.Skeleton(o.skeleton.bones.map(b => map.get(b)), o.skeleton.boneInverses); m.bind(m.skeleton, o.bindMatrix); } });
+  return c;
+}
+class Ape {
+  constructor(template, scale = 1) {
+    this.root = cloneRig(template); this.scale = scale; this.b = {}; this.rest = {}; this.mats = []; this.worn = {}; this.tint = { value: new T.Color(1, 1, 1) }; this.tintOn = { value: 0 };
+    this.root.position.set(0, 0, 0); this.root.quaternion.identity(); this.root.scale.setScalar(1); this.root.updateMatrixWorld(true);
+    const L = {};
+    this.root.traverse(o => {
+      if (o.isBone) { this.b[o.name] = o; this.rest[o.name] = { q: o.quaternion.clone(), p: o.position.clone(), m: o.getWorldQuaternion(Q()), pm: o.parent.getWorldQuaternion(Q()), inv: o.matrixWorld.clone().invert() }; }
+      if (o.isMesh) { o.frustumCulled = false; if (!L[o.material.uuid]) { L[o.material.uuid] = o.material.clone(); this.mats.push(L[o.material.uuid]); this.dye(L[o.material.uuid]); } o.material = L[o.material.uuid]; }
+    });
+    this.root.scale.setScalar(scale); this.root.updateMatrixWorld(true);
+    this.L1 = wpos(this.b.upperL).distanceTo(wpos(this.b.foreL)); this.L2 = wpos(this.b.foreL).distanceTo(wpos(this.b.handL));
+  }
+  dye(m) {                                              // recolours only the orange fur, not the face, hands or patch
+    if (m.name !== 'ape') return; m.onBeforeCompile = s => { s.uniforms.uTint = this.tint; s.uniforms.uOn = this.tintOn;
+      s.fragmentShader = 'uniform vec3 uTint; uniform float uOn;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 g=sqrt(diffuseColor.rgb); float k=smoothstep(.19,.25,(g.g-g.b)/max(g.r,.01))*uOn; float l=dot(diffuseColor.rgb,vec3(.3,.6,.1))/.20; diffuseColor.rgb=mix(diffuseColor.rgb,uTint*l+vec3(.012)*l,k); }'); };
+  }
+  color(c) { if (!c) { this.tintOn.value = 0; return; } this.tintOn.value = 1; this.tint.value.setRGB(...c.map(v => .03 + .97 * v / 9), T.SRGBColorSpace); }
+  order(n) { this.ord = n; this.root.traverse(o => { if (o.isMesh) o.renderOrder = n; }); }
+  env(tex, k = .8) { for (const m of this.mats) if (m.envMap !== tex) { const had = !!m.envMap; m.envMap = tex; m.envMapIntensity = k; if (!had) m.needsUpdate = true; } }
+  wear(slot, src) {
+    if (this.worn[slot]) { this.worn[slot].removeFromParent(); this.mats = this.mats.filter(m => !this.worn[slot].mats.includes(m)); delete this.worn[slot]; }
+    if (!src) return; const bone = slot === 'neck' ? 'spine' : 'head', o = src.clone(true); o.mats = []; o.position.set(0, 0, 0); o.quaternion.identity();
+    o.traverse(q => { if (q.isMesh) { q.material = q.material.clone(); o.mats.push(q.material); q.renderOrder = this.ord || 0; } }); this.mats.push(...o.mats);
+    const g = new T.Group(); this.rest[bone].inv.decompose(g.position, g.quaternion, g.scale); g.add(o); g.mats = o.mats; this.b[bone].add(g); this.worn[slot] = g;
+  }
+  turn(name, axis, ang) {                               // rotate a joint, axis given in the ape's own space
+    const r = this.rest[name], d = Q().setFromAxisAngle(axis, ang); this.b[name].quaternion.copy(r.pm).invert().multiply(d).multiply(r.pm).multiply(r.q);
+  }
+  look(pitch, yaw, roll = 0) { const a = this.rest.head, l = Q().setFromEuler(new T.Euler(-pitch, yaw, roll, 'YXZ')); this.b.head.quaternion.copy(a.pm).invert().multiply(l).multiply(a.pm).multiply(a.q); }
+  setWorld(bone, q) { bone.quaternion.copy(bone.parent.getWorldQuaternion(Q()).invert().multiply(q)); }
+  reach(S, target, handQ, pole) {                       // two-bone arm: shoulder -> elbow -> wrist
+    const up = this.b['upper' + S], fo = this.b['fore' + S], ha = this.b['hand' + S], s = S === 'L' ? 1 : -1;
+    const base = this.root.getWorldQuaternion(Q()), sh = wpos(up);
+    const d = target.clone().sub(sh), full = this.L1 + this.L2, len = Math.max(d.length(), full * .25), k = Math.max(1, len / (full * .995));
+    fo.position.copy(this.rest['fore' + S].p).multiplyScalar(k); ha.position.copy(this.rest['hand' + S].p).multiplyScalar(k);
+    const a = this.L1 * k, b = this.L2 * k, dir = d.normalize(), c = T.MathUtils.clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1);
+    const side = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize(), el = sh.clone().addScaledVector(dir, a * c).addScaledVector(side, a * Math.sqrt(1 - c * c));
+    const aim = (bone, name, from, to) => { const q = Q().setFromUnitVectors(V(s, 0, 0).applyQuaternion(base), to.clone().sub(from).normalize()); this.setWorld(bone, q.multiply(base).multiply(this.rest[name].m)); bone.updateMatrixWorld(true); };
+    aim(up, 'upper' + S, sh, el); aim(fo, 'fore' + S, el, sh.clone().addScaledVector(dir, len));
+    this.setWorld(ha, handQ.clone().multiply(this.rest['hand' + S].m)); ha.updateMatrixWorld(true);
+  }
+  curl(S, point, grip, thumb) {
+    const s = S === 'L' ? -1 : 1, Z = V(0, 0, 1);
+    [point, grip, grip].forEach((g, i) => { this.turn(`f${i}a${S}`, Z, s * (.12 + g * 1.1)); this.turn(`f${i}b${S}`, Z, s * (.15 + g * 1.3)); });
+    this.turn('f3a' + S, UP, s * thumb * .6); this.turn('f3b' + S, UP, s * thumb * .5);
+  }
+  /* Puts the body under a head, with both hands at given places. head: eye position; dir: look direction. */
+  stand(head, dir, hands, hold) {
+    const yaw = Math.atan2(dir.x, dir.z), pitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z)); let d = yaw - (this.yaw ?? yaw); d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw = (this.yaw ?? yaw) + d * .25;
+    this.root.position.copy(head); this.root.rotation.set(0, this.yaw, 0); this.root.translateZ(-.09 * this.scale); this.root.updateMatrixWorld(true); this.look(pitch, d * .75);
+    const F = V(0, 0, 1).applyQuaternion(this.root.quaternion), Lf = V(1, 0, 0).applyQuaternion(this.root.quaternion);
+    ['L', 'R'].forEach((S, i) => { const s = i ? -1 : 1, h = hands(S, s, F, Lf); this.reach(S, h.p, h.q, V(0, -1, 0).addScaledVector(Lf, s * .7).addScaledVector(F, -.5)); });
+  }
+  idleHand(head, S, s, F, Lf, phase, k) {               // arms swing like an ape walking on its knuckles
+    const on = phase ? 1 : 0, a = phase + (s < 0 ? Math.PI : 0);
+    return { p: head.clone().addScaledVector(Lf, s * .27 * k).addScaledVector(F, (.33 + Math.sin(a) * .2 * on) * k).add(V(0, (-.40 + Math.max(0, Math.cos(a)) * .12 * on) * k, 0)), q: handQuat(S, F.clone().addScaledVector(UP, -.35).addScaledVector(Lf, -s * .15).normalize(), UP.clone().addScaledVector(Lf, s * .3)) };
+  }
+}
+const handQuat = (S, fingers, back) => {                // orientation from finger direction + back-of-hand direction
+  const x = fingers.clone().multiplyScalar(S === 'L' ? 1 : -1).normalize(), z = x.clone().cross(back).normalize(), y = z.clone().cross(x);
+  return Q().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z));
+};
+
+/* ---------- a computer-controlled ape that walks on its hands ---------- */
+class Walker {
+  constructor(ape, sound) { this.ape = ape; this.k = ape.scale; this.sound = sound; this.p = V(); this.yaw = 0; this.step = 0; this.stride = 0; this.path = []; this.put(0, 0, 0); }
+  get f() { return V(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
+  spot(i, ahead) { const f = this.f; return this.p.clone().addScaledVector(V(f.z, 0, -f.x), (i ? -1 : 1) * .354 * this.k).addScaledVector(f, ahead); }
+  put(x, z, yaw) { this.p.set(x, 0, z); this.yaw = yaw; this.feet = [0, 1].map(i => this.spot(i, .354 * this.k)); this.from = this.feet.map(v => v.clone()); this.path = []; }
+  go(target, speed, dt, solid = true) {
+    const to = target.clone().sub(this.p).setY(0), d = to.length(); this.speed = speed;
+    if (d > .03) { let a = Math.atan2(to.x, to.z) - this.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); this.yaw += T.MathUtils.clamp(a, -4 * dt, 4 * dt); this.p.addScaledVector(to.normalize(), Math.min(speed * dt, d)); }
+    if (solid) { const b = this.p.clone(); b.y = .34 * this.k; World.pushOut(b, .24 * this.k); this.p.set(b.x, 0, b.z); }
+    return d;
+  }
+  /* o: look (point), jaw, reachFor (point), asleep, pitch, lift */
+  pose(dt, o = {}) {
+    const k = this.k, A = this.ape, t = performance.now() / 1000, v = this.speed || 0, rate = v ? (v * 1.05 + .5) * Math.min(1.6, 1.75 / k) : 0;
+    if (rate) {
+      this.stride += dt * rate; if (this.stride >= 1) { this.stride = 0; if (this.sound) this.sound.thud(this.feet[this.step], k > 1.2 ? 1.6 : .25, k > 1.2 ? 170 : 420); this.step ^= 1; this.from = this.feet.map(q => q.clone()); }
+      const i = this.step, e = this.stride * this.stride * (3 - 2 * this.stride); this.feet[i].lerpVectors(this.from[i], this.spot(i, .354 * k + v * .16), e); this.feet[i].y = Math.sin(Math.PI * e) * .18 * k;
+    }
+    this.speed = 0; const sw = rate ? Math.sin(this.stride * Math.PI) : 0, z = o.asleep;
+    A.root.position.set(this.p.x, k * (z ? .79 + Math.sin(t * 1.2) * .012 : .811 + sw * .057) + (o.lift || 0), this.p.z); A.root.rotation.set((z ? .25 : .2 + sw * .06) + (o.pitch || 0), this.yaw, (this.step ? 1 : -1) * sw * .07, 'YXZ'); A.root.updateMatrixWorld(true);
+    let py = -.1, yw = 0; if (o.look) { const d = o.look.clone().sub(A.root.position); py = T.MathUtils.clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -.7, .6) + .2; yw = Math.atan2(d.x, d.z) - this.yaw; yw = T.MathUtils.clamp(Math.atan2(Math.sin(yw), Math.cos(yw)), -1, 1); }
+    A.look(z ? -.5 : py, z ? 0 : yw); A.turn('jaw', V(1, 0, 0), o.jaw || 0);
+    const F = this.f, Lf = V(F.z, 0, -F.x);
+    ['L', 'R'].forEach((S, i) => { const s = i ? -1 : 1, r = o.reachFor, g = r ? r.clone().addScaledVector(Lf, s * (o.spread ?? .16) * k).addScaledVector(F, -.09 * k) : this.feet[i].clone().add(V(0, .0914 * k, 0)).addScaledVector(F, -.114 * k);
+      A.reach(S, g, handQuat(S, F.clone().addScaledVector(UP, r ? 0 : -.35).addScaledVector(Lf, r ? -s * .5 : 0).normalize(), UP), V(0, .2, 0).addScaledVector(Lf, s).addScaledVector(F, -.6)); A.curl(S, o.grip || .12, o.grip || .12, o.grip || 0); });
+  }
+  /* Heads for a point through doorways. Returns true on arrival. */
+  travel(nav, to, speed, dt) {
+    if (World.clear(this.p, to, .24 * this.k * .7, .4)) { this.path = []; return this.go(to, speed, dt) < .35; }
+    this.think = (this.think || 0) - dt;
+    if (!this.path.length || this.think < 0) { this.think = .8; this.path = nav.route(nav.nearest(this.p), nav.nearest(to)); if (this.path.length > 1 && World.clear(this.p, nav.n[this.path[1]], .3, .4)) this.path.shift(); }
+    const n = nav.n[this.path[0]], last = this.path.length === 1 && this.p.distanceTo(n) < .6; if (last) this.squeeze = 2.5;
+    if ((this.squeeze = (this.squeeze || 0) - dt) > 0) { this.think = 1; return this.go(to, speed, dt) < .35; }
+    if (this.go(n, speed, dt) < .35) this.path.shift(); return false;
+  }
+}
+
+/* ---------- sound, all synthesised ---------- */
+class Sound {
+  constructor() { this.vol = .8; }
+  start() {
+    if (this.c) { if (this.c.state !== 'running') this.c.resume(); return; }
+    const c = this.c = new (window.AudioContext || window.webkitAudioContext)(), n = this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.out = c.createGain(); this.out.gain.value = this.vol; this.out.connect(c.destination); this.hum = c.createGain(); this.hum.gain.value = this.humVol || 0; this.hum.connect(this.out);
+    for (const [f, g] of [[50, .05], [100.4, .03], [37, .07]]) { const o = c.createOscillator(), k = c.createGain(); o.frequency.value = f; k.gain.value = g; o.connect(k).connect(this.hum); o.start(); }
+    const w = c.createBufferSource(), lp = c.createBiquadFilter(), g = c.createGain(); w.buffer = n; w.loop = true; lp.type = 'lowpass'; lp.frequency.value = 180; g.gain.value = .12; w.connect(lp).connect(g).connect(this.hum); w.start();
+  }
+  setVol(v) { this.vol = v; if (this.out) this.out.gain.value = v; }
+  setHum(v) { this.humVol = v; if (this.hum) this.hum.gain.setTargetAtTime(v, this.c.currentTime, .5); }
+  panner(p) { if (!p) return this.out; const q = this.c.createPanner(); q.panningModel = 'HRTF'; q.refDistance = 1.2; q.rolloffFactor = 1.3; q.positionX.value = p.x; q.positionY.value = p.y; q.positionZ.value = p.z; q.connect(this.out); return q; }
+  thud(p, vol, freq = 300, len = .16, type = 'lowpass', at = 0) {
+    if (!this.c) return; const c = this.c, t = c.currentTime + at, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; f.type = type; f.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(f).connect(g).connect(this.panner(p)); s.start(t, Math.random()); s.stop(t + len + .05);
+  }
+  tone(p, f, vol, len = .3, type = 'sine', at = 0, to = f) {
+    if (!this.c) return; const c = this.c, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(this.panner(p)); o.start(t); o.stop(t + len);
+  }
+  click(p) { this.thud(p, .6, 2400, .04, 'bandpass'); this.tone(p, 720, .08, .05, 'square'); }
+  lock(p) { this.thud(p, 1.6, 1500, .06, 'bandpass'); this.thud(p, 1.6, 700, .1, 'bandpass', .09); }
+  rattle(p) { for (let i = 0; i < 4; i++) this.thud(p, 1.2, 1100 + Math.random() * 1500, .05, 'bandpass', i * .07 + Math.random() * .03); }
+  crack(p) { for (let i = 0; i < 6; i++) this.thud(p, 3, 900 + Math.random() * 2200, .05, 'bandpass', i * .045 + Math.random() * .02); this.thud(p, 3, 220, .2); }
+  splat(p) { this.thud(p, 4, 500, .35); this.thud(p, 2, 1800, .2, 'bandpass', .04); this.tone(p, 160, .8, .3, 'sine', 0, 40); }
+  chime(up = true) { (up ? [523, 659, 784, 1047] : [392, 330, 262]).forEach((f, i) => this.tone(null, f, .12, .5, 'triangle', i * .12)); }
+  growl(p, vol, len = 1.3, base = 48) {
+    if (!this.c) return; const c = this.c, t = c.currentTime, g = c.createGain(), f = c.createBiquadFilter(), pan = this.panner(p); f.type = 'bandpass'; f.frequency.setValueAtTime(260, t); f.frequency.linearRampToValueAtTime(620, t + len * .4); f.frequency.linearRampToValueAtTime(200, t + len); f.Q.value = 1.4;
+    g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(vol, t + .15); g.gain.exponentialRampToValueAtTime(.001, t + len);
+    for (const m of [1, 1.03, 2.02]) { const o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(base * m * 1.3, t); o.frequency.linearRampToValueAtTime(base * m * .8, t + len); l.frequency.value = 23; lg.gain.value = 14; l.connect(lg).connect(o.frequency); o.connect(f); o.start(t); l.start(t); o.stop(t + len); l.stop(t + len); }
+    f.connect(g).connect(pan);
+  }
+  listener(p, f) { if (!this.c) return; const l = this.c.listener; if (l.positionX) { l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, 0, 1, 0); } }
+  /* Microphone: only the loudness is read, on this device. Nothing is recorded, played back or sent. */
+  async mic(on) {
+    if (!on) { this.micStream?.getTracks().forEach(t => t.stop()); this.micStream = this.an = null; return false; }
+    if (this.an) return true; this.start();
+    try { this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true }); this.an = this.c.createAnalyser(); this.an.fftSize = 1024; this.buf = new Float32Array(1024); this.c.createMediaStreamSource(this.micStream).connect(this.an); this.floor = .02; return true; } catch (e) { return false; }
+  }
+  talking() {                                           // 0 = quiet, 1 = normal speech or louder
+    if (!this.an) return 0; this.an.getFloatTimeDomainData(this.buf); let s = 0; for (const v of this.buf) s += v * v; const r = Math.sqrt(s / this.buf.length);
+    this.floor += (r - this.floor) * (r < this.floor ? .1 : .0015); return T.MathUtils.clamp((r - this.floor * 1.8 - .008) / .04, 0, 1);
+  }
+}
+
+/* ---------- flat text panels ---------- */
+function panel(w, h, px = 512) {
+  const c = document.createElement('canvas'); c.width = px; c.height = Math.round(px * h / w); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+  const mesh = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: t, transparent: true })); let was = null;
+  return { mesh, c, draw(key, fn) { if (key === was) return; was = key; const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'middle'; fn(g, c.width, c.height); t.needsUpdate = true; } };
+}
