@@ -116,3 +116,6 @@ rr=np.hypot(X-.5,Y-.5); s=(np.arctan2(Y-.5,X-.5)/6.2832*3+rr*7)%1; c=full('fffff
 g=np.minimum(np.abs((4*X+.5)%1-.5),np.abs((4*Y+.5)%1-.5)); e=1-sm(.05,.12,g); save('wafer',mix(full('d9a35c'),col('f0c988'),e),e*1.5,1.2)
 b=noise(1.9,4)+.35*noise(1,40); save('blood',mix(full('3a0705'),col('140302'),sm(-.5,1.5,b)),b*.3,.8)
 g=np.minimum(np.abs((6*X+.5)%1-.5),np.abs((6*Y+.5)%1-.5)); gr=1-sm(.02,.05,g); t=np.random.default_rng(8).uniform(.8,1.1,(6,6))[(Y*6).astype(int)%6,(X*6).astype(int)%6]; c=mix(full('9aa08c')*t[...,None],col('1c1a15'),gr*.9); c=grime(c,1.,'2a2114'); c=mix(c,col('3f0a07'),sm(1.5,2.0,noise(2,5))*.85); save('grime',c,-gr*1.4,1.1); save('flesh',mix(full('7a2620'),col('c98a7a'),sm(.6,1.6,noise(1.5,8))),noise(1.5,12)*.6,1.2)
+
+# the van is white paint under the dirt, not cream
+_p=os.path.join(sys.argv[1],'vanw.jpg'); _i=cv2.imread(_p).astype(float); _g=_i.mean(2,keepdims=True); _i=(_g+(_i-_g)*.35)*226/np.percentile(_g,60); cv2.imwrite(_p,np.clip(_i,0,248).astype('uint8'),[1,90])
