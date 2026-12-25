@@ -1,0 +1,42 @@
+"""Speaks every line in the game and turns it into the characters' voices.
+usage: python voices.py JOE.onnx assets/voice      needs: pip install onnxruntime piper-tts soundfile scipy; apt install libttspico-utils rubberband-cli ffmpeg
+JOE.onnx is the public domain (CC0) voice en_US-joe-medium, from the npm package vowel-lab-voices-float."""
+import sys, os, subprocess, tempfile, numpy as np, soundfile as sf, onnxruntime as ort
+from scipy.signal import butter, sosfilt, fftconvolve, resample_poly
+from piper.phonemize_espeak import EspeakPhonemizer
+from piper.phoneme_ids import phonemes_to_ids
+OUT=sys.argv[2]; os.makedirs(OUT,exist_ok=True); SR=22050; tmp=tempfile.mkdtemp(); rng=np.random.default_rng(4); net=ort.InferenceSession(sys.argv[1]); ph=EspeakPhonemizer()
+def joe(text,slow=1.,var=.667):
+    out=[]
+    for s in ph.phonemize('en-us',text):
+        i=np.array([phonemes_to_ids(s)],np.int64); out+=[net.run(None,dict(input=i,input_lengths=np.array([i.shape[1]],np.int64),scales=np.array([var,slow,.8],np.float32)))[0].ravel(),np.zeros(int(SR*.12))]
+    return norm(np.concatenate(out))
+def pico(text): subprocess.run(['pico2wave','-l','en-GB','-w',tmp+'/p.wav',text],check=True); a,r=sf.read(tmp+'/p.wav'); return norm(resample_poly(a,SR//50,r//50))
+norm=lambda a,k=.9:a/(np.abs(a).max()+1e-6)*k
+def bend(a,semi,speed=1.,formant=True):           # change pitch and pace; formant=False also changes the size of the throat
+    sf.write(tmp+'/i.wav',a,SR); subprocess.run(['rubberband','-q','-q','-3','-p',str(semi),'-T',str(speed)]+(['-F'] if formant else [])+[tmp+'/i.wav',tmp+'/o.wav'],check=True); return sf.read(tmp+'/o.wav')[0]
+def filt(a,kind,f): return sosfilt(butter(2,f,kind,fs=SR,output='sos'),a)
+def layer(*p): n=max(len(a) for a,_ in p); return sum(np.pad(a,(0,n-len(a)))*k for a,k in p)
+def room(a,secs,wet,lo=200,hi=4000): n=int(SR*secs); ir=rng.standard_normal(n)*np.exp(-np.arange(n)/n*6.9); ir=filt(filt(ir,'high',lo),'low',hi); w=fftconvolve(np.pad(a,(0,n)),ir)[:len(a)+n]; return np.pad(a,(0,n))+norm(w)*wet
+def gravel(a,rate,deep): t=np.arange(len(a))/SR; j=np.interp(np.arange(len(a)),np.arange(0,len(a)+400,400),rng.standard_normal(len(a)//400+2))*.25; return a*(1-deep*(.5+.5*np.sign(np.sin(2*np.pi*(rate*t+j)))*.8))
+def masked(text,slip):                            # a rough voice putting on a friendly one; slip = how much of the real one leaks out
+    a=joe(text,1.12,.9); nice=filt(bend(a,2.6-1.4*slip,1.),'high',160); real=np.tanh(3.5*gravel(bend(a,-4.5,1.,False),31,.7)); return norm(room(layer((nice,1-.35*slip),(filt(real,'low',2600),.16+.42*slip)),.25,.05))
+def butcher(text): a=filt(bend(joe(text,1.22,.6),-3.4),'high',70); b=np.tanh(3*gravel(a,29,.6)); return norm(room(layer((a,.8),(filt(b,'low',4200),.38),(filt(bend(a,-5,1.,False),'low',420),.30)),.5,.07,120,2600))
+def monster(text):
+    a=bend(bend(joe(text,1.35,.6),-2.6),-1.3,1.,False); b=np.tanh(3*gravel(a,23,.55)); breath=filt(rng.standard_normal(len(a)),'band',[1200,4500])*np.sqrt(np.maximum(0,filt(np.abs(a),'low',9)))*.25; return norm(room(layer((a,.8),(filt(b,'low',4000),.34),(filt(bend(a,-5,1.,False),'low',420),.3),(breath,.3)),.8,.06,100,2400))
+def teacher(text,mad=0):                          # prim, a touch shrill, not quite alive
+    a=pico(text); a=bend(a,2.0+1.6*mad,1.04-.04*mad); t=np.arange(len(a))/SR; w=np.interp(t+.0011*np.sin(2*np.pi*5.6*t),t,a); bite=np.tanh((2+3*mad)*filt(w,'high',1700)); air=np.pad(bend(a,.25),(420,0)); g=layer((filt(w,'high',220),.8),(bite,.10+.12*mad),(air,.28)); back=norm(room(g[::-1],.6,.5,500,5000))[::-1]; return norm(layer((room(g,.8,.08,400,5200),1.),(back[int(SR*.45):],.09)))
+LINES=dict(
+ candy=dict(getin='Hey there, friend! Hop in! I have free candy!',hello='Hello, little friend!',welcome='Welcome, to my happy little world!',catch='Catch three candies, and bring them to me!',play='They love to run, and play.',yum='Yum, yum! Thank you!',two='Two more, little helper.',fresh='So sweet. So fresh.',one='Just one more.',all='That is all of them.',wake='Now, wake up.'),
+ butcher=dict(thanks='Thank you, for the candy.',back='Come back here!',next='You are next.',dinner='Stay for dinner.',breathe='I can hear you breathing.',got='Got you.'),
+ monster=dict(in_='Let me in.',hear='I can hear you.',hide='You cannot hide.',out='Come out, little ape.',found='Found you.',hungry='I am so hungry.',locked='You locked it.',here='I am here.',later='I will be back.',smell='I can smell you.',run='Run.'),
+ teacher=dict(good='Good evening, class. Do sit down.',rules='Five questions. No talking. And absolutely no cheating.',begin='You may begin.',eyes='Eyes on your own paper.',noise='What was that noise?',who='Who threw that?',nothing='Hmm. Nothing there.',right='Correct. How surprising.',right2='Very good.',right3='Clever little ape.',watch='I am watching you.',back='Back to your seat!',cheat='Cheater!',wrong='Wrong answer!',face='Let me see that pretty little face.',gum='Mmm. Gumballs.',more='And the other one.',time='Time is up. Pencils down.',passed='You passed. Class dismissed.'))
+if len(sys.argv)>3:                               # plain voices, to compare against
+    masked=lambda t,s:joe(t,1.12); butcher=monster=lambda t:joe(t,1.2); teacher=lambda t,m=0:pico(t)
+SLIP=dict(hello=.0,welcome=.05,getin=.12,catch=.12,play=.3,yum=.35,two=.4,fresh=.7,one=.8,all=.95,wake=1.); MAD={'back','cheat','wrong','who'}
+DUR={}
+for who,ls in LINES.items():
+    for k,text in ls.items():
+        a=masked(text,SLIP[k]) if who=='candy' else butcher(text) if who=='butcher' else monster(text) if who=='monster' else teacher(text,float(k in MAD))
+        on=np.nonzero(np.abs(a)>.02)[0]; a=a[max(0,on[0]-300):on[-1]+1500]; a[-1500:]*=np.linspace(1,0,1500); sf.write(tmp+'/f.wav',a,SR); subprocess.run(['ffmpeg','-y','-loglevel','error','-i',tmp+'/f.wav','-b:a','64k',f'{OUT}/{who}_{k.strip("_")}.mp3'],check=True); DUR[f'{who}_{k.strip("_")}']=round(len(a)/SR,2)
+import json; json.dump(DUR,open(OUT+'/list.json','w'))

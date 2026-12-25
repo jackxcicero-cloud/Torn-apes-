@@ -115,7 +115,7 @@ shelf(9.78,2.6,-R); shelf(-8.9,8.75,0)
 def plant(x,y,s=1):
     p=place(x,y); lathe([(.16*s,0),(.22*s,.3*s),(.2*s,.32*s),(.17*s,.28*s)],'white',p,20); col(x-.2,x+.2,y-.2,y+.2,0,.5*s)
     for k in range(11): a=k*2.4; L=random.uniform(.35,.6)*s; tube([(x,y,.25*s),(x+math.cos(a)*L*.4,y+math.sin(a)*L*.4,(.8+.03*k)*s),(x+math.cos(a)*L,y+math.sin(a)*L,(.75+.04*k)*s)],lambda t:.012+.05*s*math.sin(math.pi*min(1,t*1.02))**2*(t>.2),'leaf',6)
-plant(9.4,8.4,1.4); plant(-9.4,.9,1.2); plant(-3.6,-8.5,1.3); plant(3.0,8.6,1.2); plant(-3.0,8.6,1.2)
+plant(9.4,8.4,1.4); plant(-9.4,.9,1.2); plant(-3.6,-8.5,1.3); plant(4.4,8.6,1.1); plant(-4.4,8.6,1.1); plant(0,8.6,1.0)
 rug(0,-3.2,5,4); picture(-9.98,-3.0,2.0,R,.7,.55,'pic2'); picture(9.98,-2.3,1.9,-R,.8,.6,'pic1'); floorlamp(-5.4,5.6,1.6,20); floorlamp(9.4,-1.9,1.6,20)
 # kitchen under the loft, loft bedroom, stairs
 LX=4.6; LY=-5.4; box(LX,10,-9,LY,2.3,2.45,'oak',.01); col(LX,10,-9,LY,2.25,2.45); box(LX-.05,10,LY-.02,LY+.05,2.18,2.48,'white',.01); box(LX-.05,LX+.02,-9,LY,2.18,2.48,'white',.01); rect('white',LX,10,-9,LY,2.295,-1)
@@ -139,7 +139,7 @@ def pendant(x,y,z,power): pipe((x,y,z+.3),(x,y,RIDGE-SL*abs(x)),.012,'dark'); p=
 for x,y,z in((-4,-2.6,4.0),(4,-2.6,4.0),(-4.4,3.4,4.4),(4.4,3.4,4.4),(0,1.2,4.9)): pendant(x,y,z,215)
 point(0,0,6.4,170,(1,.88,.72),1.2)
 # portals: white archways
-PORT=[(-5.6,(.9,.05,.03)),(0,(1,.42,.06)),(5.6,(.35,.2,1))]
+PORT=[(-6.6,(.9,.05,.03)),(-2.2,(1,.42,.06)),(2.2,(.12,1,.55)),(6.6,(.35,.2,1))]
 for i,(x,c) in enumerate(PORT):
     p=place(x,8.2); B=lambda *a:box(*a,'white',.015,p)
     for s in(-1,1):
@@ -182,21 +182,7 @@ w=bpy.data.worlds.new('sky'); sc.world=w; w.use_nodes=True; b=next(n for n in w.
 l=bpy.data.lights.new('sun','SUN'); l.energy=2.4; l.color=(1,.86,.66); l.angle=.02; o=bpy.data.objects.new('sun',l); o.matrix_world=V((.62,-.55,.62)).to_track_quat('Z','Y').to_matrix().to_4x4(); sc.collection.objects.link(o)
 for a in((-57,57,-45,-44),(-57,57,47,48),(-57,-56,-45,48),(56,57,-45,48)): col(*a,0,8)
 # the van (front = -Y), its own moving part
-def van():
-    B=lambda *a,m='white',b=.05:box(*a,m,b)
-    bm=bmesh.new(); prof=[(-2.35,.42),(-2.42,.62),(-2.36,1.02),(-1.72,1.20),(-1.12,2.02),(-.95,2.14),(2.3,2.18),(2.42,2.05),(2.45,.42)]; L_=[bm.verts.new((-.98,y,z)) for y,z in prof]; R_=[bm.verts.new((.98,y,z)) for y,z in prof]
-    bm.faces.new(L_[::-1]); bm.faces.new(R_); [bm.faces.new((L_[i],L_[(i+1)%9],R_[(i+1)%9],R_[i])) for i in range(9)]; bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:]); finish(bm,'vanw',None,.06)
-    ws=M.Translation((0,-1.42,1.62))@M.Rotation(-.625,4,'X'); box(-.84,.84,-.025,.025,-.40,.40,'glass2',.02,ws)
-    for s in(-1,1):
-        B(*sorted((s*.97,s*.995)),-1.18,-.42,1.28,1.88,m='glass2',b=.01); B(*sorted((s*.97,s*1.0)),-.36,-.33,.55,1.98,m='dark',b=0); B(*sorted((s*.98,s*1.02)),-.55,-.40,1.10,1.15,m='dark',b=.005)
-        B(*sorted((s*.55,s*.85)),-2.45,-2.38,.72,.94,m='glowlamp',b=.02); B(*sorted((s*.72,s*.92)),2.42,2.47,.75,1.0,m='red2',b=.01); B(*sorted((s*1.0,s*1.2)),-1.32,-1.24,1.3,1.55,m='dark',b=.02); B(*sorted((s*.015,s*.9)),2.43,2.462,.55,2.0,m='vanw',b=.01); B(*sorted((s*.05,s*.09)),2.45,2.50,1.1,1.35,m='dark',b=.005); B(*sorted((s*.2,s*.75)),2.455,2.475,1.45,1.88,m='glass2',b=.01)
-    B(-.95,.95,-2.50,-2.34,.40,.58,m='dark',b=.03); B(-.95,.95,2.42,2.54,.40,.55,m='dark',b=.03); B(-.42,.42,-2.44,-2.38,.70,.92,m='dark',b=.02); B(-.9,.9,-2.2,2.3,.32,.45,m='dark',b=.02)
-    for s in(-1,1): [B(*sorted((s*.80,s*1.0)),y-.47,y+.47,.40,.80,m='dark',b=.05) for y in(-1.55,1.5)]
-    # a big candy on the roof
-    p=M.Translation((0,.7,2.52)); lathe([(.02,-.42),(.20,-.34),(.30,-.15),(.32,0),(.30,.15),(.20,.34),(.02,.42)],'red2',p@M.Rotation(R,4,'Y'),24)
-    for s in(-1,1): lathe([(.03,.40),(.26,.72),(.22,.74),(.02,.5)],'vanw',p@M.Rotation(s*R,4,'Y'),14)
-    B(-.04,.04,.66,.74,2.1,2.3,m='dark')
+from van import van,wheel
 solo('van',van)
-def wheel(): x=M.Rotation(R,4,'Y'); lathe([(.24,-.11),(.35,-.10),(.37,0),(.35,.10),(.24,.11)],'dark',x,26); lathe([(.20,-.12),(.23,-.115),(.23,.115),(.20,.12)],'slate',x,18); [box(-.125,.125,-.03,.03,-.2,.2,'vanw',.01,M.Rotation(k*math.pi/3,4,'X')) for k in range(3)]
 solo('wheel',wheel)
 export('lobby')

@@ -1,4 +1,4 @@
-/* The game modes behind the three portals. Each has start(), tick(dt) and stop(). */
+/* The game modes behind the portals. Each has start(), tick(dt) and stop(). */
 const flat = p => V(p.x, 0, p.z), clock = s => Math.floor(Math.max(0, s) / 60) + ':' + String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0');
 const JAWX = V(1, 0, 0);
 
@@ -6,7 +6,9 @@ const JAWX = V(1, 0, 0);
 class Hunter {
   constructor(g, area, cfg) { this.g = g; this.nav = NAV[area]; this.cfg = cfg; this.w = new Walker(new Ape(g.tpl.monster, TUNE.monsterSize), g.sound); this.w.ape.order(3); g.glowEyes(this.w.ape); g.scene.add(this.w.ape.root); this.state = 'roam'; this.voice = 3; this.lost = 0; }
   sees(max) { const w = this.w, me = this.g.head, d = w.p.distanceTo(flat(me)), to = flat(me).sub(w.p).normalize(); return d < max && World.clear(w.p, flat(me), 0, Math.max(.4, me.y)) && (w.f.dot(to) > -.1 || d < 2.5); }
-  grumble(dt) { if ((this.voice -= dt) < 0) { this.voice = 3 + Math.random() * 5; this.g.sound.growl(this.w.p, this.state === 'chase' ? 3 : 1.4, 1.2, this.state === 'chase' ? 60 : 44); } }
+  mouth() { if (this.vo) this.vo.at(this.w.p.clone().setY(1.3)); return this.vo ? this.vo.level() * .4 : 0; }
+  speak(n) { this.vo?.stop(); this.vo = this.g.sound.voice('monster_' + n, this.w.p.clone().setY(1.3), 3); }
+  grumble(dt) { if ((this.voice -= dt) < 0) { if (Math.random() < .5) { this.voice = 4 + Math.random() * 5; const l = this.state === 'chase' ? ['run', 'hide', 'out'] : ['smell', 'hungry', 'hear', 'out']; this.said = ((this.said || 0) + 1) % l.length; return this.speak(l[this.said]); } this.voice = 3 + Math.random() * 5; this.g.sound.growl(this.w.p, this.state === 'chase' ? 3 : 1.4, 1.2, this.state === 'chase' ? 60 : 44); } }
   hunt(dt) {                                            // returns true when it reaches you
     const w = this.w, me = this.g.head, c = this.cfg;
     if (this.sees(c.sees)) { if (this.state !== 'chase') { this.state = 'chase'; this.g.sound.growl(w.p, 4, 1.6, 62); } this.lost = 0; } else if (this.state === 'chase' && (this.lost += dt) > 6) { this.state = 'roam'; this.goal = null; }
@@ -14,7 +16,7 @@ class Hunter {
     else { if (!this.goal || w.travel(this.nav, this.goal, c.roam, dt)) this.goal = this.nav.n[Math.floor(Math.random() * this.nav.n.length)]; }
     return w.p.distanceTo(flat(me)) < .95 && World.clear(w.p, flat(me), 0, Math.max(.4, me.y));
   }
-  stop() { this.w.ape.root.removeFromParent(); this.w.ape.mats.forEach(m => m.dispose()); }
+  stop() { this.vo?.stop(); this.w.ape.root.removeFromParent(); this.w.ape.mats.forEach(m => m.dispose()); }
 }
 
 class Survive {
@@ -23,9 +25,9 @@ class Survive {
   tick(dt) {
     const g = this.g, h = this.h, awake = this.t > TUNE.survive.wakes, was = awake; this.t += dt;
     if (this.dead) { this.dead -= dt; h.w.yaw = Math.atan2(g.head.x - h.w.p.x, g.head.z - h.w.p.z); h.w.pose(dt, { look: g.head, jaw: .4 + Math.sin(this.t * 30) * .25, reachFor: g.head.clone().add(V(0, -.1, 0)) }); g.black(T.MathUtils.clamp((.7 - this.dead) * 2, 0, 1)); if (this.dead <= 0) { const s = Math.round(this.t - TUNE.survive.wakes), b = g.best('survive', s); g.finish('CAUGHT', `YOU LASTED ${s}s   BEST ${b}s`); } return; }
-    if (!was && this.t > TUNE.survive.wakes) { g.sound.growl(h.w.p, 3, 2.2, 40); g.say("IT'S AWAKE. RUN.", 3); }
+    if (!was && this.t > TUNE.survive.wakes) { g.sound.growl(h.w.p, 3, 2.2, 40); h.speak('hungry'); g.say("IT'S AWAKE. RUN.", 3); }
     if (awake) { h.grumble(dt); if (h.hunt(dt)) { this.dead = 1.6; g.freeze = true; g.sound.growl(g.head, 5, 1.5, 85); g.buzzAll(1, 600); } }
-    const d = h.w.p.distanceTo(flat(g.head)); h.w.pose(dt, { look: g.head, asleep: !awake, jaw: h.state === 'chase' ? .25 + Math.sin(this.t * 9) * .1 : .06 }); h.w.ape.env(g.probe(h.w.p), .9);
+    const d = h.w.p.distanceTo(flat(g.head)); h.w.pose(dt, { look: g.head, asleep: !awake, jaw: (h.state === 'chase' ? .2 + Math.sin(this.t * 9) * .08 : .05) + h.mouth() }); h.w.ape.env(g.probe(h.w.p), .9);
     g.flicker = h.state === 'chase' ? T.MathUtils.clamp(1 - d / 8, 0, 1) : 0;
   }
   stop() { this.h.stop(); }
@@ -44,7 +46,7 @@ class BeMonster {                                       // one monster, twenty r
   heard(d) {
     const g = this.g, old = this.s; if (d.t === 'bots') { for (let i = 0; i + 4 < d.b.length; i += 5) { const a = this.bots[d.b[i]]; if (a) { a.net = V(d.b[i + 1], 0, d.b[i + 2]); a.panic = d.b[i + 4]; if (!a.seen) { a.seen = true; a.w.put(a.net.x, a.net.z, d.b[i + 3]); } } } return; }
     this.s = d; this.clock = d.time; this.ends = performance.now() + d.time * 1000; const round = d.phase === 'play' && old.phase !== 'play';
-    if (round) { this.clear(); this.out = d.out.includes(this.me); if (this.hunter) { g.enter('warehouse', V(10.9, 1.4, 1), Math.PI, true); g.say('YOU ARE THE MONSTER', 4); g.sound.growl(g.head, 3, 2, 42); } else { g.enter('warehouse', this.spot(), Math.random() * 6); g.say(this.out ? 'ROUND IN PROGRESS. YOU ARE WATCHING' : 'RUN! ONE OF YOU IS THE MONSTER', 4); } this.fill(d.bots); }
+    if (round) { this.clear(); this.out = d.out.includes(this.me); if (this.hunter) { g.enter('warehouse', V(10.9, 1.4, 1), Math.PI, true); g.say('YOU ARE THE MONSTER', 4); g.sound.growl(g.head, 2, 2, 42); g.sound.voice('monster_hungry', null, 1.6); } else { g.enter('warehouse', this.spot(), Math.random() * 6); g.say(this.out ? 'ROUND IN PROGRESS. YOU ARE WATCHING' : 'RUN! ONE OF YOU IS THE MONSTER', 4); } this.fill(d.bots); }
     if (this.monster) { this.ghost(d.out.includes(this.me) && !this.hunter); d.gone.forEach(i => { const a = this.bots[i]; if (a && !a.gone) this.eat(a); }); if (d.hit && d.hit !== this.me && !d.hit.startsWith('b')) { const o = g.net.others.get(d.hit); if (o) { this.pop(o.p || g.head); g.say((this.hunter ? 'YOU GOT ' : 'IT GOT ') + o.name, 1.6); } } }
     if (d.hit === this.me) { g.flash(0xb00000, 1); g.sound.splat(g.head); g.sound.growl(g.head, 4, 1.4, 70); g.buzzAll(1, 400); g.say('IT GOT YOU. NOW YOU CAN WATCH', 4); }
     if (d.phase === 'end' && old.phase === 'play') { const win = d.result === 'monster', mine = this.hunter ? win : d.result !== 'monster'; g.sound.chime(mine); let t = d.result === 'left' ? 'THE MONSTER LEFT' : win ? 'THE MONSTER GOT EVERYONE' : "TIME'S UP. THE RUNNERS WIN"; if (win && this.hunter) t += `  BEST ${g.best('monster20', d.took, true)}s`; g.say(t, 5); }
@@ -78,7 +80,7 @@ class BeMonster {                                       // one monster, twenty r
       for (const a of this.bots) if (!this.full && !a.gone && near(a.w.ape.root.position.clone().add(V(0, -.25, 0)))) { this.eat(a); tag('b' + a.i); }
       for (const [id, o] of g.net.others) if (s.in.includes(id) && !s.out.includes(id) && !this.full && o.p && near(o.p.clone().add(V(0, -.25, 0))) && (o.hitAt || 0) < performance.now()) { o.hitAt = performance.now() + 500; tag(id); }
     }
-    if (foe && !this.hunter && !this.out) { const d = foe.distanceTo(g.head); g.flicker = T.MathUtils.clamp(1 - d / 8, 0, 1); if ((this.voice = (this.voice || 3) - dt) < 0) { this.voice = 3 + Math.random() * 3; g.sound.growl(foe, 2, 1.2, 50); } } else g.flicker = 0;
+    if (foe && !this.hunter && !this.out) { const d = foe.distanceTo(g.head); g.flicker = T.MathUtils.clamp(1 - d / 8, 0, 1); if ((this.voice = (this.voice || 3) - dt) < 0) { this.voice = 4 + Math.random() * 4; if (Math.random() < .6 && d < 16) this.vo = g.sound.voice('monster_' + ['smell', 'run', 'hide', 'hungry', 'out', 'hear'][Math.floor(Math.random() * 6)], foe, 3); else g.sound.growl(foe, 2, 1.2, 50); } this.vo?.at(foe); const G = g.net.others.get(this.monster)?.giant; if (G && this.vo?.busy) G.turn('jaw', JAWX, this.vo.level() * .45); } else g.flicker = 0;
     g.hud(s.phase === 'wait' ? (this.solo ? 'STARTING...' : `STARTS IN ${Math.ceil(this.clock)}   PLAYERS ${s.in.length}`) : s.phase === 'play' ? (start ? (this.hunter ? `HUNT IN ${Math.ceil(this.clock - s.seconds)}` : `HIDE! ${Math.ceil(this.clock - s.seconds)}`) : `${clock(this.clock)}   ${s.left} LEFT${this.out ? '   WATCHING' : this.full ? '   CHEWING...' : ''}`) : '');
   }
   stop() { this.clear(); this.ghost(false); if (!this.solo) this.g.net.say({ t: 'arena', on: false }); this.s = { phase: 'none' }; this.g.net.others.forEach(o => { if (o.giant) o.giant.root.visible = false; }); }
@@ -105,7 +107,7 @@ class LockDoors {
   lock(e) {
     const g = this.g, m = this.m; if (this.scene || this.won) return; if (m.e === e && ['enter', 'leave'].includes(m.s)) return;
     if (e.locked >= .999 && e.open < .01) { g.sound.click(e.p); return; }
-    e.locked = 1; e.want = 0; g.sound.lock(e.p); if (m.e === e && m.s === 'try') { m.foiled = (m.foiled || 0) + 1; if (m.foiled >= m.patience) { m.s = 'giveup'; m.t = 1.4; g.sound.growl(e.p, 3, 1.3, 70); } }
+    e.locked = 1; e.want = 0; g.sound.lock(e.p); if (m.e === e && m.s === 'try') { m.foiled = (m.foiled || 0) + 1; if (m.foiled >= m.patience) { m.s = 'giveup'; m.t = 1.4; g.sound.growl(e.p, 2, 1, 70); this.h.speak(Math.random() < .5 ? 'locked' : 'later'); } }
   }
   hiding() {                                            // which closet or table is your head inside?
     const h = this.g.head; for (const c of this.closets) { const l = h.clone().applyMatrix4(c.inv); if (!c.broken && Math.abs(l.x) < .56 && l.z > -.5 && l.z < .5) return c; } for (const t of this.tables) { const l = h.clone().applyMatrix4(t.inv); if (Math.abs(l.x) < t.w && Math.abs(l.z) < t.d && h.y < .95) return t; } return null;
@@ -113,7 +115,7 @@ class LockDoors {
   tick(dt) {
     const g = this.g, m = this.m, h = this.h, w = h.w, c = TUNE.lockDoors, hour = Math.floor(this.t / c.hour); if (!this.scene && !this.won) this.t += dt;
     const hide = this.hide = this.hiding(), talk = g.sound.talking(), move = T.MathUtils.clamp((g.motion - 1.1) / 2, 0, 1); this.noise = Math.max(this.noise - dt * 2, talk, move * .8);
-    if (this.t > 0 && !this.here) { this.here = true; g.sound.growl(V(14, 1, 0), 9, 3, 38); g.say("IT'S HERE", 2.5); }
+    if (this.t > 0 && !this.here) { this.here = true; g.sound.growl(V(14, 1, 0), 9, 3, 38); g.sound.voice('monster_here', V(6, 1.2, 0), 5); g.say("IT'S HERE", 2.5); }
     // doors, windows, bolts
     for (const e of this.entries) { e.open += ((e.want || 0) - e.open) * Math.min(1, dt * 7); if (e.win) e.pivot.position.y = .9 + e.open * .62 + (e.shake || 0) * .02 * Math.sin(this.t * 60); else e.pivot.rotation.y = -e.open * 1.75 + (e.shake || 0) * .02 * Math.sin(this.t * 60); e.bolt.position.x = -.09 + e.locked * .17; e.led.material.color.setHex(e.locked > .98 ? 0x35ff6a : e.locked > .02 ? (Math.sin(this.t * 16) > 0 ? 0xffb020 : 0x401800) : 0xff2a1a); e.shake = Math.max(0, (e.shake || 0) - dt * 3); }
     for (const q of this.closets) { q.shut += ((hide === q ? 1 : 0) - q.shut) * Math.min(1, dt * 5); if (!q.broken) q.doors.forEach((d, i) => { d.rotation.y = (i ? 1 : -1) * (1 - q.shut) * 1.95; }); }
@@ -126,9 +128,9 @@ class LockDoors {
       const hard = Math.min(1, (this.night - 1) * .15 + this.t / (c.hour * 6) * .35);
       if (m.s === 'away') { w.ape.root.visible = false; if ((m.step = (m.step || 1) - dt) < 0) { m.step = .9; const a = this.t * .25; g.sound.thud(V(2.5 + Math.cos(a) * 9, .2, -2.4 + Math.sin(a) * 8), 1.6, 150); }
         if (m.t < 0) { const open = this.entries.filter(e => e.locked < .5), from = open.length && Math.random() < .75 ? open : this.entries, e = from[Math.floor(Math.random() * from.length)]; Object.assign(m, { s: 'come', e, foiled: 0, patience: 1 + Math.round(Math.random() + hard) }); w.put(e.side.x, e.side.z, 0); } }
-      else if (m.s === 'come') { w.ape.root.visible = true; if (w.go(m.e.out, 1.7, dt, false) < .15) { m.s = 'try'; m.beat = 0; } }
+      else if (m.s === 'come') { w.ape.root.visible = true; if (w.go(m.e.out, 1.7, dt, false) < .15) { m.s = 'try'; m.beat = 0; h.speak(['in', 'out', 'hear'][Math.floor(Math.random() * 3)]); } }
       else if (m.s === 'try') { const e = m.e; w.go(e.in, 0, dt, false); look = g.head; jaw = .2; reachFor = e.p.clone(); if ((m.beat -= dt) < 0) { m.beat = .75; e.shake = 1; g.sound.rattle(e.p); if (Math.random() < .25) g.sound.growl(e.p, 1.6, 1, 50); }
-        e.locked = Math.max(0, e.locked - dt / (c.pick - 3 * hard)); if (e.locked <= 0) { m.s = 'enter'; m.t = 1.5; e.want = 1; g.sound.thud(e.p, 4, 260, .4); g.sound.growl(e.p, 5, 1.8, 58); g.say('IT GOT IN. HIDE!', 2.5); } }
+        e.locked = Math.max(0, e.locked - dt / (c.pick - 3 * hard)); if (e.locked <= 0) { m.s = 'enter'; m.t = 1.5; e.want = 1; g.sound.thud(e.p, 4, 260, .4); g.sound.growl(e.p, 3, 1.2, 58); h.speak('hide'); g.say('IT GOT IN. HIDE!', 2.5); } }
       else if (m.s === 'giveup') { jaw = .4; if (m.t < 0 && w.go(m.e.side, 2, dt, false) < .3) { m.s = 'away'; m.t = 7 - 4 * hard + Math.random() * 4; } }
       else if (m.s === 'enter') { jaw = .4; if (m.t < .9 && w.go(m.e.in, 1.9, dt, false) < .2) { m.s = 'inside'; m.t = c.inside + 8 * hard; h.state = 'roam'; h.goal = null; m.sawAt = -9; m.under = 0; } }
       else if (m.s === 'inside') {
@@ -146,7 +148,7 @@ class LockDoors {
         look = see || knows ? g.head : null; g.flicker = T.MathUtils.clamp(1 - d / 7, 0, 1) * (h.state === 'chase' ? 1 : .6);
       }
       else if (m.s === 'leave') { if (w.go(m.e.out, 1.7, dt, false) < .2 && !m.gone) { m.gone = true; } if (m.gone && w.go(m.e.side, 1.9, dt, false) < .3) { m.gone = false; m.s = 'away'; m.t = 9 - 4 * hard; g.flicker = 0; g.say('IT LEFT. LOCK THE ' + m.e.name, 3); } }
-      if (w.ape.root.visible) { w.pose(dt, { look, jaw, reachFor, spread: .1 }); w.ape.env(g.probe(w.p), .9); }
+      if (w.ape.root.visible) { w.pose(dt, { look, jaw: jaw + h.mouth(), reachFor, spread: .1 }); w.ape.env(g.probe(w.p), .9); }
       if (m.s !== 'inside') { h.voice = 2; }
     }
     this.drawTV(hour); const open = this.entries.filter(e => e.locked < .02).length, alarm = m.s === 'try' && this.entries.includes(m.e) ? '  ' + m.e.name + '!' : ''; g.hud(this.t < 0 ? `COMING IN ${Math.ceil(-this.t)}   UNLOCKED ${open}` : `${hour || 12} AM${alarm}${hide ? '   HIDDEN' : ''}${hide && this.noise > .2 ? '  SHHH' : ''}`, alarm || (hide && this.noise > .2) ? '#ff5a48' : '#fff');
@@ -158,7 +160,7 @@ class LockDoors {
   }
   beside(t) { let best, bd = 1e9; const m = t.inv.clone().invert(); for (const [x, z] of [[0, t.d + .75], [0, -t.d - .75], [t.w + .75, 0], [-t.w - .75, 0]]) { const p = V(x, 0, z).applyMatrix4(m).setY(0), q = p.clone(); q.y = .55; if (World.pushOut(q, .3)) continue; const d = p.distanceTo(flat(this.g.head)); if (d < bd) { bd = d; best = p; } } return best || flat(t.c).add(V(0, 0, 1.4)); }
   /* ---- the ways it gets you ---- */
-  begin(hide) { const g = this.g; this.scene = { kind: hide ? hide.kind : 'grab', hide, t: 0, from: this.h.w.p.clone(), did: {} }; g.freeze = true; g.flicker = 0; g.hud(''); g.sayT = 0; g.buzzAll(1, 300); }
+  begin(hide) { const g = this.g; this.h.speak('found'); this.scene = { kind: hide ? hide.kind : 'grab', hide, t: 0, from: this.h.w.p.clone(), did: {} }; g.freeze = true; g.flicker = 0; g.hud(''); g.sayT = 0; g.buzzAll(1, 300); }
   once(k, at, fn) { const s = this.scene; if (s.t >= at && !s.did[k]) { s.did[k] = true; fn(); } }
   kill(dt) {
     const g = this.g, s = this.scene, w = this.h.w, me = g.head.clone(), t = s.t += dt, face = () => { w.yaw = Math.atan2(me.x - w.p.x, me.z - w.p.z); }, ease = x => { x = T.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x); };

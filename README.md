@@ -2,8 +2,10 @@
 A VR ape horror game that runs in the browser.
 
 **Lobby:** portals, cosmetics room, and a computer for your name, color, settings and server.
-**Modes:** Be the Monster (multiplayer: 1 monster hunts 20 apes for 3 minutes, computer apes fill empty spots), Lock the Doors, Survive.
+**Modes:** Be the Monster (multiplayer: 1 monster hunts 20 apes for 3 minutes, computer apes fill empty spots), Lock the Doors, Night School (cheat on the test, distract the teacher), Survive.
 **Outside:** a white van drives around the neighborhood. Do not get in.
+
+**Moving:** push off floors and walls with your hands. The joystick only turns you. On a computer: WASD and mouse.
 
 ## Run it with multiplayer
 Host this folder anywhere that runs Node.js (for example a Render "Web Service"):

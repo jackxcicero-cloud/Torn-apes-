@@ -1,5 +1,7 @@
 /* Torn Apes: loads the places, moves the player, runs the lobby and hands over to the game modes. */
-const PORTALS = [{ name: 'BE THE MONSTER', sub: '1 MONSTER, 20 RUNNERS', mode: BeMonster }, { name: 'LOCK THE DOORS', sub: 'SURVIVE UNTIL MORNING', mode: LockDoors }, { name: 'SURVIVE', sub: 'HOW LONG CAN YOU LAST?', mode: Survive }];
+const PORTALS = [
+  { name: 'BE THE MONSTER', sub: '1 MONSTER, 20 RUNNERS', mode: BeMonster }, { name: 'LOCK THE DOORS', sub: 'SURVIVE UNTIL MORNING', mode: LockDoors },
+  { name: 'NIGHT SCHOOL', sub: 'CHEAT ON THE TEST', mode: NightSchool }, { name: 'SURVIVE', sub: 'HOW LONG CAN YOU LAST?', mode: Survive }];
 const HATS = { beanie: 'hat', crown: 'hat', tophat: 'hat', party: 'hat', banana: 'hat', headphones: 'hat', shades: 'face', bowtie: 'neck' };
 const HAT_NAMES = { beanie: 'BEANIE', crown: 'CROWN', tophat: 'TOP HAT', party: 'PARTY HAT', banana: 'BANANA HAT', headphones: 'HEADPHONES', shades: 'SHADES', bowtie: 'BOW TIE' };
 const LOBBY_START = V(0, .8, 3.4);
@@ -10,7 +12,7 @@ AFRAME.registerComponent('torn-apes', {
     this.hands = ['left', 'right'].map((side, i) => ({ side, S: i ? 'R' : 'L', el: document.getElementById(side), pos: V(), last: null, touch: false }));
     this.handPose = [0, 1].map(() => ({ p: V(), q: Q() })); this.vel = V(); this.hist = []; this.sound = new Sound(); this.keys = {}; this.head = V(); this.k = 1; this.speed = 1; this.flicker = 0; this.boost = 1; this.motion = 0; this.things = new Set(); this.parts2 = []; this.pad = {};
     try { this.store = JSON.parse(localStorage.tornApes || '{}'); } catch (e) { this.store = {}; }
-    this.profile = this.store.profile || { name: 'APE' + Math.floor(1000 + Math.random() * 9000), color: null, hats: {} }; this.settings = Object.assign({ smooth: false, turn: 5, volume: 8, stick: true, mic: false }, this.store.settings); this.settings.mic = false; this.sound.vol = this.settings.volume / 9;
+    this.profile = this.store.profile || { name: 'APE' + Math.floor(1000 + Math.random() * 9000), color: null, hats: {} }; this.settings = Object.assign({ smooth: false, turn: 5, volume: 8, mic: false }, this.store.settings); this.settings.mic = false; this.sound.vol = this.settings.volume / 9;
     addEventListener('keydown', e => { this.keys[e.code] = true; this.sound.start(); if (e.code === 'KeyL' && this.mode) this.finish('LEFT THE GAME', ''); if (e.code === 'KeyE') this.use(0, 0); if ((e.code === 'Space' || e.code === 'KeyE') && !e.repeat) this.mode?.push?.(); }); addEventListener('keyup', e => { this.keys[e.code] = false; }); addEventListener('blur', () => { this.keys = {}; });
     let down = null; addEventListener('pointerdown', e => { this.sound.start(); down = [e.clientX, e.clientY]; }); addEventListener('pointerup', e => { if (down && !this.vr && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) this.use(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); down = null; });
     this.el.addEventListener('enter-vr', () => { this.sound.start(); this.settle = 20; });
@@ -23,20 +25,22 @@ AFRAME.registerComponent('torn-apes', {
   /* ---------- loading ---------- */
   async load() {
     const gl = new T.GLTFLoader(), A = 'assets/', J = u => fetch(A + u).then(r => { if (!r.ok) throw Error(u); return r.json(); }); this.tl = new T.TextureLoader(); this.tex = {}; this.areas = {}; this.pm = new T.PMREMGenerator(this.el.renderer);
-    let n = 0; const count = p => p.then(v => { this.info.textContent = `Loading… ${Math.round(++n / 22 * 100)}%`; return v; }), g = u => count(gl.loadAsync(A + u)), names = ['lobby', 'warehouse', 'house', 'candy', 'basement'];
-    const [ape, mon, hats, lite, man, tg, th, tn, ...rest] = await Promise.all([g('ape.glb'), g('monster.glb'), g('cosmetics.glb'), g('ape_lite.glb'), g('man.glb'), ...['gore', 'happy', 'normal'].map(k => this.tl.loadAsync(A + 'man_' + k + '.jpg')), ...names.flatMap(a => [g(a + '.glb'), count(J(a + '.json')), count(this.tl.loadAsync(A + a + '_light.jpg'))]), count(document.fonts.ready)]);
-    this.tpl = { ape: ape.scene, monster: mon.scene, lite: lite.scene, man: man.scene }; for (const t of [tg, th, tn]) { t.flipY = false; t.anisotropy = 4; } tg.colorSpace = th.colorSpace = T.SRGBColorSpace; this.manTex = { gore: tg, happy: th, normal: tn }; this.hats = {}; for (const h in HATS) this.hats[h] = hats.scene.getObjectByName(h);
-    const PROBES = { lobby: [[0, 3], [-6.5, 4], [0, -6], [7, 0], [13.6, 0], [0, 12.5]], warehouse: [[0, 0], [0, -11.5], [4.2, -12.2], [7.7, -4], [10.9, 2], [10.9, -10]], house: [[0, 0], [6.5, 2.4], [-1, -5], [5.6, -5.4]], candy: [[0, 0], [0, -20]], basement: [[0, 0], [5.2, 4], [0, 7], [-7, 6.5], [-8.8, 1]] };
-    for (let i = 0; i < 5; i++) await this.addArea(names[i], rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2], PROBES[names[i]], [7.3, 4.2, 2.9, 12, 2.75][i]);
+    let n = 0; const count = p => p.then(v => { this.info.textContent = `Loading… ${Math.round(++n / 28 * 100)}%`; return v; }), g = u => count(gl.loadAsync(A + u)), names = ['lobby', 'warehouse', 'house', 'candy', 'basement', 'school'];
+    const [ape, mon, hats, lite, man, tg, th, tn, tea, tt, tm, , ...rest] = await Promise.all([g('ape.glb'), g('monster.glb'), g('cosmetics.glb'), g('ape_lite.glb'), g('man.glb'), ...['gore', 'happy', 'normal'].map(k => this.tl.loadAsync(A + 'man_' + k + '.jpg')), g('teacher.glb'), ...['teach', 'normal'].map(k => this.tl.loadAsync(A + 'teacher_' + k + '.jpg')), count(this.sound.voices().catch(() => {})), ...names.flatMap(a => [g(a + '.glb'), count(J(a + '.json')), count(this.tl.loadAsync(A + a + '_light.jpg'))]), count(document.fonts.ready)]);
+    this.tpl = { ape: ape.scene, monster: mon.scene, lite: lite.scene, man: man.scene, teacher: tea.scene }; for (const t of [tg, th, tn, tt, tm]) { t.flipY = false; t.anisotropy = 4; } tt.colorSpace = tg.colorSpace = th.colorSpace = T.SRGBColorSpace; this.manTex = { gore: tg, happy: th, normal: tn }; this.teacherTex = { teach: tt, normal: tm }; this.hats = {}; for (const h in HATS) this.hats[h] = hats.scene.getObjectByName(h);
+    const PROBES = { lobby: [[0, 3], [-6.5, 4], [0, -6], [7, 0], [13.6, 0], [0, 12.5]], warehouse: [[0, 0], [0, -11.5], [4.2, -12.2], [7.7, -4], [10.9, 2], [10.9, -10]], house: [[0, 0], [6.5, 2.4], [-1, -5], [5.6, -5.4]], candy: [[0, 0], [0, -20]], basement: [[0, 0], [5.2, 4], [0, 7], [-7, 6.5], [-8.8, 1]], school: [[0, 0], [-3, -2.6], [3, 2]] };
+    for (let i = 0; i < 6; i++) await this.addArea(names[i], rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2], PROBES[names[i]], [7.3, 4.2, 2.9, 12, 2.75, 3.3][i]);
     const lamp = this.lamp = new T.SpotLight(0xfff0d8, 5, 14, .5, .8, 1.3); this.cam.add(lamp, lamp.target); lamp.position.set(.12, .12, 0); lamp.target.position.set(0, -.1, -1);
     this.bodies = { ape: new Ape(this.tpl.ape), monster: new Ape(this.tpl.monster, TUNE.monsterSize) }; this.twins = { ape: new Ape(this.tpl.ape), monster: new Ape(this.tpl.monster, TUNE.monsterSize) }; this.mirror = new T.Group(); this.scene.add(this.mirror);
     for (const k in this.bodies) { const b = this.bodies[k], t = this.twins[k]; b.order(3); t.order(2); b.b.head.scale.setScalar(.001); b.root.visible = false; this.scene.add(b.root); this.mirror.add(t.root); } this.glowEyes(this.twins.monster);
     this.buildMirror(); this.buildLobby();
     this.shade = new T.Mesh(new T.SphereGeometry(.12, 12, 8), new T.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, side: T.BackSide, depthTest: false, depthWrite: false })); this.shade.renderOrder = 99; this.cam.add(this.shade);
+    this.patch = new T.Mesh(this.shade.geometry, new T.MeshBasicMaterial({ color: 0, side: T.BackSide, transparent: true, depthTest: false, depthWrite: false })); this.patch.renderOrder = 97; this.patch.layers.set(2); this.patch.visible = false; this.cam.add(this.patch);      // only the right eye sees layer 2 in VR
+    this.half = new T.Mesh(new T.PlaneGeometry(2, 4), new T.MeshBasicMaterial({ color: 0, transparent: true, depthTest: false, depthWrite: false })); this.half.position.set(1, 0, -.2); this.half.renderOrder = 97; this.half.visible = false; this.cam.add(this.half);
     const hud = this.hudP = panel(1.1, .12, 1024), msg = this.msgP = panel(1.3, .2, 1024); for (const [p, y] of [[hud, .36], [msg, .12]]) { p.mesh.position.set(0, y, -1.2); p.mesh.renderOrder = 98; p.mesh.material.depthTest = false; this.cam.add(p.mesh); }
     this.pop = new T.InstancedMesh(new T.IcosahedronGeometry(.03, 1), new T.MeshStandardMaterial({ roughness: .5 }), 220); this.pop.frustumCulled = false; this.pop.count = 0; this.pop.renderOrder = 3; this.scene.add(this.pop);
     this.town = new TownVan(this); this.net = new Net(this); this.changed(true); this.goLobby(); this.ready = true;
-    this.info.textContent = 'VR: push off the floor with your hands to move (or left stick), right stick turns, hold B or Y to go back to the lobby. Computer: W A S D, Space to hop, drag to look, click to use things, L for the lobby.';
+    this.info.textContent = 'VR: push off the floor with your hands to move, right stick turns, hold B or Y to go back to the lobby. Computer: W A S D, Space to hop, drag to look, click to use things, L for the lobby.';
   },
   texture(n, srgb) { return this.tex[n] ||= this.tl.loadAsync(`assets/tex/${n}.jpg`).then(t => { t.wrapS = t.wrapT = T.RepeatWrapping; t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; }); },
   async addArea(name, gltf, data, light, probes, ceiling) {
@@ -44,7 +48,7 @@ AFRAME.registerComponent('torn-apes', {
     for (const k in data.anchors) A.anchors[k] = new T.Matrix4().fromArray(data.anchors[k]); light.flipY = false; light.channel = 1; light.colorSpace = T.SRGBColorSpace; light.anisotropy = 4;
     const make = (n, lit) => cache[n + lit] ||= (() => {
       if (n.startsWith('glow')) return new T.MeshBasicMaterial({ color: { glowred: 0xff3a28, glowwarm: 0xffd9a0, glowfire: 0xff8a2a, glowlamp: 0xfff2cc }[n] || 0xf2faff });
-      const m = new T.MeshStandardMaterial({ roughness: { floor: .55, metal: .5, dark: .55, blue: .5, yellow: .5, red: .5, green: .5, check: .45, plank: .6, cream: .6, teal: .6, oak: .5, honey: .55, white: .6 }[n] || .9 }); m.normalScale.set(1, -1); if (lit) { m.lightMap = light; A.lit.push(m); }
+      const m = new T.MeshStandardMaterial({ roughness: { floor: .55, metal: .5, dark: .55, blue: .5, yellow: .5, red: .5, green: .5, check: .45, plank: .6, cream: .6, teal: .6, oak: .5, honey: .55, white: .6, vanw: .34, vanr: .7, glass2: .05 }[n] || .9 }); m.normalScale.set(1, -1); if (lit) { m.lightMap = light; A.lit.push(m); }
       jobs.push(this.texture(n, true).then(t => { m.map = t; this.tex[n + '_c'] = t; m.needsUpdate = true; }), this.texture(n + '_n').then(t => { m.normalMap = t; m.needsUpdate = true; })); return m;
     })();
     for (const o of [...gltf.scene.children]) { const lit = o.name === name; o.traverse(q => { if (q.isMesh) q.material = make(q.material.name, lit); }); if (lit) group.add(o); else (this.parts ||= {})[o.name] = o; }
@@ -63,11 +67,11 @@ AFRAME.registerComponent('torn-apes', {
     this.computer = new Computer(this, A.anchors, G);
     const shape = new T.Shape(); shape.moveTo(-1.2, 0); shape.lineTo(1.2, 0); shape.lineTo(1.2, 2.1); shape.absarc(0, 2.1, 1.2, 0, Math.PI); const geo = new T.ShapeGeometry(shape, 24); this.time = { value: 0 };
     this.gates = PORTALS.map((P, i) => {
-      const m = new T.ShaderMaterial({ uniforms: { t: this.time, pic: { value: null }, tint: { value: new T.Color([0xff2a1a, 0xffa01a, 0x7a5cff][i]) } }, vertexShader: 'varying vec2 u; void main(){u=vec2(position.x/2.4+.5,position.y/3.3); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      const m = new T.ShaderMaterial({ uniforms: { t: this.time, pic: { value: null }, tint: { value: new T.Color([0xff2a1a, 0xffa01a, 0x2aff9a, 0x7a5cff][i]) } }, vertexShader: 'varying vec2 u; void main(){u=vec2(position.x/2.4+.5,position.y/3.3); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         fragmentShader: `uniform float t; uniform sampler2D pic; uniform vec3 tint; varying vec2 u; float n(vec2 p){return sin(p.x*7.+t)*sin(p.y*6.-t*1.3)+.5*sin(p.x*15.-t*1.7+p.y*11.);}
           void main(){ vec2 q=(u-.5)*vec2(2.4,3.3); float top=max(0.,q.y-.45), e=1.2-length(vec2(q.x,top)); e=min(e,u.y*3.3); float w=n(u*1.6); vec2 s=u+.012*vec2(w,n(u.yx*1.7+3.)); vec3 c=texture2D(pic,s).rgb; float edge=smoothstep(.42+.07*w,.0,e); c=mix(c,tint*(.75+.35*w),edge); c+=tint*.10*(1.+w); gl_FragColor=vec4(c,1.); }` });
       this.tl.load(`assets/portal${i}.jpg`, t => { m.uniforms.pic.value = t; }); const mesh = new T.Mesh(geo, m); mesh.applyMatrix4(A.anchors['portal' + i]); G.add(mesh);
-      const s = title(P.name, P.sub, 3.6, ['#ff5a40', '#ffc04a', '#a58cff'][i]); s.position.setFromMatrixPosition(mesh.matrix).add(V(0, 4.42, .5)); G.add(s); return { p: V().setFromMatrixPosition(mesh.matrix), P, mesh };
+      const s = title(P.name, P.sub, 3.6, ['#ff5a40', '#ffc04a', '#7dffc0', '#a58cff'][i]); s.position.setFromMatrixPosition(mesh.matrix).add(V(0, 4.42, .5)); G.add(s); return { p: V().setFromMatrixPosition(mesh.matrix), P, mesh };
     });
     this.board = panel(4.6, 1.5, 1024); this.board.mesh.position.set(0, 5.95, -8.9); G.add(this.board.mesh); this.sign('TORN APES', 'PICK A PORTAL');
     const cs = title('COSMETICS', '', 2.8, '#ffd76a'); cs.position.set(9.8, 3.55, 0); cs.rotation.y = -Math.PI / 2; G.add(cs); const pc = title('COMPUTER', '', 1.8, '#8dffb5'); pc.position.set(-9.93, 2.3, 4.6); pc.rotation.y = Math.PI / 2; G.add(pc);
@@ -98,7 +102,7 @@ AFRAME.registerComponent('torn-apes', {
 
   /* ---------- places ---------- */
   enter(name, at, yaw, asMonster) {
-    for (const k in this.areas) this.areas[k].group.visible = k === name; const A = this.area = this.areas[name]; this.areaName = name; World.boxes = A.boxes; World.ceiling = A.ceiling; this.limit = name === 'lobby' ? 58 : name === 'candy' ? 40 : 21; this.speed = 1; this.scene.background = name === 'lobby' ? this.sky(this.night ? 'night' : 'day') : name === 'candy' ? this.sky('candy') : new T.Color(name === 'house' ? 0x0a1226 : 0x05070a);
+    for (const k in this.areas) this.areas[k].group.visible = k === name; const A = this.area = this.areas[name]; this.areaName = name; World.boxes = A.boxes; World.ceiling = A.ceiling; this.limit = name === 'lobby' ? 58 : name === 'candy' ? 40 : 21; this.speed = 1; this.scene.background = name === 'lobby' ? this.sky(this.night ? 'night' : 'day') : name === 'candy' ? this.sky('candy') : name === 'school' ? this.sky('night') : new T.Color(name === 'house' ? 0x0a1226 : 0x05070a);
     this.k = asMonster ? TUNE.monsterSize : 1; this.rig.scale.setScalar(this.k); const w = asMonster ? 'monster' : 'ape'; for (const k in this.bodies) { this.bodies[k].root.visible = k === w; this.twins[k].root.visible = k === w; } this.me = this.bodies[w]; this.twin = this.twins[w]; this.me.yaw = undefined;
     this.spawn = { at, yaw }; this.freeze = false; this.flicker = 0; this.black(0); this.place();
   },
@@ -110,6 +114,8 @@ AFRAME.registerComponent('torn-apes', {
   },
   setNight(on) { if (!!this.night === on) return; this.night = on; for (const m of this.areas.lobby.lit) m.color.setHex(on ? 0x8fa8ff : 0xffffff); this.town.v.visible = !on; this.gates.forEach(g => { g.mesh.visible = !on; }); this.lamp.intensity = on ? 14 : 5; },
   place_() { return !this.mode ? 'LOBBY' : this.mode instanceof BeMonster ? 'MONSTER' : 'AWAY'; },      // which friends can see you
+  ahead_() { return this.cam.getWorldDirection(V()).negate(); },
+  eyeOut(n) { this.patch.visible = n === 1 && this.vr; this.half.visible = n === 1 && !this.vr; },
   flash(col, t) { this.flashT = t; this.flashCol = col; },
   place() {                                             // stand the headset on the spawn point, facing the right way
     const r = this.rig, { at, yaw } = this.spawn; r.position.set(0, 0, 0); r.rotation.set(0, 0, 0); r.updateMatrixWorld(true); const f = this.cam.getWorldDirection(V()).negate(); r.rotation.y = yaw - Math.atan2(-f.x, -f.z); r.updateMatrixWorld(true); const h = wpos(this.cam); r.position.set(at.x - h.x, at.y - h.y, at.z - h.z); r.updateMatrixWorld(true); this.loose(); this.vel.set(0, 0, 0); this.me.yaw = undefined; wpos(this.cam); this.head.copy(wpos(this.cam));
@@ -124,7 +130,7 @@ AFRAME.registerComponent('torn-apes', {
   buzz(h, k, ms) { const a = this.pad[h.side]?.hapticActuators?.[0]; if (a && a.pulse) a.pulse(k, ms); }, buzzAll(k, ms) { this.hands.forEach(h => this.buzz(h, k, ms)); },
   use(x, y) {                                           // computer players: click what you look at
     if (!this.ready || this.vr) return; const r = new T.Raycaster(); r.setFromCamera(new T.Vector2(x, y), this.el.camera); if (this.areaName === 'lobby' && this.computer.click(r.ray)) return;
-    let best = null, bd = 3.2; for (const s of this.things) if (s.area === this.areaName) { const d = s.p.distanceTo(this.head); if (d < bd && r.ray.distanceToPoint(s.p) < Math.max(.3, s.r * 1.4)) { bd = d; best = s; } } if (best) best.fn();
+    let best = null, bd = 1e9; for (const s of this.things) if (s.area === this.areaName && s.p.distanceTo(this.head) < 3.2) { const d = r.ray.distanceToPoint(s.p); if (d < bd && d < Math.max(s.r < .1 ? .07 : .3, s.r * 1.4)) { bd = d; best = s; } } if (best) best.fn(); else this.mode?.click?.(r.ray);
   },
   touchThings() {
     const tips = this.vr ? this.hands.filter(h => this.pad[h.side]).map(h => { const b = this.me.b['f0b' + h.S], d = V(0, 1, 0).applyQuaternion(b.getWorldQuaternion(Q())); return { h, p: wpos(b).addScaledVector(d, .045 * this.k) }; }) : []; if (this.areaName === 'lobby') this.computer.touch(tips);
@@ -149,9 +155,9 @@ AFRAME.registerComponent('torn-apes', {
   },
   /* Push off anything solid with your hands: while a hand grips a surface, your body moves instead of the hand. */
   move(dt) {
-    const rig = this.rig, k = this.k, L = this.pad.left, R = this.pad.right, before = rig.position.clone(), S = this.settings, HR = HAND_R * k, ARM = 1.1 * k, stick = p => p ? [p.axes[2] ?? p.axes[0] ?? 0, p.axes[3] ?? p.axes[1] ?? 0] : [0, 0];
-    const fwd = this.cam.getWorldDirection(V()).negate().setY(0).normalize(), right = fwd.clone().cross(UP), K = this.keys, [lx, ly] = S.stick ? stick(L) : [0, 0];
-    const wx = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + (Math.abs(lx) > .15 ? lx : 0), wz = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) - (Math.abs(ly) > .15 ? ly : 0), walk = V().addScaledVector(right, wx).addScaledVector(fwd, wz).clampLength(0, 1).multiplyScalar(TUNE.stickSpeed * this.speed * (k > 1 ? 1.4 : 1));
+    const rig = this.rig, k = this.k, R = this.pad.right, before = rig.position.clone(), S = this.settings, HR = HAND_R * k, ARM = 1.1 * k, stick = p => p ? [p.axes[2] ?? p.axes[0] ?? 0] : [0];
+    const fwd = this.cam.getWorldDirection(V()).negate().setY(0).normalize(), right = fwd.clone().cross(UP), K = this.keys;
+    const wx = this.vr ? 0 : (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0), wz = this.vr ? 0 : (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0), walk = V().addScaledVector(right, wx).addScaledVector(fwd, wz).clampLength(0, 1).multiplyScalar(TUNE.stickSpeed * this.speed * (k > 1 ? 1.4 : 1));
     const [rx] = stick(R), spin = a => { const h = wpos(this.cam); rig.position.sub(h).applyAxisAngle(UP, a).add(h); rig.rotation.y += a; rig.updateMatrixWorld(true); this.loose(); before.copy(rig.position); };
     if (S.smooth) { if (Math.abs(rx) > .2) spin(-rx * dt * S.turn * .55); } else { if (Math.abs(rx) > .7 && !this.snapped) { this.snapped = true; spin(-Math.sign(rx) * S.turn * Math.PI / 20); } if (Math.abs(rx) < .4) this.snapped = false; }
     if (!this.hands.some(h => h.touch)) { this.vel.y -= TUNE.gravity * dt; rig.position.addScaledVector(this.vel, dt); }
@@ -160,8 +166,8 @@ AFRAME.registerComponent('torn-apes', {
       if (!this.pad[h.side]) { h.last = null; h.touch = false; continue; }
       const head = wpos(this.cam), goal = wpos(h.el.object3D); goal.sub(head).clampLength(0, ARM).add(head);
       if (!h.last) h.last = World.sweep(head.clone().add(V(0, -.25 * k, 0)), goal, HR).p;
-      const probe = goal.clone(); probe.y -= 2 * TUNE.gravity * dt * dt; const s = World.sweep(h.last, probe, HR), was = h.touch; h.touch = s.hit;
-      if (s.hit) { if (was) s.p.lerpVectors(h.last, s.p, .03); push.add(s.p).sub(goal); n++; if (!was) { const v = goal.distanceTo(h.last) / dt; this.sound.thud(s.p, Math.min(1, .15 + v * .15), k > 1 ? 200 : 500); this.buzz(h, Math.min(1, .2 + v * .1), 30); } }
+      const probe = goal.clone(); probe.y -= 2 * TUNE.gravity * dt * dt; const s = World.sweep(h.last, probe, HR), was = h.touch; h.touch = s.hit && !this.mode?.soft?.(s.p);          // soft: a hand can rest here without moving the body
+      if (h.touch) { if (was) s.p.lerpVectors(h.last, s.p, .03); push.add(s.p).sub(goal); n++; if (!was) { const v = goal.distanceTo(h.last) / dt; this.sound.thud(s.p, Math.min(1, .15 + v * .15), k > 1 ? 200 : 500); this.buzz(h, Math.min(1, .2 + v * .1), 30); } }
       h.goal = goal; h.stick = s.p;
     }
     if (n) rig.position.addScaledVector(push, 1 / n); rig.updateMatrixWorld(true); const head = wpos(this.cam); let ground = false;

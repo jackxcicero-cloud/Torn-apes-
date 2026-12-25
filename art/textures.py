@@ -119,3 +119,5 @@ g=np.minimum(np.abs((6*X+.5)%1-.5),np.abs((6*Y+.5)%1-.5)); gr=1-sm(.02,.05,g); t
 
 # the van is white paint under the dirt, not cream
 _p=os.path.join(sys.argv[1],'vanw.jpg'); _i=cv2.imread(_p).astype(float); _g=_i.mean(2,keepdims=True); _i=(_g+(_i-_g)*.35)*226/np.percentile(_g,60); cv2.imwrite(_p,np.clip(_i,0,248).astype('uint8'),[1,90])
+save('vanr',grime(mix(mix(full('cfccc6'),col('8a4a22'),sm(.1,.9,noise(1.7,4))*.85),col('3c1c0e'),sm(.9,1.6,noise(1.6,6))*.9),.9,'2a2018'),noise(1,30)*.12+sm(.1,.9,noise(1.7,4))*.1,.8)
+save('schw',grime(mix(full('7f8b72'),col('5c6a58'),sm(-.6,1.4,noise(1.8,3))*.6),1.1,'2c2a1c'),noise(1,30)*.05+noise(2,4)*.03,.6)

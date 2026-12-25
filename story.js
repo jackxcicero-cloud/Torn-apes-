@@ -44,20 +44,16 @@ class Man extends Ape {                                 // tall, two-legged; hap
       this.reach(S, p, handQuat(S, fingers, back), V(0, -.7, 0).addScaledVector(Lf, s * .6).addScaledVector(F, -.7)); this.curl(S, i ? .85 : o.left ? .5 : .25, i ? .85 : o.left ? .5 : .25, i ? .8 : .2);
     });
   }
-  bubble(text, big) {                                   // what he says floats over his head
-    if (!this.say) { this.say = panel(2.3, .62, 1024); this.say.mesh.renderOrder = 5; this.g.scene.add(this.say.mesh); } this.words = text; this.say.mesh.visible = !!text; if (!text) return;
-    this.say.draw(text + this.happy, (c, w, h) => { if (this.happy) { c.fillStyle = '#fffaf2'; c.strokeStyle = '#ff5f9e'; c.lineWidth = 14; c.beginPath(); c.roundRect(10, 10, w - 20, h - 20, 70); c.fill(); c.stroke(); } const L = text.split('|'); c.font = this.happy ? '900 66px "Trebuchet MS","Comic Sans MS",sans-serif' : '900 90px Impact,"Arial Black",sans-serif'; c.lineWidth = 16; c.strokeStyle = '#000'; L.forEach((l, i) => { const y = h / 2 + (i - (L.length - 1) / 2) * 82; if (!this.happy) c.strokeText(l, w / 2, y, w - 60); c.fillStyle = this.happy ? '#8a2456' : '#e01810'; c.fillText(l, w / 2, y, w - 60); }); });
-    const p = wpos(this.b.head); [...text].forEach((ch, i) => { if (i % 3 === 0 && ch !== ' ') this.g.sound.tone(p, this.happy ? 260 + (ch.charCodeAt(0) * 37 % 160) : 70 + ch.charCodeAt(0) * 7 % 30, this.happy ? .22 : 1.2, .09, this.happy ? 'triangle' : 'sawtooth', i * .035); });
-  }
-  bubbleTick() { if (this.say?.mesh.visible) { this.say.mesh.position.copy(this.root.position).y += this.happy ? .95 : .55; this.say.mesh.lookAt(this.g.head); } }
-  drop() { this.root.removeFromParent(); this.say?.mesh.removeFromParent(); this.mats.forEach(m => m.dispose()); }
+  speak(n) { this.vo?.stop(); this.vo = this.g.sound.voice(n, this.root.position, 2.6); return this.vo.dur; }
+  get mouth() { return this.vo ? this.vo.level() : 0; }
+  drop() { this.vo?.stop(); this.root.removeFromParent(); this.mats.forEach(m => m.dispose()); }
 }
 
 /* ---------- the van ---------- */
 function buildVan(g, env) {
-  const v = new T.Group(), part = n => { const o = g.parts[n].clone(true); o.position.set(0, 0, 0); o.traverse(q => { if (q.isMesh) { q.material = q.material.clone(); if (q.material.isMeshStandardMaterial) { q.material.envMap = env; q.material.envMapIntensity = 1.1; } } }); return o; };
+  const v = new T.Group(), part = n => { const o = g.parts[n].clone(true); o.position.set(0, 0, 0); o.traverse(q => { if (q.isMesh) { q.material = q.material.clone(); if (q.material.isMeshStandardMaterial) { q.material.envMap = env; q.material.envMapIntensity = 1.1; const n = q.material.name; if (n === 'metal') { q.material.metalness = .85; q.material.roughness = .28; q.material.envMapIntensity = 1.6; } if (n === 'vanw') q.material.color.setRGB(1.1, 1.2, 1.42); if (n === 'glass2') q.material.envMapIntensity = 1.8; } } }); return o; };
   v.add(part('van')); v.wheels = []; for (const x of [-1, 1]) for (const z of [1.55, -1.5]) { const w = part('wheel'); w.position.set(x * .88, .37, z); v.add(w); v.wheels.push(w); }
-  for (const s of [-1, 1]) { const p = panel(2.5, 1.0, 1024); p.draw('x', (c, w, h) => { const r = n => { const q = Math.sin(n * 91.7) * 4375.5; return q - Math.floor(q); }; c.fillStyle = '#7c0a0c'; c.font = '900 200px "Arial Black",Impact,sans-serif'; ['FREE', 'CANDY'].forEach((t, i) => { c.save(); c.translate(w / 2, h * (.27 + i * .46)); c.rotate(i ? .015 : -.03); c.fillText(t, 0, 0, w - 90); c.restore(); }); for (let k = 0; k < 26; k++) { const x = 130 + r(k) * (w - 260), y = h * (r(k + 50) > .5 ? .38 : .85), l = 16 + r(k + 9) * 60; c.beginPath(); c.roundRect(x, y - 18, 6 + r(k + 3) * 6, l, 5); c.fill(); } }); p.mesh.material.alphaTest = .3; p.mesh.position.set(s * 1.012, 1.42, -.95); p.mesh.rotation.y = s * Math.PI / 2; v.add(p.mesh); }
+  for (const s of [-1, 1]) { const p = panel(2.5, 1.0, 1024); p.draw('x', (c, w, h) => { const r = n => { const q = Math.sin(n * 91.7) * 4375.5; return q - Math.floor(q); }; c.fillStyle = '#7c0a0c'; c.font = '900 235px "Arial Black",Impact,sans-serif'; ['FREE', 'CANDY'].forEach((t, i) => { c.save(); c.translate(w / 2, h * (.27 + i * .46)); c.rotate(i ? .015 : -.03); c.lineWidth = 12; c.lineJoin = 'round'; c.strokeStyle = '#7c0a0c'; c.scale(i ? 1.02 : 1.22, 1); c.strokeText(t, 0, 0, 900); c.fillText(t, 0, 0, 900); c.restore(); }); for (let k = 0; k < 26; k++) { const x = 130 + r(k) * (w - 260), y = h * (r(k + 50) > .5 ? .38 : .85), l = 16 + r(k + 9) * 60; c.beginPath(); c.roundRect(x, y - 18, 6 + r(k + 3) * 6, l, 5); c.fill(); } }); p.mesh.material.dispose(); p.mesh.geometry.dispose(); p.mesh.geometry = new T.PlaneGeometry(2.5, .92, 1, 12); const G = p.mesh.geometry.attributes.position; for (let i = 0; i < G.count; i++) G.setZ(i, -Math.max(0, G.getY(i) + .37) * .0735); p.mesh.geometry.computeVertexNormals(); p.mesh.material = new T.MeshStandardMaterial({ map: p.mesh.material.map, transparent: true, alphaTest: .3, roughness: .4, envMap: env, envMapIntensity: 1.2 }); p.mesh.position.set(s * .988, 1.52, -.95); p.mesh.rotation.y = s * Math.PI / 2; v.add(p.mesh); }
   const sh = new T.Mesh(new T.PlaneGeometry(2.5, 5.4), new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 u; void main(){u=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u; void main(){ gl_FragColor=vec4(0.,0.,0.,.55*smoothstep(1.,.55,abs(u.x))*smoothstep(1.,.75,abs(u.y))); }' })); sh.rotation.x = -Math.PI / 2; sh.position.y = .012; v.add(sh); return v;
 }
 class TownVan {                                         // loops the block; pulls over when you come near
@@ -65,19 +61,19 @@ class TownVan {                                         // loops the block; pull
   tick(dt) {
     const g = this.g, v = this.v, p = v.position, me = flat(g.head), out = me.z > 9.2 || Math.abs(me.x) > 18 || me.z < -10, d = p.distanceTo(me), goal = this.way[this.i], to = goal.clone().sub(p); if (to.length() < 2.2) this.i = (this.i + 1) % this.way.length;
     if (this.bored > 0) this.bored -= dt; const near = out && d < 9 && this.bored <= 0; if (near && this.speed < .1) { this.waited = (this.waited || 0) + dt; if (this.waited > 15) { this.waited = 0; this.bored = 12; } } else if (!near) this.waited = 0;
-    if (near && !this.hey) { this.hey = true; g.say('A VAN PULLS OVER... TOUCH IT TO GET IN', 4); g.sound.tone(p, 392, 1, .18, 'square'); g.sound.tone(p, 392, 1, .3, 'square', .28); } if (d > 16) this.hey = false;
+    if (near && !this.hey) { this.hey = true; g.say('TOUCH THE VAN TO GET IN', 4); g.sound.tone(p, 392, 1, .18, 'square'); g.sound.tone(p, 392, 1, .3, 'square', .28); this.vo = g.sound.voice('candy_getin', p.clone().setY(1.5), 3); } if (d > 16) this.hey = false;
     this.speed += ((near ? 0 : TUNE.freeCandy.van) - this.speed) * Math.min(1, dt * (near ? 2.6 : 1)); let a = Math.atan2(to.x, to.z) - this.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); this.yaw += T.MathUtils.clamp(a, -1, 1) * dt * this.speed * .42; p.addScaledVector(V(Math.sin(this.yaw), 0, Math.cos(this.yaw)), this.speed * dt); v.rotation.y = this.yaw; v.wheels.forEach(w => { w.rotation.x += this.speed * dt / .37; });
     if (d < 45 && (this.beat -= dt) < 0) { this.beat = .24; const f = JINGLE[this.n++ % JINGLE.length]; if (f) { const q = p.clone().setY(2.3); g.sound.tone(q, f * (1 + Math.sin(this.n * .7) * .012), .9, .5, 'triangle'); g.sound.tone(q, f * 2.01, .3, .3, 'sine'); } if (this.n % 2) g.sound.thud(p, .5, 90, .22); }
-    const l = v.worldToLocal(g.head.clone()); if (out && Math.abs(l.x) < 1.5 && Math.abs(l.z) < 2.9) { this.bored = 25; g.launch(FreeCandy); }
+    const l = v.worldToLocal(g.head.clone()); if (out && Math.abs(l.x) < 1.5 && Math.abs(l.z) < 2.9) { this.bored = 25; this.vo?.stop(); g.launch(FreeCandy); }
   }
 }
 
 /* ---------- the story ---------- */
 class FreeCandy {
   constructor(g) { this.g = g; }
-  start() { const g = this.g; this.phase = 'ride'; this.t = 0; this.root = new T.Group(); g.scene.add(this.root); g.freeze = true; this.given = 0; this.lines = []; this.shown = 0; this.stay = true; g.sound.thud(null, 1, 300, .3); g.say('GET IN, FRIEND!', 2); }
-  talk(...l) { this.lines.push(...l.map(q => Array.isArray(q) ? q : [q, 1.4 + q.length * .05])); }
-  speak(dt) { if (this.lineT > 0) { this.lineT -= dt; if (this.lineT <= 0 && !this.lines.length && this.phase !== 'candy') this.man.bubble(''); } if (!(this.lineT > 0) && this.lines.length) { const [s, t] = this.lines.shift(); this.man.bubble(s); this.lineT = t; } this.man.bubbleTick(); }
+  start() { const g = this.g; this.phase = 'ride'; this.t = 0; this.root = new T.Group(); g.scene.add(this.root); g.freeze = true; this.given = 0; this.lines = []; this.shown = 0; this.stay = true; g.sound.thud(null, 1, 300, .3); }
+  talk(...l) { this.lines.push(...l); }
+  speak(dt) { if (this.lineT > 0) this.lineT -= dt; if (!(this.lineT > 0) && this.lines.length) this.lineT = this.man.speak(this.lines.shift()) + .35; if (this.man.vo) this.man.vo.at(this.man.root.position); }
   limp(a, at, yaw, turn = 0) {                          // a poor ape, lying still
     a.root.position.copy(at); a.root.rotation.set(-Math.PI / 2 + .1, yaw, turn, 'YXZ'); a.root.updateMatrixWorld(true); a.look(-.3, .5, .5); a.turn('jaw', V(1, 0, 0), .3); const f = V(Math.sin(yaw), 0, Math.cos(yaw)), l = V(f.z, 0, -f.x); ['L', 'R'].forEach((S, i) => { const s = i ? -1 : 1; a.reach(S, at.clone().addScaledVector(l, s * .48).addScaledVector(f, .30).add(V(0, -.04, 0)), handQuat(S, f.clone().addScaledVector(l, s).normalize(), UP), V(0, .3, 0).addScaledVector(l, s)); a.curl(S, .5, .5, .3); });
   }
@@ -90,7 +86,7 @@ class FreeCandy {
   }
   reality(on) {                                         // a glimpse of what is really there
     const g = this.g, C = g.areas.candy, B = g.areas.basement; if (this.real === on) return; this.real = on; C.group.visible = !on; B.group.visible = on; const near = this.man.p.distanceTo(flat(g.head)) < 5, c = near ? this.man.p.clone().lerp(flat(g.head), .5) : flat(g.head); B.group.position.set(c.x, 0, c.z); B.group.updateMatrixWorld(true);
-    g.area = on ? B : C; g.areaName = on ? 'basement' : 'candy'; g.scene.background = on ? new T.Color(0x020202) : g.sky('candy'); this.man.outfit(!on); this.van.visible = !on; if (on) { g.sound.thud(null, 1.6, 90, .5); g.sound.tone(null, 41, .8, .5, 'sawtooth', 0, 36); g.sound.tone(null, 1870, .06, .4, 'sine'); g.buzzAll(.6, 120); if (this.man.say) this.man.say.mesh.visible = false; } else { B.group.position.set(0, 0, 0); if (this.man.words) this.man.say.mesh.visible = true; }
+    g.area = on ? B : C; g.areaName = on ? 'basement' : 'candy'; g.scene.background = on ? new T.Color(0x020202) : g.sky('candy'); this.man.outfit(!on); this.van.visible = !on; if (on) { g.sound.thud(null, 1.6, 90, .5); g.sound.tone(null, 41, .8, .5, 'sawtooth', 0, 36); g.sound.tone(null, 1870, .06, .4, 'sine'); g.buzzAll(.6, 120); } else { B.group.position.set(0, 0, 0); }
   }
   flashes(...at) { this.queue = at.map(([t, len]) => [this.t + t, this.t + t + len]); }   // never more than two or three a second
   tick(dt) {
@@ -100,7 +96,7 @@ class FreeCandy {
   }
   candy(dt) {
     const g = this.g, m = this.man, me = flat(g.head), d = m.p.distanceTo(me);
-    if (!this.met && d < 6) { this.met = true; this.talk('HELLO, LITTLE FRIEND!', 'WELCOME TO|MY HAPPY LITTLE WORLD!', 'CATCH 3 CANDIES|AND BRING THEM TO ME!', ['THEY LOVE TO RUN|AND PLAY!', 4]); }
+    if (!this.met && d < 6) { this.met = true; this.talk('candy_hello', 'candy_welcome', 'candy_catch', 'candy_play'); }
     for (const c of this.sweets) {
       if (c.done) { if (c.fly !== undefined) { c.fly += dt * 1.6; const to = wpos(m.b.handL); c.o.position.lerpVectors(c.from, to, smooth(c.fly)); c.o.position.y += Math.sin(Math.PI * Math.min(1, c.fly)) * .5; if (c.fly >= 1) { c.fly = undefined; c.o.visible = false; } } continue; }
       if (c.held) { const at = c.held === 'desk' ? g.head.clone().add(V(0, -.32, -.62).applyQuaternion(Q().setFromAxisAngle(UP, g.me.yaw + Math.PI))) : c.held.pos.clone().add(V(0, .12, 0)); c.o.position.lerp(at, Math.min(1, dt * 14)); c.o.rotation.set(0, face(c.o.position, g.head), Math.sin(this.t * 14) * .12); c.o.visible = !this.real; const a = this.apes[c.i]; a.root.visible = !!this.real; if (this.real) { this.limp(a, c.o.position.clone().add(V(0, -.1, 0)), g.me.yaw + 1.3); a.env(g.probe(me), 1.2); } if (d < 2.5 && this.met) this.give(c); continue; }
@@ -109,31 +105,31 @@ class FreeCandy {
       if (!this.sweets.some(q => q.held)) { const h = g.vr ? g.hands.find(h => g.pad[h.side] && h.pos.distanceTo(c.o.position) < .42) : (l < 1.25 ? 'desk' : null); if (h) { c.held = h; g.sound.chime(); g.buzzAll(.6, 80); g.say(this.given === 2 ? 'WHY IS IT... CRYING?' : 'GOT ONE! TAKE IT TO THE CANDY MAN', 3); if (this.given === 2) this.flashes([.8, .4], [2.6, .5], [5, .6], [7.5, .7], [10, .7], [13, .8], [16, .8], [19, .9]); else if (this.given === 1) this.flashes([3, .15]); } }
     }
     const inFlash = (this.queue || []).some(([a, b]) => this.t > a && this.t < b); this.reality(inFlash); if (inFlash) { this.sweets.forEach((c, i) => { if (c.done) { this.apes[i].root.visible = true; const s = m.p.clone().add(V([-1.1, 1.2, 0][i], .16, [.3, .5, -1][i])); this.limp(this.apes[i], s, i * 2); this.apes[i].env(g.probe(s), 1.2); } }); } else this.apes.forEach(a => { a.root.visible = false; });
-    let a = face(m.p, me) - m.face; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) > .25) m.face += a * Math.min(1, dt * 3); m.pose(dt, inFlash ? { look: g.head, stoop: .5, twitch: 1 } : { look: d < 9 ? g.head : null, wave: d < 14 && !this.met, left: this.sweets.some(c => c.held) && d < 6 ? m.p.clone().add(V(Math.sin(m.face), 1.15, Math.cos(m.face)).multiply(V(.6, 1, .6))) : null, jaw: this.lineT > 0 ? .1 + Math.abs(Math.sin(this.t * 11)) * .16 : .05 });
+    let a = face(m.p, me) - m.face; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) > .25) m.face += a * Math.min(1, dt * 3); m.pose(dt, inFlash ? { look: g.head, stoop: .5, twitch: 1 } : { look: d < 9 ? g.head : null, wave: d < 14 && !this.met, left: this.sweets.some(c => c.held) && d < 6 ? m.p.clone().add(V(Math.sin(m.face), 1.15, Math.cos(m.face)).multiply(V(.6, 1, .6))) : null, jaw: .04 + m.mouth * .32 });
     if ((this.tune = (this.tune || 0) - dt) < 0) { this.tune = .3; const f = JINGLE[(this.nn = (this.nn || 0) + 1) % 16], sour = 1 - this.given * .035 - (this.given ? Math.sin(this.nn) * .012 * this.given : 0); if (f && !this.real) g.sound.tone(null, f * sour, .035, .5, 'triangle'); }
     g.hud(this.real ? '' : `CANDIES ${this.given} / 3`, '#ff8fc0'); if (this.over && this.t > this.over) { this.reality(false); this.wakeUp(); }
   }
   give(c) {
     const g = this.g; c.held = null; c.done = true; c.fly = 0; c.from = c.o.position.clone(); this.apes[c.i].root.visible = false; this.given++; g.sound.chime(); this.lines = []; this.lineT = 0; g.buzzAll(.5, 100);
-    if (this.given === 1) { this.talk('YUM YUM! THANK YOU!', 'TWO MORE,|LITTLE HELPER!'); this.flashes([1.6, .18], [3, .3]); } else if (this.given === 2) { this.talk('SO SWEET. SO... FRESH.', 'JUST ONE MORE.'); this.flashes([.9, .3], [2.2, .4], [3.6, .9]); }
-    else { this.talk(['THAT IS ALL OF THEM.', 2.4], ['NOW WAKE UP.', 3]); this.flashes([.8, .4], [1.8, .5], [2.8, .7], [3.9, 1.6]); this.over = this.t + 5.5; }
+    if (this.given === 1) { this.talk('candy_yum', 'candy_two'); this.flashes([1.6, .18], [3, .3]); } else if (this.given === 2) { this.talk('candy_fresh', 'candy_one'); this.flashes([.9, .3], [2.2, .4], [3.6, .9]); }
+    else { this.talk('candy_all', 'candy_wake'); this.flashes([.8, .4], [1.8, .5], [2.8, .7], [3.9, 1.6]); this.over = this.t + 5.5; }
   }
   wakeUp() {
-    const g = this.g, m = this.man; this.phase = 'wake'; this.t = 0; this.queue = null; this.sweets.forEach(c => { c.o.visible = false; }); this.van.visible = false; m.bubble(''); this.lines = []; this.lineT = 0; g.hud(''); g.enter('basement', V(-.2, .8, 1.7), 0); g.sound.setHum(1.6); g.fadeOut = 1.6; m.outfit(false); m.put(-1.25, -1.35, Math.PI * .85); const A = g.areas.basement.anchors, at = k => V().setFromMatrixPosition(A[k]);
+    const g = this.g, m = this.man; this.phase = 'wake'; this.t = 0; this.queue = null; this.sweets.forEach(c => { c.o.visible = false; }); this.van.visible = false; this.lines = []; this.lineT = 0; g.hud(''); g.enter('basement', V(-.2, .8, 1.7), 0); g.sound.setHum(1.6); g.fadeOut = 1.6; m.outfit(false); m.put(-1.25, -1.35, Math.PI * .85); const A = g.areas.basement.anchors, at = k => V().setFromMatrixPosition(A[k]);
     this.limp(this.apes[0], at('table').add(V(0, .17, 0)), 1.57); this.limp(this.apes[1], at('victim0').add(V(0, .16, 0)), 2.2); this.limp(this.apes[2], at('victim1').add(V(0, .16, 0)), -.6); this.apes.forEach(a => { a.root.visible = true; a.env(g.probe(a.root.position), 1.1); });
     const lid = this.lid = new T.Group(), o = g.parts.lid.clone(true); o.position.set(0, 0, 0); o.traverse(q => { if (q.isMesh) { q.material = q.material.clone(); q.material.envMap = g.areas.basement.probes[4].t; q.material.envMapIntensity = 1.6; } }); lid.applyMatrix4(A.hatch); lid.position.z -= .52; o.position.set(0, 0, 0); lid.add(o); this.root.add(lid); this.open = 0; this.glow = new T.PointLight(0x8fb4ff, 0, 6, 1.5); this.glow.position.copy(lid.position).add(V(0, -.2, .5)); this.root.add(this.glow);
   }
   wake(dt) {
     const g = this.g, m = this.man, t = this.t; g.flicker = .25; if (t > 2.2) { let a = face(m.p, flat(g.head)) - m.face; a = Math.atan2(Math.sin(a), Math.cos(a)); m.face += a * Math.min(1, dt * 2.2); }
-    if (t > 1.6 && !this.k1) { this.k1 = true; g.sound.crack(m.root.position); g.sound.growl(m.root.position, 2, 1.8, 40); } if (t > 3.4 && !this.k2) { this.k2 = true; this.talk(['THANK YOU FOR|THE CANDY.', 2.4]); } m.pose(dt, { look: t > 1.6 ? g.head : V(0, .7, -2.5), stoop: .22, raise: smooth((t - 4.2) / .8), jaw: .1, twitch: t > 1.6 && t < 2 });
+    if (t > 1.6 && !this.k1) { this.k1 = true; g.sound.crack(m.root.position); g.sound.growl(m.root.position, 2, 1.8, 40); } if (t > 3.4 && !this.k2) { this.k2 = true; this.talk('butcher_thanks'); } m.pose(dt, { look: t > 1.6 ? g.head : V(0, .7, -2.5), stoop: .22, raise: smooth((t - 4.2) / .8), jaw: .06 + m.mouth * .5, twitch: t > 1.6 && t < 2 });
     if (t > 5.6 || m.p.distanceTo(flat(g.head)) < 1.3 || g.head.x > 4) { this.phase = 'basement'; this.t = 0; g.say('RUN! FIND A WAY OUT', 3); g.sound.growl(m.root.position, 6, 2, 58); g.buzzAll(1, 300); }
   }
   push() { if (this.phase === 'basement' && this.atHatch) { this.open += .13; this.creak(); } }
   creak() { const g = this.g; if ((this.cr || 0) < performance.now()) { this.cr = performance.now() + 260; g.sound.tone(this.lid.position, 95 + this.open * 60, 1, .28, 'sawtooth', 0, 70); g.sound.thud(this.lid.position, 1.4, 500, .1); g.buzzAll(.5, 60); } }
   run(dt) {
-    const g = this.g, m = this.man, me = flat(g.head), town = this.phase === 'town', d = m.p.distanceTo(me), C = TUNE.freeCandy; g.speed = C.sprint; g.flicker = town ? 0 : T.MathUtils.clamp(1 - d / 7, 0, 1); if ((this.beat = (this.beat || 0) - dt) < 0) { this.beat = T.MathUtils.clamp(d / 9, .35, 1); g.sound.tone(null, 56, .7, .14, 'sine', 0, 40); g.sound.tone(null, 50, .5, .14, 'sine', .16, 38); } if ((this.voice = (this.voice || 2) - dt) < 0) { this.voice = 3 + Math.random() * 3; g.sound.growl(m.root.position, 4, 1.4, 52); if (Math.random() < .5) this.talk([['COME BACK!'], ['YOU ARE NEXT.'], ['STAY FOR DINNER.']][Math.floor(Math.random() * 3)][0]); }
+    const g = this.g, m = this.man, me = flat(g.head), town = this.phase === 'town', d = m.p.distanceTo(me), C = TUNE.freeCandy; g.speed = C.sprint; g.flicker = town ? 0 : T.MathUtils.clamp(1 - d / 7, 0, 1); if ((this.beat = (this.beat || 0) - dt) < 0) { this.beat = T.MathUtils.clamp(d / 9, .35, 1); g.sound.tone(null, 56, .7, .14, 'sine', 0, 40); g.sound.tone(null, 50, .5, .14, 'sine', .16, 38); } if ((this.voice = (this.voice || 2) - dt) < 0) { this.voice = 3 + Math.random() * 3; g.sound.growl(m.root.position, 4, 1.4, 52); if (Math.random() < .65) this.talk('butcher_' + ['back', 'next', 'dinner', 'breathe'][this.vn = ((this.vn ?? -1) + 1) % 4]); }
     const awake = !town || this.t > 3; let up = 0;
-    if (town && !awake) up = -2.6 * (1 - smooth((this.t - 1.6) / 1.2)); if (awake) m.hunt(NAV[town ? 'lobby' : 'basement'], me, town ? C.town : d > 7 ? C.rush : C.walk, dt); m.root.visible = up > -2.5; m.pose(dt, { look: g.head, stoop: town ? .2 : .42, raise: .75 + Math.sin(this.t * 6) * .25, jaw: .2 + Math.sin(this.t * 9) * .12, up });
+    if (town && !awake) up = -2.6 * (1 - smooth((this.t - 1.6) / 1.2)); if (awake) m.hunt(NAV[town ? 'lobby' : 'basement'], me, town ? C.town : d > 7 ? C.rush : C.walk, dt); m.root.visible = up > -2.5; m.pose(dt, { look: g.head, stoop: town ? .2 : .42, raise: .75 + Math.sin(this.t * 6) * .25, jaw: .12 + Math.sin(this.t * 9) * .06 + m.mouth * .45, up });
     if (awake && d < 1.05) return this.grab();
     if (!town) {
       const L = this.lid.position, at = this.atHatch = Math.abs(me.x - L.x) < 1 && me.z < .5 && me.z > -1.7; let on = 0; if (at) { if (!this.told) { this.told = true; g.say(g.vr ? 'PUSH THE HATCH UP WITH YOUR HANDS!' : 'PRESS SPACE AGAIN AND AGAIN!', 4); } if (g.vr) for (const h of g.hands) if (g.pad[h.side] && h.pos.y > 2.28) on += dt * .22 + Math.max(0, h.pos.y - (h.py ?? h.pos.y)) * 1.1; } g.hands.forEach(h => { h.py = h.pos.y; });
@@ -142,7 +138,7 @@ class FreeCandy {
   }
   outside() { const g = this.g, h = V().setFromMatrixPosition(g.areas.lobby.anchors.hatch); this.phase = 'town'; this.t = 0; this.apes.forEach(a => { a.root.visible = false; }); this.lid.visible = false; g.sound.thud(null, 4, 400, .4); g.setNight(true); g.enter('lobby', V(h.x, .9, h.z - 1.9), 0); g.sound.setHum(.9); g.fadeOut = 1; this.glow.intensity = 0; this.man.put(h.x, h.z - .1, Math.PI); g.say('RUN HOME!', 3); this.hx = h; }
   /* caught: he lifts you, then you watch what happens from across the room (your view never gets thrown around) */
-  grab() { const g = this.g; this.where = this.phase; this.phase = 'caught'; this.t = 0; g.freeze = true; g.flicker = 0; g.hud(''); this.lines = []; this.man.bubble(''); g.sound.growl(g.head, 6, 2, 72); g.buzzAll(1, 500); this.y0 = g.rig.position.y; this.done = {}; }
+  grab() { const g = this.g; this.where = this.phase; this.phase = 'caught'; this.t = 0; g.freeze = true; g.flicker = 0; g.hud(''); this.lines = []; this.man.speak('butcher_got'); g.sound.growl(g.head, 3, 2, 72); g.buzzAll(1, 500); this.y0 = g.rig.position.y; this.done = {}; }
   once(k, t, fn) { if (this.t >= t && !this.done[k]) { this.done[k] = true; fn(); } }
   caught(dt) {
     const g = this.g, m = this.man, t = this.t, S = this.where === 'town' ? { cam: V(20.4, 1.35, 24.6), man: V(17.3, 0, 25.6), hit: V(17.1, 1.75, 28.96) } : { cam: V(1.9, 1.35, -.3), man: V(-.9, 0, .4), hit: V(-1.1, 1.5, 3.94) };

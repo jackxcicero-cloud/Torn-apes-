@@ -4,13 +4,14 @@ const wpos = o => o.getWorldPosition(V());
 
 /* ---------- tweak these ---------- */
 const TUNE = {
-  brightness: { lobby: 1.3, warehouse: 2.4, house: 2.6, candy: 1.05, basement: 2.2 },
+  brightness: { lobby: 1.3, warehouse: 2.4, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6 },
   jump: 1.15, maxJump: 6.5, gravity: 9.8, stickSpeed: 2.4,
   handRoll: 0.9,                                        // how far palms turn inward, in radians
   monsterSize: 1.75,
   survive: { wakes: 25, roam: 1.2, chase: 2.7, sees: 9 },
   beMonster: { runners: 20, seconds: 180, head: 8, apeSpeed: 3.0, reach: .6, chew: 2 },
   freeCandy: { van: 4.5, sprint: 1.35, walk: 2.3, rush: 2.85, town: 2.95 },
+  nightSchool: { seconds: 360, walk: .85, check: 2.4, fooled: 6, notice: .8 },
   lockDoors: { prep: 25, hour: 25, pick: 7, inside: 26, roam: 1.25, chase: 2.9 }
 };
 const BODY = [[0, .15], [-.30, .17], [-.57, .17]];      // body as balls hanging from the eyes: [offset, radius]
@@ -198,7 +199,15 @@ class Sound {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.out = c.createGain(); this.out.gain.value = this.vol; this.out.connect(c.destination); this.hum = c.createGain(); this.hum.gain.value = this.humVol || 0; this.hum.connect(this.out);
     for (const [f, g] of [[50, .05], [100.4, .03], [37, .07]]) { const o = c.createOscillator(), k = c.createGain(); o.frequency.value = f; k.gain.value = g; o.connect(k).connect(this.hum); o.start(); }
-    const w = c.createBufferSource(), lp = c.createBiquadFilter(), g = c.createGain(); w.buffer = n; w.loop = true; lp.type = 'lowpass'; lp.frequency.value = 180; g.gain.value = .12; w.connect(lp).connect(g).connect(this.hum); w.start();
+    const w = c.createBufferSource(), lp = c.createBiquadFilter(), g = c.createGain(); w.buffer = n; w.loop = true; lp.type = 'lowpass'; lp.frequency.value = 180; g.gain.value = .12; w.connect(lp).connect(g).connect(this.hum); w.start(); for (const k in this.raw || {}) this.decode(k);
+  }
+  /* Recorded lines. Returns a handle: dur (seconds), level() for moving a mouth, at(point) to follow a speaker, stop(). */
+  async voices() { this.lines = await fetch('assets/voice/list.json').then(r => r.json()); this.raw = {}; this.clips = {}; await Promise.all(Object.keys(this.lines).map(async n => { this.raw[n] = await fetch(`assets/voice/${n}.mp3`).then(r => r.arrayBuffer()); if (this.c) await this.decode(n); })); }
+  async decode(n) { if (this.clips[n] || !this.raw?.[n]) return; const raw = this.raw[n]; this.raw[n] = null; try { const b = await this.c.decodeAudioData(raw), d = b.getChannelData(0), k = Math.floor(b.sampleRate / 30), env = []; for (let i = 0; i < d.length; i += k) { let s = 0; for (let j = i; j < Math.min(i + k, d.length); j++) s += d[j] * d[j]; env.push(Math.min(1, Math.sqrt(s / k) * 5)); } this.clips[n] = { b, env }; } catch (e) { /* this browser can't play it: the game goes on without the line */ } }
+  voice(n, p, vol = 2) {
+    const dur = this.lines?.[n] || 1.5, clip = this.clips?.[n], t0 = performance.now(), age = () => (performance.now() - t0) / 1000; let src, pan;
+    if (this.c && clip) { src = this.c.createBufferSource(); src.buffer = clip.b; const g = this.c.createGain(); g.gain.value = p ? vol : Math.min(1, vol * .5); pan = this.panner(p); if (p) { pan.refDistance = 1.6; pan.rolloffFactor = .8; } src.connect(g).connect(pan); src.start(); }
+    return { dur, get busy() { return age() < dur; }, level: () => { const a = age(); return a >= dur ? 0 : clip ? clip.env[Math.floor(a * 30)] || 0 : Math.abs(Math.sin(a * 11)) * .6; }, at: q => { if (pan?.positionX) { pan.positionX.value = q.x; pan.positionY.value = q.y; pan.positionZ.value = q.z; } }, stop: () => { try { src?.stop(); } catch (e) { /* already over */ } } };
   }
   setVol(v) { this.vol = v; if (this.out) this.out.gain.value = v; }
   setHum(v) { this.humVol = v; if (this.hum) this.hum.gain.setTargetAtTime(v, this.c.currentTime, .5); }
