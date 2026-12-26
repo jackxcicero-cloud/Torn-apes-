@@ -1,0 +1,57 @@
+/* The play place: nets the monster rips open, foam it punches through, slides, trampolines and a ball pit.
+   Which pieces are where comes from art/play.py; what they look like comes from art/softplay.py. */
+const FOAM = [0xb8402f, 0x3d74a8, 0xdcaa36, 0x4f9a45, 0x7a4a9c, 0x2f6f66].map(c => new T.Color(c)), LIMP = new T.Matrix4().makeScale(0, 0, 0);
+class SoftPlay {
+  constructor(g) {
+    this.g = g; const A = this.A = g.areas.play, P = this.P = A.data.play, t = g.tpl.soft, by = (b, c) => { const n = 'xyz'; return [V(b[0], b[2], -b[1]), n]; }; this.root = new T.Group(); A.group.add(this.root); this.geo = {}; t.updateMatrixWorld(true);
+    for (const n of ['net', 'nethole', 'pad', 'padhole', 'gash', 'tuft0', 'tuft1', 'tuft2', 'ball']) { this.geo[n] = []; t.getObjectByName(n).traverse(o => { if (o.isMesh) this.geo[n].push([o.geometry, o.material.name]); }); }
+    const env = g.probe.call({ area: A }, V(0, 0, 0)), mat = (c, r, k) => new T.MeshStandardMaterial({ color: c, roughness: r, envMap: env, envMapIntensity: k }); this.mats = { foam: mat(0xffffff, .5, 1.5), cord: mat(0xcfc4a4, .9, 1.5), stuffing: mat(0xe9e2cf, 1, 1.7), slit: mat(0x2a1a14, 1, 1), ball: mat(0xffffff, .35, 1.6) };
+    this.all = new Map(); this.parts = {}; const count = { n: 0, f: 0 }; this.list = P.breaks.map(([t_, k, x, y, z, c]) => {
+      const id = t_ + count[t_]++, m = new T.Matrix4(), p = V(x, z + 1.14, -y), q = Q(), s = V(1, 1, 1), net = t_ === 'n'; if (k === 'y') q.setFromAxisAngle(UP, Math.PI / 2); if (k === 'z') { q.setFromAxisAngle(V(1, 0, 0), -Math.PI / 2); p.y = z - (net ? .03 : .09); s.set(1.05, 1.29, 1); } m.compose(p, q, s);
+      const w = net ? .05 : .09, box = k === 'z' ? { a: V(x - 1.5, z - .2, -y - 1.5), b: V(x + 1.5, z, -y + 1.5), step: true } : k === 'x' ? { a: V(x - 1.42, z, -y - w), b: V(x + 1.42, z + 2.3, -y + w), step: false } : { a: V(x - w, z, -y - 1.42), b: V(x + w, z + 2.3, -y + 1.42), step: false }; box.net = net; box.id = id;
+      const b = { id, net, k, m, p, q, c, box, hits: 0, broken: false, part: (net ? 'net' : 'pad') + (x > 0 ? 1 : 0) + (y > 0 ? 1 : 0) }; this.all.set(id, b); return b;
+    });
+    for (const b of this.list) (this.parts[b.part] ||= []).push(b); for (const k in this.parts) { const L = this.parts[k]; L.mesh = this.inst(k.replace(/\d+$/, ''), L.length); L.forEach((b, i) => { b.i = i; }); }
+    this.holes = { net: this.inst('nethole', 60), pad: this.inst('padhole', 60) }; this.gash = this.inst('gash', 60); this.tufts = [0, 1, 2].map(k => this.inst('tuft' + k, 50)); this.bits = []; this.small = P.small.map(q => ({ a: V(q[0], q[4], -q[3]), b: V(q[1], q[5], -q[2]), step: false, small: true }));
+    this.slides = P.slides.map(s => { const p = s.pts.map(q => V(q[0], q[2], -q[1])), at = [0]; for (let i = 1; i < p.length; i++) at.push(at[i - 1] + p[i].distanceTo(p[i - 1])); return { tube: s.kind === 'tube', p, at, len: at[at.length - 1], d: flat(p[1]).sub(flat(p[0])).normalize() }; }); this.tramp = P.tramp.map(q => [q[0], q[1], -q[3], -q[2]]);
+    const [x0, x1, y0, y1] = P.pit; this.pit = { x0, x1, z0: -y1, z1: -y0 }; this.balls = this.inst('ball', 260); this.orb = Array.from({ length: 260 }, (_, i) => { const p = V(x0 + .2 + (x1 - x0 - .4) * ((i * .618) % 1), .47 + .06 * ((i * .37) % 1), -y1 + .2 + (y1 - y0 - .4) * ((i * .7549) % 1)); return { h: p, p: p.clone(), v: V() }; });
+    this.balls.forEach(m => { this.orb.forEach((_, i) => m.setColorAt(i, FOAM[(i * 7) % 5])); m.count = 260; }); this.nav = NAV.play; this.near0 = this.nav.near_.map(l => [...l]); this.open = 0; this.fresh = true; this.reset(); this.shake(0, [], true);
+  }
+  inst(n, max) { return this.geo[n].map(([geo, name]) => { const m = new T.InstancedMesh(geo, this.mats[name], max); m.count = 0; m.renderOrder = 1; this.root.add(m); if (name === 'foam' || name === 'ball') for (let i = 0; i < max; i++) m.setColorAt(i, FOAM[0]); return m; }); }
+  put(L, i, M, c) { for (const m of L) { m.setMatrixAt(i, M); m.instanceMatrix.needsUpdate = true; if (c !== undefined && m.instanceColor) { m.setColorAt(i, FOAM[c]); m.instanceColor.needsUpdate = true; } m.count = Math.max(m.count, i + 1); m.boundingSphere = null; } }
+  /* everything whole again */
+  reset() {
+    if (!this.fresh) return; this.fresh = false; for (const b of this.list) { b.hits = 0; b.broken = false; this.put(this.parts[b.part].mesh, b.i, b.m, b.c); } for (const L of [this.holes.net, this.holes.pad, this.gash, ...this.tufts]) L.forEach(m => { m.count = 0; }); this.used = { net: 0, pad: 0, gash: 0 }; this.bits = []; this.nav.near_ = this.near0.map(l => [...l]);
+    const B = this.A.boxes, keep = B.filter(q => !q.id && !q.small); B.length = 0; B.push(...keep, ...this.list.map(b => b.box)); B.grid = null; this.big_ = false;
+  }
+  /* holes only a grub fits through are closed for whoever is the monster */
+  big(on) { if (this.big_ === on) return; this.big_ = on; const B = this.A.boxes, keep = B.filter(q => !q.small); B.length = 0; B.push(...keep, ...(on ? this.small : [])); B.grid = null; }
+  /* the breakable piece at this point, if any */
+  touch(p, r, kind) { let best = null, bd = r; for (const b of this.list) { if (b.broken || (kind && b.id[0] !== kind) || Math.abs(b.p.x - p.x) > 2.2 || Math.abs(b.p.z - p.z) > 2.2 || Math.abs(b.p.y - p.y) > 2.2) continue; const d = p.clone().clamp(b.box.a, b.box.b).distanceTo(p); if (d < bd) { bd = d; best = b; } } return best; }
+  aim(ray, far) { const box = new T.Box3(), q = V(); let best = null, bd = far; for (const b of this.list) { if (b.broken || b.p.distanceTo(ray.origin) > far + 2.2) continue; box.min.copy(b.box.a); box.max.copy(b.box.b); if (ray.intersectBox(box, q)) { const d = q.distanceTo(ray.origin); if (d < bd && World.see(ray.origin, ray.origin.clone().lerp(q, .9), 0, true)) { bd = d; best = { b, at: q.clone() }; } } } return best; }
+  fluff(p, dir, n, v) { for (let i = 0; i < n; i++) { if (this.bits.length > 130) this.bits.shift(); this.bits.push({ k: i % 3, p: p.clone().add(V(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(n > 20 ? 1.2 : .15)), v: dir.clone().multiplyScalar(v * (.3 + Math.random())).add(V(Math.random() - .5, Math.random() * .8, Math.random() - .5).multiplyScalar(v)), q: new T.Quaternion().random(), s: .7 + Math.random() * .9, t: 14 + Math.random() * 8 }); } }
+  hit(id, n, v) {                                       // a fist lands on foam. The fifth goes through
+    const b = this.all.get(id), g = this.g; if (!b || b.broken) return; this.fresh = true; b.hits = n; const at = v ? V(v[0], v[1], v[2]) : b.p.clone(), dir = v ? V(v[3], v[4], v[5]) : V(0, 0, 0); g.sound.thud(at, 5, 130, .22); g.sound.thud(at, 1.6, 500, .12, 'bandpass'); this.fluff(at, dir.clone().negate(), 6 + n * 2, 1.6);
+    const nrm = V(0, 0, 1).applyQuaternion(b.q), l = at.clone().sub(b.p).applyQuaternion(b.q.clone().invert()); l.x = T.MathUtils.clamp(l.x, -1.05, 1.05); l.y = T.MathUtils.clamp(l.y, -.85, .85); for (const s of [1, -1]) { const p = b.p.clone().add(V(l.x, l.y, s * .085).applyQuaternion(b.q)), q = b.q.clone().multiply(Q().setFromAxisAngle(V(0, 1, 0), s > 0 ? 0 : Math.PI)).multiply(Q().setFromAxisAngle(V(0, 0, 1), n * 1.3)), i = this.used.gash++ % 60; this.put(this.gash, i, new T.Matrix4().compose(p, q, V(1, 1, 1).multiplyScalar(.9 + n * .14))); (b.cuts ||= []).push(i); }
+    b.jolt = .18; if (n >= 5) this.break_(b, nrm.multiplyScalar(Math.sign(nrm.dot(dir)) || 1));
+  }
+  tear(id) { const b = this.all.get(id); if (!b || b.broken) return; this.fresh = true; const g = this.g; g.sound.thud(b.p, 3, 1500, .5, 'bandpass'); g.sound.rattle(b.p); this.break_(b, V()); }
+  break_(b, dir) {
+    b.broken = true; const g = this.g, B = this.A.boxes, k = b.net ? 'net' : 'pad'; B.splice(B.indexOf(b.box), 1); B.grid = null; this.put(this.parts[b.part].mesh, b.i, LIMP); (b.cuts || []).forEach(i => this.put(this.gash, i, LIMP)); b.cuts = null; this.put(this.holes[k], this.used[k]++ % 60, b.m, b.c); if (!b.net) { this.fluff(b.p, dir, 46, 2.6); g.sound.thud(b.p, 7, 90, .5); g.sound.thud(b.p, 3, 900, .35, 'bandpass'); }
+    if (b.k === 'z') { const N = this.nav; N.near_.forEach((l, i) => { N.near_[i] = l.filter(j => { const p = N.n[i], q = N.n[j]; for (let t = 0; t <= 1; t += .1) { const x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t, y = p.y + (q.y - p.y) * t; if (Math.abs(y - b.box.b.y) < .3 && Math.abs(x - b.p.x) < 1.4 && Math.abs(z - b.p.z) < 1.4) return false; } return true; }); }); }
+  }
+  /* where along a slide: the middle of the rider, and which way it is going */
+  along(s, d) { let i = 1; while (i < s.at.length - 1 && s.at[i] < d) i++; const k = T.MathUtils.clamp((d - s.at[i - 1]) / (s.at[i] - s.at[i - 1]), 0, 1); return { p: s.p[i - 1].clone().lerp(s.p[i], k), f: s.p[i].clone().sub(s.p[i - 1]).normalize() }; }
+  mouth(p, y, big) { for (const s of this.slides) { if (big && s.tube) continue; const m = s.p[0], e = flat(p).sub(flat(m)), a = e.dot(s.d); if (Math.abs(y - m.y) < .6 && a > -.25 && a < 1.2 && e.addScaledVector(s.d, -a).length() < (s.tube ? .55 : 1.1)) return s; } return null; }
+  bouncy(p) { return this.tramp.some(q => p.x > q[0] && p.x < q[1] && p.z > q[2] && p.z < q[3]); }
+  shake(dt, who, all) {                                 // balls get out of the way of anybody wading through
+    const P = this.pit, g = this.g; if (!all && (g.head.distanceTo(V(0, 0, (P.z0 + P.z1) / 2)) > 24)) return; const L = who.filter(p => p.x > P.x0 - .5 && p.x < P.x1 + .5 && p.z > P.z0 - .5 && p.z < P.z1 + .5 && p.y < 2.4), M = new T.Matrix4(), q = Q(), s = V(1, 1, 1); let moved = all; this.orb.forEach((o, i) => { for (const p of L) { const d = V(o.p.x - p.x, 0, o.p.z - p.z), l = d.length(); if (l < .42) o.v.addScaledVector(d.divideScalar(l || 1), dt * 14 * (.42 - l) / .42).add(V(0, dt * 3, 0)); } if (all || o.v.lengthSq() > 1e-5 || o.p.distanceToSquared(o.h) > 1e-4) { moved = true; o.v.addScaledVector(o.h.clone().sub(o.p), dt * 5).multiplyScalar(Math.exp(-3 * dt)); o.p.addScaledVector(o.v, dt); this.balls.forEach(m => m.setMatrixAt(i, M.compose(o.p, q, s))); } });
+    if (moved) this.balls.forEach(m => { m.instanceMatrix.needsUpdate = true; if (all) m.boundingSphere = null; }); if (L.length && (this.clack = (this.clack || 0) - dt) < 0) { this.clack = .12 + Math.random() * .2; if (this.orb.some(o => o.v.lengthSq() > .3)) g.sound.thud(L[0], .5, 1900, .04, 'bandpass'); }
+  }
+  tick(dt, who) {
+    dt = Math.min(dt, .05); this.shake(dt, who); const M = new T.Matrix4(); for (const b of this.list) if (b.jolt > 0 && !b.broken) { b.jolt -= dt; const k = Math.max(0, b.jolt) / .18; this.put(this.parts[b.part].mesh, b.i, b.m.clone().multiply(M.makeScale(1 - .03 * k, 1 - .03 * k, 1 + .9 * k))); }
+    if (!this.bits.length && !this.busy) return; this.busy = this.bits.length > 0; const n = [0, 0, 0]; this.bits = this.bits.filter(b => (b.t -= dt) > 0); for (const b of this.bits) {
+      if (!b.down) { b.v.y -= 4.2 * dt; b.v.multiplyScalar(Math.exp(-1.5 * dt)); if ((b.look = (b.look || 0) - dt) < 0) { b.look = .15; b.y = World.floor(b.p, .1) + .035; } b.p.addScaledVector(b.v, dt); b.q.multiply(Q().setFromAxisAngle(V(.6, .5, .62), dt * b.v.length() * 3)); if (b.p.y < b.y) { b.p.y = b.y; b.down = true; } } if (n[b.k] < 50) { const s = b.s * Math.min(1, b.t); for (const m of this.tufts[b.k]) m.setMatrixAt(n[b.k], M.compose(b.p, b.q, V(s, s, s))); n[b.k]++; }
+    } this.tufts.forEach((L, k) => L.forEach(m => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; m.boundingSphere = null; }));
+  }
+}

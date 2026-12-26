@@ -4,13 +4,13 @@ const wpos = o => o.getWorldPosition(V());
 
 /* ---------- tweak these ---------- */
 const TUNE = {
-  brightness: { lobby: 1.3, warehouse: 2.4, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3, den: 2.6, sitcom: 1.5, street: 2.6, bedroom: 2.4, station: 2.2, plant: 2.2, forest: 3.6, morgue: 1.7, steve: 2.2 },
+  brightness: { lobby: 1.3, play: 1.6, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3, den: 2.6, sitcom: 1.5, street: 2.6, bedroom: 2.4, station: 2.2, plant: 2.2, forest: 3.6, morgue: 1.7, steve: 2.2 },
   jump: 1.9, keep: 1.2, maxJump: 8.5, hop: 1, gravity: 9.8,        // how hard a push throws you, the top speed, extra lift off the ground
   arm: 1.5, unstick: 1, memory: .1, drag: 5, stickSpeed: 3.2,
   handRoll: 0.9,                                        // how far palms turn inward, in radians
   monsterSize: 1.75,
   stitched: { seconds: 240, head: 12, big: 1.4, butcher: 2.7, reach: .55, rest: 3, chase: 2.0, more: .5, walk: 1.3, pull: 1.5, together: 1.25, alone: .85, bleeding: .7 },      // big: how much larger the Butcher's reach is
-  beMonster: { runners: 20, seconds: 180, head: 10, apeSpeed: 3.0, reach: .8, hold: 15, wall: 4.5 },
+  beMonster: { runners: 20, seconds: 180, head: 10, apeSpeed: 3.0, reach: .8, hold: 15, wall: 4.5, punches: 5, rip: 2.6, tired: 40, rest: 5 },
   freeCandy: { van: 4.5, sprint: 1.2, walk: 1.9, rush: 2.5, town: 2.5, door: 6 },
   nightSchool: { seconds: 360, walk: .85, check: 2.4, fooled: 6, notice: .8 },
   carnival: { gate: 11, chase: 2.2, top: 2.9 },
@@ -24,11 +24,14 @@ const HAND_R = .05;
 /* ---------- solid world ---------- */
 const World = {
   boxes: [], ceiling: 9,
+  /* big maps: only look at the boxes in the same square */
+  at(x, z) { const B = this.boxes; if (B.length < 500) return B; if (!B.grid) { B.grid = new Map(); for (const o of B) for (let i = Math.floor((o.a.x - .9) / 3); i <= Math.floor((o.b.x + .9) / 3); i++) for (let j = Math.floor((o.a.z - .9) / 3); j <= Math.floor((o.b.z + .9) / 3); j++) { const k = i * 1000 + j; let l = B.grid.get(k); if (!l) B.grid.set(k, l = []); l.push(o); } } return B.grid.get(Math.floor(x / 3) * 1000 + Math.floor(z / 3)) || []; },
+  line(p, q, pad) { const B = this.boxes; if (B.length < 500 || pad > .8) return B; const out = new Set(), n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / .8) || 1; for (let i = 0; i <= n; i++) for (const o of this.at(p.x + (q.x - p.x) * i / n, p.z + (q.z - p.z) * i / n)) out.add(o); return out; },
   pushOut(p, r, walk) {                                       // moves p out of anything solid; true if it touched
     let hit = false;
     if (p.y < r) { p.y = r; hit = true; }
     if (p.y > this.ceiling - r) { p.y = this.ceiling - r; hit = true; }
-    for (const { a, b, step } of this.boxes) {
+    for (const { a, b, step } of this.at(p.x, p.z)) {
       if ((walk && step) || p.x < a.x - r || p.x > b.x + r || p.y < a.y - r || p.y > b.y + r || p.z < a.z - r || p.z > b.z + r) continue;
       const c = p.clone().clamp(a, b), d = p.clone().sub(c), l = d.length();
       if (l >= r) continue;
@@ -40,9 +43,9 @@ const World = {
     }
     return hit;
   },
-  floor(p, up = .45) { let y = 0; for (const { a, b, step } of this.boxes) if (step && b.y > y && b.y <= p.y + up && p.x > a.x && p.x < b.x && p.z > a.z && p.z < b.z) y = b.y; return y; },          // how high the ground is under p
-  see(p, q, pad = 0) {                                  // is there a straight line through the air from p to q?
-    for (const { a, b } of this.boxes) { let t0 = 0, t1 = 1; for (const k of ['x', 'y', 'z']) { const d = q[k] - p[k], w = k === 'y' ? 0 : pad, lo = a[k] - w, hi = b[k] + w; if (Math.abs(d) < 1e-6) { if (p[k] < lo || p[k] > hi) t1 = -1; continue; } const m = (lo - p[k]) / d, n = (hi - p[k]) / d; t0 = Math.max(t0, Math.min(m, n)); t1 = Math.min(t1, Math.max(m, n)); if (t0 > t1) break; } if (t0 <= t1) return false; }
+  floor(p, up = .45) { let y = 0; for (const { a, b, step } of this.at(p.x, p.z)) if (step && b.y > y && b.y <= p.y + up && p.x > a.x && p.x < b.x && p.z > a.z && p.z < b.z) y = b.y; return y; },          // how high the ground is under p
+  see(p, q, pad = 0, eyes) {                                  // is there a straight line through the air from p to q?
+    for (const { a, b, net } of this.line(p, q, pad)) { if (eyes && net) continue; let t0 = 0, t1 = 1; for (const k of ['x', 'y', 'z']) { const d = q[k] - p[k], w = k === 'y' ? 0 : pad, lo = a[k] - w, hi = b[k] + w; if (Math.abs(d) < 1e-6) { if (p[k] < lo || p[k] > hi) t1 = -1; continue; } const m = (lo - p[k]) / d, n = (hi - p[k]) / d; t0 = Math.max(t0, Math.min(m, n)); t1 = Math.min(t1, Math.max(m, n)); if (t0 > t1) break; } if (t0 <= t1) return false; }
     return true;
   },
   sweep(from, to, r) {                                  // slide a small ball so it can't skip through walls
@@ -52,7 +55,7 @@ const World = {
     return { p, hit, end };
   },
   clear(p, q, pad = 0, y = 1) {                         // is the straight line free of anything at height y?
-    for (const { a, b } of this.boxes) {
+    for (const { a, b } of this.line(p, q, pad)) {
       if (a.y > y || b.y < y) continue;
       let t0 = 0, t1 = 1, ok = true;
       for (const k of ['x', 'z']) {

@@ -13,17 +13,18 @@ class Party {
   tick(dt) { if (this.phase === 'idle') return; this.t -= dt; if (this.phase === 'play') this.step(dt); if (this.t > 0) return; if (this.phase === 'play') this.time(); else if (this.phase === 'end') { this.phase = 'wait'; this.t = this.o.wait; this.push(); } else this.begin(); }
   push(hit) { const on = this.phase === 'play' || this.phase === 'end'; this.tell({ t: 'party', g: this.g, phase: this.phase, time: Math.round(this.t * 10) / 10, seconds: this.o.seconds, in: this.in.size, host: on ? this.host : '', p: on ? [...this.p].map(([id, a]) => [id, a.st, a.n]) : [], hit: hit || null, result: this.result, ...(on ? this.more() : {}) }); }
 }
-/* Everyone lies in a morgue among real bodies while something checks them. in, out (got away), dead. c0..c15 are bodies that were never alive. */
+/* Everyone lies in a morgue among real bodies while the nurse checks them. in, held (she has them), out (got away), dead. c0..c15 are bodies that were never alive. */
 class DeadParty extends Party {
   constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 12, seconds: 240, head: 7, end: 8, slabs: 16 }, o)); this.g = 'dead'; }
   setup(ids) { const s = [...Array(this.o.slabs).keys()].sort(() => Math.random() - .5); ids.forEach((id, i) => this.p.set(id, { st: 'in', n: i < s.length ? s[i] : 100 + i })); s.slice(ids.length).forEach(n => this.p.set('c' + n, { st: 'body', n })); }
-  more() { return {}; } step() {} time() { for (const a of this.p.values()) if (a.st === 'in') a.st = 'dead'; this.over('time'); }
+  more() { return {}; } step(dt) { for (const [id, v] of this.p) if (v.st === 'held' && (v.t -= dt) < 0) { v.st = 'dead'; this.push({ what: 'eat', id }); this.check(); return; } } time() { for (const a of this.p.values()) if (a.st === 'in' || a.st === 'held') a.st = 'dead'; this.over('time'); }
   act(by, what, id) {
-    if (!this.on) return false; const a = this.p.get(by); if (what === 'eat') { const v = this.p.get(id); if (by !== this.host || !v || !['in', 'body'].includes(v.st)) return false; v.st = 'dead'; this.push({ what, id }); this.check(); return true; }
+    if (!this.on) return false; const a = this.p.get(by); if (what === 'hold') { const v = this.p.get(id); if (by !== this.host || !v || !['in', 'body'].includes(v.st)) return false; v.st = 'held'; v.t = 7; this.push({ what, id }); return true; }
+    if (what === 'eat') { const v = this.p.get(id); if (by !== this.host || v?.st !== 'held') return false; v.st = 'dead'; this.push({ what, id }); this.check(); return true; }
     if (a?.st !== 'in') return false; if (what === 'out') { a.st = 'out'; this.push({ what, id: by }); this.check(); return true; } if (what === 'moved') { this.push({ what, id: by }); return true; }
     if (what === 'shove') { if (id === by || !['in', 'body'].includes(this.p.get(id)?.st)) return false; this.push({ what, id, by }); return true; } return false;
   }
-  check() { if (this.phase === 'play' && ![...this.p].some(([id, a]) => a.st === 'in' && !this.bot(id))) this.over('done'); }
+  check() { if (this.phase === 'play' && ![...this.p].some(([id, a]) => (a.st === 'in' || a.st === 'held') && !this.bot(id))) this.over('done'); }
 }
 /* One person in the house is killed and worn. Only that person is told. in (or so it seems), husk (it was wearing them and moved on), burned. */
 class ThingParty extends Party {

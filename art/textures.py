@@ -136,3 +136,17 @@ save('atomic',grime(c,.12),noise(1,60)*.05,.4)
 _f=.5+.5*np.sin(X*6.2832*8+.6*np.sin(X*6.2832*3)); save('velvet',full('8f1418')*(.35+.75*_f)[...,None]*(1+.05*noise(1,100)[...,None]),_f*6,1.); save('shag',mix(full('2f8a86'),col('4fb0a4'),sm(-.8,1.6,noise(.6,90))),noise(.5,90)*.8,1.2)
 save('crust',mix(mix(full('b8662a'),col('6e3212'),sm(-.4,1.6,noise(1.6,5))),col('d9924a'),sm(.8,2.0,noise(1.2,12))),noise(1.4,14)*.5+noise(1,80)*.15,1.1)
 c=mix(full('8fc9ea'),col('d8edf7'),Y); c=mix(c,col('ffffff'),sm(.5,1.4,noise(2.2,3))*.8); save('sky',c,noise(1,60)*.03,.2)
+# the play place: wipe-clean foam in more colors, puzzle mats, arcade carpet and the top of a ball pit
+for _n,_c in(('foamg','4f9a45'),('foamp','7a4a9c')): save(_n,grime(full(_c)*(1+.03*noise(1.2,20)[...,None]),.5,'241c14'),noise(1.6,6)*.10+noise(1,150)*.03,.6)
+_i,_j=(X*2).astype(int),(Y*2).astype(int); _u,_v=(X*2)%1,(Y*2)%1; _e=np.minimum(np.minimum(_u,1-_u)+.012*np.sign(np.sin(_v*6.2832*6)),np.minimum(_v,1-_v)+.012*np.sign(np.sin(_u*6.2832*6))); _k=_i+2*_j; c=np.zeros((N,N,3))
+for k,h in enumerate(('2f6f9f','c8a02c','a33a2c','3f8a4a')): c[_k==k]=col(h)
+c=c*(1+.05*noise(1,60)[...,None]); _g=1-sm(.010,.020,_e); c=mix(c,col('14110e'),_g*.8); save('mats',grime(c,1.,'1c150e'),noise(1,90)*.10-_g*1.4,1.)
+c=full('17142a')*(1+.12*noise(.8,80)[...,None]); _q=np.random.default_rng(31)
+for k in range(46):
+    cx,cy,rr_,a0=_q.random(),_q.random(),_q.uniform(.03,.07),_q.uniform(0,6.28); dx,dy=(X-cx+.5)%1-.5,(Y-cy+.5)%1-.5; d=np.hypot(dx,dy); a=(np.arctan2(dy,dx)-a0)%6.2832; w=np.abs(d-rr_*(1+.25*np.sin(a*3)))<.0045 if k%3 else np.abs(np.abs(dx*np.cos(a0)+dy*np.sin(a0))-.012-.010*np.sin((dy*np.cos(a0)-dx*np.sin(a0))*120))<.004
+    c=mix(c,col(['e0388a','2fb8c8','e8c53a','6fd04a'][k%4]),(w&(d<.085)&((a<4.6)|(k%3==0)))*.9)
+save('carpet',grime(c,.8,'0c0a08'),noise(.6,90)*.5,1.)
+c=full('15110f'); _h=np.zeros((N,N)); _r=.043
+for k in range(620):
+    cx,cy=_q.random(),_q.random(); dx,dy=(X-cx+.5)%1-.5,(Y-cy+.5)%1-.5; d=np.hypot(dx,dy); z=k/620*.05+np.sqrt(np.maximum(0,1-(d/_r)**2)); m=(d<_r)&(z>_h); _h[m]=z[m]; s=(.45+.55*np.sqrt(np.maximum(0,1-(d/_r)**2)))[...,None]; c=np.where(m[...,None],col(['c23a2e','2f74b4','e0b23a','49964a','8a4fa8'][k%5])*s,c)
+save('balls',grime(c,.5,'1a120c'),_h*5,1.)
