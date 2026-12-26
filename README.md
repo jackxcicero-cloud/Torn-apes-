@@ -32,6 +32,17 @@ Six channels, played alone, in `sim.js` and `channels.js`. Losing puts you back 
 3. **Bedtime**: hold the closet shut, wind the lamp, and reach under the bed only while the eyes are closed.
 4. **Security Cameras**: he only shows up on the TV you carry. Hit it when the picture goes. Pull three levers.
 5. **No Signal**: pull the cable out hand over hand. Let go when he yanks.
-6. **The lobby**: smash the mirror three times.
+6. **The lobby**: you got out. (The game never says otherwise. Spoiler: look in the mirror, then smash it three times.)
 
 Beating all six wins the TV head.
+
+## Accounts and mods
+
+Everyone gets an account by itself the first time they open the game: no password, no email. The headset keeps a random key and logs in with it. Cosmetics, progress and best scores are saved with it. To use the same account on another headset, press NAME twice on the lobby computer and ENTER for a code. Clearing the browser's data loses the key, and also makes a new account, so a ban is not perfect.
+
+Set these in the host's environment settings (on Render: Environment). Never put them in this repository or in a chat.
+
+- `OWNER_CODE`: at least 8 letters and numbers, hard to guess. Press NAME twice on the lobby computer and type it to become the owner. Change it to remove every owner.
+- `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`: a free Upstash Redis database. Without it, accounts, mods and bans are kept in `data/`, which free hosts erase on every restart.
+
+The menu opens with X on the left controller, or M on a computer. Mods can mute, kick and ban for a day. The owner can also ban forever, unban, pick mods and read the log. Nobody can use it on the owner, and mods cannot use it on each other. The server checks every button (`server.js`, `accounts.js`).

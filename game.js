@@ -21,7 +21,7 @@ AFRAME.registerComponent('torn-apes', {
     this.el.addEventListener('enter-vr', () => { this.sound.start(); this.settle = 20; });
     this.load().catch(e => { console.error(e); this.info.textContent = location.protocol === 'file:' ? 'Put these files on a website to play. Browsers block 3D models when you open the file directly.' : 'Could not load the game files: ' + e.message; });
   },
-  save() { this.store.profile = this.profile; this.store.settings = this.settings; try { localStorage.tornApes = JSON.stringify(this.store); } catch (e) { /* private browsing */ } },
+  save() { this.store.at = Date.now(); if (this.net) this.net.wait = 2; this.store.profile = this.profile; this.store.settings = this.settings; try { localStorage.tornApes = JSON.stringify(this.store); } catch (e) { /* private browsing */ } },
   best(k, v, low) { const b = this.store['best_' + k]; this.store['best_' + k] = b === undefined ? v : low ? Math.min(b, v) : Math.max(b, v); this.save(); return this.store['best_' + k]; },
   slot(h) { return MILK.includes(h) ? 'body' : HATS[h]; },
 
@@ -42,7 +42,7 @@ AFRAME.registerComponent('torn-apes', {
     this.half = new T.Mesh(new T.PlaneGeometry(2, 4), new T.MeshBasicMaterial({ color: 0, transparent: true, depthTest: false, depthWrite: false })); this.half.position.set(1, 0, -.2); this.half.renderOrder = 97; this.half.visible = false; this.cam.add(this.half);
     const hud = this.hudP = panel(1.1, .12, 1024), msg = this.msgP = panel(1.3, .2, 1024); for (const [p, y] of [[hud, .36], [msg, .12]]) { p.mesh.position.set(0, y, -1.2); p.mesh.renderOrder = 98; p.mesh.material.depthTest = false; this.cam.add(p.mesh); }
     this.pop = new T.InstancedMesh(new T.IcosahedronGeometry(.03, 1), new T.MeshStandardMaterial({ roughness: .5 }), 220); this.pop.frustumCulled = false; this.pop.count = 0; this.pop.renderOrder = 3; this.scene.add(this.pop);
-    this.town = new TownVan(this); this.house = new GlitchHouse(this); this.voice = new Voice(this); this.net = new Net(this); this.changed(true); this.goLobby(); this.ready = true;
+    this.town = new TownVan(this); this.house = new GlitchHouse(this); this.voice = new Voice(this); this.mods = new ModMenu(this); this.net = new Net(this); this.changed(true); this.goLobby(); this.ready = true;
     this.info.textContent = 'VR: push off the floor with your hands to move, right stick turns, hold B or Y to go back to the lobby. Computer: W A S D, Space to hop, drag to look, click to use things, L for the lobby.';
   },
   texture(n, srgb) { return this.tex[n] ||= this.tl.loadAsync(`assets/tex/${n}.jpg`).then(t => { t.wrapS = t.wrapT = T.RepeatWrapping; t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; }); },
@@ -140,11 +140,11 @@ AFRAME.registerComponent('torn-apes', {
   burst(p, cols, n, v = 2.2, dir) { this.bits = Array.from({ length: Math.min(n, 220) }, () => ({ p: p.clone(), v: V(Math.random() - .5, Math.random() * .9, Math.random() - .5).addScaledVector(dir || UP, dir ? Math.random() * .8 : 0).multiplyScalar(v * (.6 + Math.random())), s: .4 + Math.random() * 1.3, t: dir ? 3.2 : 1.4 })); this.bits.forEach((b, i) => this.pop.setColorAt(i, new T.Color(cols[i % cols.length]))); if (this.pop.instanceColor) this.pop.instanceColor.needsUpdate = true; const m = this.pop.material, had = m.envMap; m.envMap = this.probe(p); m.envMapIntensity = this.night ? .5 : 1.5; if (!had) m.needsUpdate = true; },
   buzz(h, k, ms) { const a = this.pad[h.side]?.hapticActuators?.[0]; if (a && a.pulse) a.pulse(k, ms); }, buzzAll(k, ms) { this.hands.forEach(h => this.buzz(h, k, ms)); },
   use(x, y) {                                           // computer players: click what you look at
-    if (!this.ready || this.vr) return; const r = new T.Raycaster(); r.setFromCamera(new T.Vector2(x, y), this.el.camera); if (this.areaName === 'lobby' && this.computer.click(r.ray)) return;
+    if (!this.ready || this.vr) return; const r = new T.Raycaster(); r.setFromCamera(new T.Vector2(x, y), this.el.camera); if (this.mods.click(r.ray) || (this.areaName === 'lobby' && this.computer.click(r.ray))) return;
     let best = null, bd = 1e9; for (const s of this.things) if (s.area === this.areaName && s.p.distanceTo(this.head) < 3.2) { const d = r.ray.distanceToPoint(s.p); if (d < bd && d < Math.max(s.r < .1 ? .07 : .3, s.r * 1.4)) { bd = d; best = s; } } if (best) best.fn(); else this.mode?.click?.(r.ray);
   },
   touchThings() {
-    const tips = this.vr ? this.hands.filter(h => this.pad[h.side]).map(h => { const b = this.me.b['f0b' + h.S], d = V(0, 1, 0).applyQuaternion(b.getWorldQuaternion(Q())); return { h, p: wpos(b).addScaledVector(d, .045 * this.k) }; }) : []; if (this.areaName === 'lobby') this.computer.touch(tips);
+    const tips = this.vr ? this.hands.filter(h => this.pad[h.side]).map(h => { const b = this.me.b['f0b' + h.S], d = V(0, 1, 0).applyQuaternion(b.getWorldQuaternion(Q())); return { h, p: wpos(b).addScaledVector(d, .045 * this.k) }; }) : []; this.mods.touch(tips); if (this.areaName === 'lobby') this.computer.touch(tips);
     for (const s of this.things) { if (s.area !== this.areaName) continue; const near = tips.find(t => t.p.distanceTo(s.p) < s.r || t.h.pos.distanceTo(s.p) < s.r * .8); if (near && !s.in) { s.in = true; s.fn(); this.buzz(near.h, .7, 60); } else if (!near && s.in && !tips.some(t => t.p.distanceTo(s.p) < s.r * 1.35)) s.in = false; }
   },
 
@@ -156,7 +156,7 @@ AFRAME.registerComponent('torn-apes', {
     if (!this.freeze) this.move(dt); this.head.copy(wpos(this.cam)); this.pose(dt); this.touchThings();
     if (this.mode) { this.mode.tick(dt); const back = ['left', 'right'].some(k => this.pad[k]?.buttons[5]?.pressed); this.hold = back ? (this.hold || 0) + dt : 0; if (this.hold > .8 && this.mode) { this.hold = 0; this.finish('LEFT THE GAME', ''); } }
     else { this.time.value += dt; this.computer.tick(dt); for (const q of this.stands) q.spin.rotation.y += dt * .7; for (const q of this.gates) if (Math.abs(this.head.x - q.p.x) < 1.15 && this.head.z < q.p.z + .35 && this.head.y < 3.2) { this.sound.tone(null, 180, .3, .7, 'sine', 0, 700); this.launch(q.P.mode); break; } if (!this.mode) this.town.tick(dt); if (!this.mode) this.house.tick(dt); }
-    this.net.tick(dt); this.voice.tick(dt); this.monitor.tick(dt); this.effects(dt);
+    this.mods.tick(); this.net.tick(dt); this.voice.tick(dt); this.monitor.tick(dt); this.effects(dt);
   },
   effects(dt) {
     const T0 = performance.now() / 1000, f = 1 - this.flicker * .55 * (Math.sin(T0 * 31) * Math.sin(T0 * 13.7) > .25 ? 1 : 0); this.bright(this.area, TUNE.brightness[this.areaName] * f * this.boost * (this.night ? .16 : 1));

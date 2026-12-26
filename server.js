@@ -1,12 +1,13 @@
 /* Serves the game files and the multiplayer rooms from one address. Run: npm install && npm start */
-const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { WebSocketServer } = require('ws'), Arena = require('./arena.js');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { WebSocketServer } = require('ws'), Arena = require('./arena.js'), { Accounts, code: longCode, DAY } = require('./accounts.js'), bank = new Accounts();
 const PORT = Number(process.env.PORT || 2567), MAX = 21, ROOT = __dirname, rooms = new Map();
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg' };
-const PUBLIC = /^\/(index\.html|(engine|arena|net|voice|computer|modes|story|school|carnival|sim|channels|game)\.js|assets\/((tex|voice)\/)?[a-z0-9_]+\.(jpg|glb|json|mp3))$/;
+const PUBLIC = /^\/(index\.html|(engine|arena|net|voice|computer|modes|story|school|carnival|sim|channels|mods|game)\.js|assets\/((tex|voice)\/)?[a-z0-9_]+\.(jpg|glb|json|mp3))$/;
 const BAD = /FUCK|SHIT|NIGG|FAGG|CUNT|BITCH|RAPE|NAZI|HITLER|PORN|PENIS|DICK|SLUT|WHORE/;
 const code = (v, n) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, n);
-const profile = d => { let name = code(d.name, 12); const plain = name.replace(/1/g, 'I').replace(/0/g, 'O').replace(/3/g, 'E').replace(/4/g, 'A').replace(/5/g, 'S'); if (!name || BAD.test(name) || BAD.test(plain)) name = 'GRUB';
-  return { name, color: Array.isArray(d.color) && d.color.length === 3 ? d.color.map(v => Math.max(0, Math.min(9, Math.round(Number(v) || 0)))) : null, hats: Object.fromEntries(['body', 'hat', 'face', 'neck'].map(k => [k, typeof d.hats?.[k] === 'string' ? d.hats[k].replace(/[^a-z]/g, '').slice(0, 12) : ''])) }; };
+const cleanName = v => { const name = code(v, 12); const plain = name.replace(/1/g, 'I').replace(/0/g, 'O').replace(/3/g, 'E').replace(/4/g, 'A').replace(/5/g, 'S'); return BAD.test(name) || BAD.test(plain) ? '' : name; };
+const looks = d => ({ color: Array.isArray(d.color) && d.color.length === 3 ? d.color.map(v => Math.max(0, Math.min(9, Math.round(Number(v) || 0)))) : null, hats: Object.fromEntries(['body', 'hat', 'face', 'neck'].map(k => [k, typeof d.hats?.[k] === 'string' ? d.hats[k].replace(/[^a-z]/g, '').slice(0, 12) : ''])) });
+const card = ws => ({ id: ws.id, name: ws.acc.name, role: bank.role(ws.acc), quiet: bank.quiet(ws.acc), ...ws.me });
 const pose = p => Array.isArray(p) && p.length === 21 && p.every(v => Number.isFinite(v) && Math.abs(v) < 500) ? p : null;
 
 const server = http.createServer((req, res) => {
@@ -20,18 +21,45 @@ const wss = new WebSocketServer({ server, maxPayload: 4096 });
 const send = (ws, d) => ws.readyState === 1 && ws.send(JSON.stringify(d)), all = (r, d, not) => { for (const c of rooms.get(r) || []) if (c !== not) send(c, d); };
 function leave(ws) { const r = rooms.get(ws.room); if (r) { r.delete(ws); r.arena.leave(ws.id); all(ws.room, { t: 'left', id: ws.id }); if (!r.size) rooms.delete(ws.room); } ws.room = null; }
 /* Voice: passed straight on, never kept. Only to people in the same room and place, and only between players who both have voices switched on for that room. */
-function talk(ws, raw) { if (!ws.room || !ws.hear || !ws.place || ws.place === 'AWAY' || raw.length < 1 || raw.length > 1000) return; const m = Buffer.concat([Buffer.from(ws.id), raw]); for (const c of rooms.get(ws.room) || []) if (c !== ws && c.hear && c.place === ws.place && c.readyState === 1 && c.bufferedAmount < 64000) c.send(m); }
+function talk(ws, raw) { if (!ws.room || !ws.hear || bank.quiet(ws.acc) || !ws.place || ws.place === 'AWAY' || raw.length < 1 || raw.length > 1000) return; const m = Buffer.concat([Buffer.from(ws.id), raw]); for (const c of rooms.get(ws.room) || []) if (c !== ws && c.hear && c.place === ws.place && c.readyState === 1 && c.bufferedAmount < 64000) c.send(m); }
+const same = a => [...wss.clients].filter(c => c.acc === a), show = a => { for (const c of same(a)) if (c.room) all(c.room, { t: 'player', ...card(c) }, c); };
+const hello = (ws, more) => { const a = ws.acc, b = bank.banned(a); send(ws, { t: 'account', name: a.name, role: bank.role(a), guest: !!a.guest, save: a.save || null, ban: b ? { until: b.until } : null, quiet: bank.quiet(a), ...more }); };
+/* The mod menu. Every button is checked here, so a changed copy of the game gets nothing extra. */
+function mod(ws, d) {
+  const a = ws.acc, me = bank.role(a), own = me === 'owner', say = text => send(ws, { t: 'did', text }); if (!me) return;
+  if (d.do === 'list') { if (!own) return; const A = [...bank.all.values()], rows = d.what === 'bans' ? A.filter(b => bank.banned(b)).map(b => ({ acc: b.id, name: b.name, info: `${b.ban.until ? Math.ceil((b.ban.until - Date.now()) / 36e5) + 'H LEFT' : 'FOREVER'} BY ${b.ban.by}` })) : d.what === 'mods' ? A.filter(b => bank.role(b) === 'mod').map(b => ({ acc: b.id, name: b.name, info: 'MOD' })) : d.what === 'log' ? bank.log.map(l => ({ name: `${l.by} ${l.what} ${l.who}`, ago: Date.now() - l.t })) : []; return send(ws, { t: 'list', what: d.what, rows: rows.slice(0, 100) }); }
+  const far = !d.id, seat = far ? null : [...rooms.get(ws.room) || []].find(c => c.id === d.id), b = far ? bank.all.get(String(d.acc)) : seat?.acc; if (!b) return say('THEY ALREADY LEFT');
+  if (!bank.can(a, b)) return say(bank.role(b) === 'owner' ? 'YOU CANNOT DO THAT TO THE OWNER' : 'ONLY THE OWNER CAN DO THAT'); if (!own && (far || !['mute', 'kick', 'ban'].includes(d.do))) return say('ONLY THE OWNER CAN DO THAT');
+  const n = b.name, done = (what, text) => { bank.touch(b); bank.note(a, what, b); say(text); }, out = (why, until) => { for (const c of why === 'ban' ? same(b) : [seat]) { leave(c); send(c, { t: 'out', why, until }); } };
+  if (far && d.do !== 'unban' && d.do !== 'unmod') return; if (d.do === 'mute') { const on = !bank.quiet(b); b.mute = on ? Date.now() + DAY : 0; for (const c of same(b)) send(c, { t: 'hush', on }); show(b); done(on ? 'MUTED' : 'UNMUTED', `${n} IS ${on ? 'MUTED FOR A DAY' : 'NOT MUTED NOW'}`); }
+  else if (d.do === 'kick') { b.guest ? 0 : kicked.set(b.id, { room: ws.room, t: Date.now() + 6e5 }); out('kick'); done('KICKED', n + ' WAS KICKED'); }
+  else if (b.guest) say('ACCOUNTS ARE DOWN. YOU CAN STILL KICK');
+  else if (d.do === 'ban' || d.do === 'forever') { b.ban = { until: d.do === 'ban' ? Date.now() + DAY : 0, by: a.name }; if (b.role === 'mod') b.role = ''; out('ban', b.ban.until); done(d.do === 'ban' ? 'BANNED' : 'BANNED FOREVER', `${n} IS BANNED ${d.do === 'ban' ? 'FOR A DAY' : 'FOREVER'}`); }
+  else if (d.do === 'unban') { b.ban = null; for (const c of same(b)) hello(c); done('UNBANNED', n + ' CAN PLAY AGAIN'); }
+  else if (d.do === 'mod' || d.do === 'unmod') { b.role = d.do === 'mod' ? 'mod' : ''; for (const c of same(b)) send(c, { t: 'role', role: b.role }); show(b); done(b.role ? 'MADE A MOD:' : 'REMOVED MOD:', `${n} IS ${b.role ? 'A MOD NOW' : 'NOT A MOD ANYMORE'}`); }
+}
+/* One box for every code: the owner code, or the code that brings your account over from another headset. */
+function enter(ws, d) {
+  const c = longCode(d.code), a = ws.acc, no = text => send(ws, { t: 'code', text }); if (a.guest) return no('ACCOUNTS ARE DOWN. TRY LATER'); if (ws.wrong >= 5 || wrong >= 200) return no('TOO MANY TRIES. TRY LATER');
+  if (bank.owner(a, c)) { bank.note(a, 'USED THE OWNER CODE:', a); hello(ws); show(a); return no('YOU ARE THE OWNER'); } if (bank.banned(a)) { ws.wrong++; wrong++; return no('WRONG CODE'); }
+  const b = bank.join(a, ws.key, c); if (!b) { ws.wrong++; wrong++; return no('WRONG CODE'); } leave(ws); ws.acc = b; ws.me = looks({ ...b.save }); hello(ws, { linked: true }); no('THIS IS NOW ' + b.name);
+}
+const kicked = new Map(); let wrong = 0; setInterval(() => { wrong = 0; for (const [k, v] of kicked) if (v.t < Date.now()) kicked.delete(k); }, 36e5);
 wss.on('connection', ws => {
-  ws.id = crypto.randomUUID().slice(0, 8); ws.alive = true; ws.budget = 60; ws.hear = false; ws.on('pong', () => { ws.alive = true; }); ws.on('error', () => {}); ws.on('close', () => leave(ws));
+  ws.id = crypto.randomUUID().slice(0, 8); ws.alive = true; ws.budget = 60; ws.wrong = 0; ws.hear = false; ws.on('pong', () => { ws.alive = true; }); ws.on('error', () => {}); ws.on('close', () => leave(ws));
   ws.on('message', (raw, bin) => {
     if (--ws.budget < 0) return; if (bin) return talk(ws, raw); let d; try { d = JSON.parse(raw); } catch { return; } if (!d || typeof d !== 'object') return;
+    if (d.t === 'login') { if (ws.key !== undefined) return; ws.key = String(d.key); Promise.race([bank.ready, new Promise(r => setTimeout(r, 6000))]).then(() => { ws.acc = bank.login(ws.key, cleanName(d.name)); ws.me = looks(d); hello(ws); }); return; }
+    if (!ws.acc) return; const out = !!bank.banned(ws.acc);
+    if (d.t === 'code') return enter(ws, d); if (d.t === 'link') { if (!ws.acc.guest && !out) send(ws, { t: 'link', code: bank.link(ws.acc) }); return; } if (out) return; if (d.t === 'save') return bank.keep(ws.acc, d.s, looks(d.s || {})); if (d.t === 'mod') return mod(ws, d);
     if (d.t === 'join') {
-      let room = code(d.room, 12); if (!room || room === 'PUBLIC') { let i = 1; while ((rooms.get('PUBLIC' + i)?.size || 0) >= MAX) i++; room = 'PUBLIC' + i; }
-      if (room === ws.room) return; if ((rooms.get(room)?.size || 0) >= MAX) return send(ws, { t: 'full', room });
-      leave(ws); ws.hear = false; ws.place = ''; ws.me = profile(d); if (!rooms.has(room)) { const r = new Set(); r.arena = new Arena(m => all(room, m)); rooms.set(room, r); }
-      send(ws, { t: 'welcome', id: ws.id, room, name: ws.me.name, players: [...rooms.get(room)].map(c => ({ id: c.id, ...c.me })) }); rooms.get(room).add(ws); ws.room = room; all(room, { t: 'player', id: ws.id, ...ws.me }, ws);
-    } else if (!ws.room) return;
-    else if (d.t === 'profile') { ws.me = profile(d); all(ws.room, { t: 'player', id: ws.id, ...ws.me }, ws); send(ws, { t: 'name', name: ws.me.name }); }
+      const k = kicked.get(ws.acc.id), shut = r => k && k.t > Date.now() && k.room === r;
+      let room = code(d.room, 12); if (!room || room === 'PUBLIC') { let i = 1; while ((rooms.get('PUBLIC' + i)?.size || 0) >= MAX || shut('PUBLIC' + i)) i++; room = 'PUBLIC' + i; }
+      if (room === ws.room) return; if (shut(room)) return send(ws, { t: 'shut', room }); if ((rooms.get(room)?.size || 0) >= MAX) return send(ws, { t: 'full', room });
+      leave(ws); ws.hear = false; ws.place = ''; ws.me = looks(d); if (!rooms.has(room)) { const r = new Set(); r.arena = new Arena(m => all(room, m)); rooms.set(room, r); }
+      send(ws, { t: 'welcome', id: ws.id, room, name: ws.acc.name, players: [...rooms.get(room)].map(card) }); rooms.get(room).add(ws); ws.room = room; all(room, { t: 'player', ...card(ws) }, ws);
+    } else if (d.t === 'profile') { ws.me = looks(d); const want = cleanName(d.name), ok = bank.rename(ws.acc, want); if (ws.room) all(ws.room, { t: 'player', ...card(ws) }, ws); send(ws, { t: 'name', name: ws.acc.name, bad: !want ? 'PICK A DIFFERENT NAME' : ok ? '' : 'THAT NAME IS TAKEN' }); }
+    else if (!ws.room) return;
     else if (d.t === 'hear') ws.hear = d.on === true;
     else if (d.t === 'pose') { const p = pose(d.p); if (p) { ws.p = p; ws.place = code(d.a, 12); all(ws.room, { t: 'pose', id: ws.id, p, a: ws.place }, ws); } }
     else {
@@ -46,3 +74,4 @@ setInterval(() => { for (const c of wss.clients) c.budget = 60; }, 1000);
 setInterval(() => { for (const r of rooms.values()) r.arena.tick(.25); }, 250);
 setInterval(() => { for (const c of wss.clients) { if (!c.alive) { c.terminate(); continue; } c.alive = false; c.ping(); } }, 20000);
 server.listen(PORT, () => console.log('Grubby VR running on port ' + PORT));
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, async () => { bank.busy = false; await bank.flush(); process.exit(0); });          // a new version is starting: write everything down first

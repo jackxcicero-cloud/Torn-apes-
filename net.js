@@ -10,29 +10,41 @@ class Net {
   }
   open() {
     this.state = 'CONNECTING'; const ws = this.ws = new WebSocket(this.url); ws.binaryType = 'arraybuffer';
-    ws.onopen = () => this.join(this.want); ws.onmessage = e => { try { if (typeof e.data !== 'string') return this.g.voice.got(e.data); this.got(JSON.parse(e.data)); } catch (x) { console.error(x); } };
+    ws.onopen = () => this.say({ t: 'login', key: this.key(), ...this.g.profile }); ws.onmessage = e => { try { if (typeof e.data !== 'string') return this.g.voice.got(e.data); this.got(JSON.parse(e.data)); } catch (x) { console.error(x); } };
     ws.onclose = () => { this.drop(); if (this.g.mode?.heard) this.g.finish('LOST CONNECTION', 'TRY AGAIN'); this.state = 'RECONNECTING'; this.want = this.room || 'PUBLIC'; this.room = ''; setTimeout(() => this.open(), 4000); };
   }
   get on() { return this.ws && this.ws.readyState === 1; }
   get count() { return this.room ? this.others.size + 1 : 0; }
   say(d) { if (this.on) this.ws.send(JSON.stringify(d)); }
-  join(room) { this.want = room; if (!this.on) return false; this.note = 'JOINING...'; this.say({ t: 'join', room, ...this.g.profile }); return true; }
+  /* Your account: a long random key this headset made up and keeps. The game logs in with it by itself. */
+  key() { let k; try { k = localStorage.grubbyKey; } catch (e) { /* private browsing */ } if (!/^[0-9a-f]{64}$/.test(k || '')) { k = this.mine || [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.grubbyKey = k; } catch (e) { /* only for this visit */ } } return this.mine = k; }
+  account(d) {
+    const g = this.g, S = g.store, was = this.ban; this.role = d.role; this.guest = d.guest; this.quiet = d.quiet; this.ban = d.ban; const v = d.save;
+    if (v && (d.linked || v.at > (S.at || 0))) { if (d.linked) for (const k of Object.keys(S)) if (/^(tvall|escaped|found|night|ch|best_.*)$/.test(k)) delete S[k]; const old = { ...S }; Object.assign(S, v.n); if (!d.linked) for (const k of ['tvall', 'escaped', 'night']) if (old[k] > (S[k] || 0)) S[k] = old[k]; g.profile.color = v.color; g.profile.hats = v.hats; }          // you played somewhere else since: bring it here
+    this.name(d.name); g.changed(true); g.save(); if (d.ban) { this.drop(); this.room = ''; this.state = 'BANNED'; this.note = ''; if (!was) g.say('YOU ARE BANNED ' + this.until(), 6); } else if (!this.room || d.linked) { if (d.linked) { this.drop(); this.room = ''; } this.join(this.want || 'PUBLIC'); }
+  }
+  until() { const u = this.ban?.until; return u ? 'FOR ' + Math.max(1, Math.ceil((u - Date.now()) / 36e5)) + ' MORE HOURS' : 'FOREVER'; }
+  send() { const S = this.g.store, s = { at: S.at || 0, color: this.g.profile.color, hats: this.g.profile.hats }; for (const k in S) if (/^(tvall|escaped|found|night|ch|best_.*)$/.test(k) && Number.isFinite(+S[k])) s[k] = +S[k]; this.say({ t: 'save', s }); }
+  join(room) { this.want = room; if (!this.on || this.ban) return false; this.note = 'JOINING...'; this.say({ t: 'join', room, ...this.g.profile }); return true; }
   update() { this.say({ t: 'profile', ...this.g.profile }); }
   drop() { for (const id of [...this.others.keys()]) this.left(id); }
   left(id) { const o = this.others.get(id); if (o) { this.g.voice.drop(o); o.giant?.root.removeFromParent(); o.ape.root.removeFromParent(); o.tag.mesh.removeFromParent(); o.ape.mats.forEach(m => m.dispose()); o.tag.mesh.material.map.dispose(); this.others.delete(id); } }
   got(d) {
     if (d.t === 'welcome') { this.drop(); this.id = d.id; this.room = d.room; this.state = 'ONLINE'; this.note = ''; this.name(d.name); d.players.forEach(p => this.player(p)); this.g.voice.hear(); }
-    else if (d.t === 'full') this.note = d.room + ' IS FULL'; else if (d.t === 'player') this.player(d); else if (d.t === 'left') this.left(d.id); else if (d.t === 'name') this.name(d.name); else if (d.t === 'arena' || d.t === 'bots') this.g.mode?.heard?.(d);
+    else if (d.t === 'account') this.account(d); else if (d.t === 'did' || d.t === 'list') this.g.mods.got(d); else if (d.t === 'code') this.g.computer.msg = d.text; else if (d.t === 'link') this.link = d.code; else if (d.t === 'role') { this.role = d.role; this.g.say(d.role ? 'YOU ARE A MOD NOW! PRESS X ON YOUR LEFT HAND' : 'YOU ARE NOT A MOD ANYMORE', 5); }
+    else if (d.t === 'hush') { this.quiet = d.on; this.g.say(d.on ? 'A MOD MUTED YOU' : 'YOU CAN TALK AGAIN', 4); } else if (d.t === 'shut') this.note = 'YOU WERE KICKED FROM ' + d.room;
+    else if (d.t === 'out') { this.drop(); this.room = ''; if (this.g.mode?.heard) this.g.finish(d.why === 'ban' ? 'YOU WERE BANNED' : 'YOU WERE KICKED', ''); if (d.why === 'ban') { this.ban = { until: d.until }; this.role = ''; this.state = 'BANNED'; this.g.say('YOU ARE BANNED ' + this.until(), 6); } else { this.note = 'YOU WERE KICKED. PICK ANOTHER SERVER'; this.g.say('YOU WERE KICKED', 5); } }
+    else if (d.t === 'full') this.note = d.room + ' IS FULL'; else if (d.t === 'player') this.player(d); else if (d.t === 'left') this.left(d.id); else if (d.t === 'name') { this.name(d.name); if (d.bad) this.g.computer.msg = d.bad; } else if (d.t === 'arena' || d.t === 'bots') this.g.mode?.heard?.(d);
     else if (d.t === 'pose') { const o = this.others.get(d.id); if (o) { o.to = d.p; o.area = d.a; if (!o.now) o.now = d.p.slice(); } }
   }
   name(n) { if (n && n !== this.g.profile.name) { this.g.profile.name = n; this.g.save(); } }
   player(p) {
     let o = this.others.get(p.id);
     if (!o) { o = { ape: new Ape(this.g.tpl.ape), tag: panel(.7, .16, 512) }; o.ape.order(3); o.ape.root.visible = o.tag.mesh.visible = false; this.g.scene.add(o.ape.root, o.tag.mesh); this.others.set(p.id, o); }
-    o.name = p.name; this.g.dress(o.ape, p); o.tag.draw(p.name, (c, w, h) => { c.font = '900 84px "Courier New",monospace'; c.lineWidth = 14; c.strokeStyle = '#000a'; c.strokeText(p.name, w / 2, h / 2); c.fillStyle = '#fff'; c.fillText(p.name, w / 2, h / 2); });
+    o.name = p.name; o.role = p.role; o.quiet = p.quiet; this.g.dress(o.ape, p); o.tag.draw(p.name + p.role, (c, w, h) => { c.font = '900 84px "Courier New",monospace'; c.lineWidth = 14; c.strokeStyle = '#000a'; c.strokeText(p.name, w / 2, h / 2); c.fillStyle = p.role === 'owner' ? '#ffd24a' : p.role === 'mod' ? '#8dffb5' : '#fff'; c.fillText(p.name, w / 2, h / 2); });
   }
   tick(dt) {
-    const g = this.g; this.sent += dt;
+    const g = this.g; this.sent += dt; if (this.wait > 0 && (this.wait -= dt) <= 0) { if (this.on && this.role !== undefined && !this.ban) this.send(); }
     if (this.room && this.sent > .08) { this.sent = 0; const r = v => Math.round(v * 1000) / 1000, a = [], add = (p, q) => a.push(r(p.x), r(p.y), r(p.z), r(q.x), r(q.y), r(q.z), r(q.w)); add(g.head, g.cam.getWorldQuaternion(Q())); g.handPose.forEach(h => add(h.p, h.q)); this.say({ t: 'pose', p: a, a: g.place_() }); }
     for (const [id, o] of this.others) {                    // you see friends who are in the same place as you
       const show = o.ape.root.visible = o.tag.mesh.visible = !!o.now && o.area === g.place_() && o.area !== 'AWAY' && !g.mode?.hides?.(id); const big = g.mode?.monster === id && !!o.now && o.area === g.place_(); if (o.giant) o.giant.root.visible = big; if (!show && !big) continue;
