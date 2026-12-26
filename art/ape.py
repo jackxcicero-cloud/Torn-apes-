@@ -1,4 +1,4 @@
-"""Sculpts, textures and rigs the cute player ape. usage: python ape.py OUTDIR PREVIEW.png [tank|bones|stuffy|gloop|bolt]   (other bodies: looks.py)
+"""Sculpts, textures and rigs the cute player ape. usage: python ape.py OUTDIR PREVIEW.png [fused|tank|bones|stuffy|gloop|bolt]   (other bodies: looks.py)
 The body is one smooth sculpt (blended volumes, not separate shapes). Eyes sit at z=0, facing -Y."""
 import bpy, sys, os, math, numpy as np, cv2
 from types import SimpleNamespace

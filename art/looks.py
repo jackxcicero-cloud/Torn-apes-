@@ -176,4 +176,46 @@ class Bolt(Look):                                       # rusty wind-up tin toy
         for q in(1,-1): E.torus((q*.066,.385,-.42),.050,.015,BR,'spine',(math.pi/2,0,0))
         for z in(-.295,-.60):
             for k in range(14): a=k/14*math.tau; E.sph((math.sin(a)*.181,.045+math.cos(a)*.181,z),.0066,BR,'spine')
-LOOKS=dict(tank=Tank,bones=Bones,stuffy=Stuffy,gloop=Gloop,bolt=Bolt)
+class Fused(Look):                                      # the orange ape and the teddy in one
+    fur=.0045; tris=12500
+    def shape(s,E):
+        U,D,ell,cap=E.U,E.D,E.ell,E.cap
+        f=ell((0,.05,-.33),(.172,.140,.15)); f=U(f,ell((0,.025,-.51),(.212,.188,.190)),.12); f=U(f,cap((.02,.05,-.16),(.17,.045,-.235),.088,.076),.09); f=U(f,cap((0,.04,-.22),(0,.02,-.06),.105,.105),.07); f=U(f,ell((.105,-.045,-.685),(.080,.100,.074)),.02)
+        g=ell((0,.025,.035),(.170,.150,.150)); g=U(g,ell((.086,-.058,-.045),(.074,.066,.060)),.06); g=U(g,ell((0,-.112,-.052),(.086,.060,.052)),.04); g=U(g,ell((0,-.085,-.098),(.070,.064,.036)),.04)
+        g=U(g,cap((.030,-.118,.082),(.084,-.098,.086),.016,.013),.035); g=U(g,ell((.180,.030,.045),(.034,.064,.066)),.018); g=D(g,ell((.212,.004,.045),(.024,.042,.044)),.014)
+        g=D(g,ell((.058,-.128,.026),(.038,.030,.040)),.012); g=D(g,ell((.014,-.174,-.030),(.007,.012,.005)),.006)
+        Z=E.Z-4.5*E.X*E.X; g=D(g,(np.sqrt((E.X/.098)**2+((E.Y+.150)/.070)**2+((Z+.090)/.0125)**2)-1)*.0125,.006)
+        for a,b,r in (((0,.0,.17),(0,-.045,.240),.028),((.012,.03,.17),(.044,.015,.234),.024),((0,.06,.165),(0,.07,.228),.024)): g=U(g,cap(a,b,r,.005),.02)
+        f=U(f,g,.045); f=U(f,ell((.21,.04,-.235),(.080,.076,.080)),.05); f=U(f,cap(E.SH,E.EL,.064,.056),.05); f=U(f,cap(E.EL,E.WR,.058,.056),.04)
+        return hand(E,f,1.2,1.18,.014)
+    def jaw(s,P): return (P[:,2]<-.090+4.5*P[:,0]**2)&(np.abs(P[:,0])<.095)&(P[:,2]>-.15)&(P[:,1]<-.02)
+    def paint(s,E,x,y,z):
+        ax=np.abs(x); w=wob(x,y,z); CR='f3dcb8'; c=base(x,'b86c34'); c=mix(c,'8a4a22',sm(.03,.16,y)*.6); c=mix(c,'d18c4a',w*.3)
+        belly=sm(1.03,.94,ring(x,z,0,-.51,.140,.150))*sm(.0,-.05,y); heart=np.minimum(ring(ax,z,.058,.034,.070,.074),ring(x,z,0,-.055,.118,.078)); face=sm(1.05,.97,heart)*sm(-.02,-.06,y); ear=sm(1.05,.9,np.sqrt(((y-.004)/.042)**2+((z-.045)/.045)**2))*sm(.186,.190,ax)*(ax<.25)*(z>-.06); bare=sm(.715,.735,ax+.006*np.sin(z*90+y*60)); sole=sm(1.05,.92,ring(ax,z,.112,-.685,.050,.047))*sm(-.09,-.11,y)
+        for m in(belly,face,bare,sole): c=mix(c,CR,m)
+        c=mix(c,'f0b49a',ear); c=mix(c,'f08f86',sm(.030,.010,np.sqrt((ax-.112)**2+(z+.018)**2))*face*.7); c=mix(c,'a8795a',sm(.052,.040,np.sqrt((ax-.058)**2+(z-.026)**2))*face*.6)
+        seam=np.maximum(sm(.004,.0015,ax)*(1-face)*(z<.15),sm(.0045,.0015,np.abs(ax-.285))*(z<-.05)*(y>-.2)); c=mix(c,'5a2c14',seam*.9)
+        mouth=sm(1.15,.95,np.sqrt((x/.098)**2+((z+.090-4.5*x*x)/.0135)**2))*sm(-.05,-.07,y); c=mix(c,'3a0f1c',mouth)
+        arm=sm(-.004,.004,(x-.385)+.012*np.sin(z*60))*sm(.004,-.004,(x-.60)+.01*np.sin(y*70)); c=mix(c,'4f86a8',arm)
+        pat=(np.abs(x+.118)<.040)&(np.abs(z+.345)<.044)&(y<.02); plaid=(np.abs((x*46)%1-.5)<.13)|(np.abs((z*46)%1-.5)<.13); c=mix(c,'c8433c',pat*1.); c=mix(c,'f1d25a',(pat&plaid)*1.)
+        c=mix(c,'fffaf0',sm(1.15,.85,ring(x+.25*(z+.42),z,.152,-.42,.013,.060))*sm(.0,-.05,y)); return c,np.clip(1-mouth-.6*np.maximum(np.maximum(face,belly),bare)-pat*.5,0,1)
+    def parts(s,E):
+        V=E.V; RED,ZIP,NS,FL,WH=E.smat('b2','b5202c',.15),E.smat('zip','c9ced6',.2),E.smat('nose','4a2733',.25),E.smat('fluff','fffaf0',.95),E.smat('eye','fbf8f0',.1)
+        e=V((-.058,-.108,.026)); d=V((.10,-1,0)).normalized(); E.sph(e,.0425,WH,'head',(1,1,1.08)); E.sph(e+d*.022,.0290,E.PU,'head',(1,1,1.1)); E.sph(e+d*.047+V((-.0095,-.001,.012)),.0068,E.CL,'head'); E.sph(e+d*.047+V((.009,0,-.010)),.0032,E.CL,'head')
+        d=V((.20,-1,.03)).normalized(); e=V((.061,-.146,.026)); R=.041; r=d.to_track_quat('Z','Y'); E.disc(e,R,.011,RED,'head',r); E.torus(e+d*.0055,R*.86,R*.12,RED,'head',r)
+        for a in((-1,-1),(1,-1)): u=r@V((a[0]*R*.32,a[1]*R*.32,0)); E.spike(e+d*.009-u,e+d*.009+u,.0034,E.TH,'head',tuple(d*.004)); E.spike(e+d*.009+u,e+d*.009-u,.0034,E.TH,'head',tuple(d*.004))
+        for k in range(-7,8):
+            u=k*.0118; zz=-.090+4.5*u*u
+            for o,b in((.0125,'head'),(-.0125,'jaw')):
+                h=E.ray((u,-.6,zz+o),(0,1,0))
+                if h: E.box(h+V((0,-.002,-o*.25)),(.0034,.0042,.0060),ZIP,b)
+        h=E.ray((.098,-.6,-.052),(0,1,0)); h and (E.torus(h+V((0,-.006,0)),.011,.0028,ZIP,'head',(math.pi/2,0,0)),E.box(h+V((.001,-.007,-.026)),(.0065,.002,.015),ZIP,'head'))
+        for k in range(6): zz=-.372-k*.019; h=E.ray((.152-.25*(zz+.42),-.6,zz),(0,1,0)); h and E.sph(h,.016-.0012*abs(k-2.5),FL,'spine',(1,.9,1))
+        def st(x,z,al,ac,b='spine'): h=E.ray((x,-.6,z),(0,1,0)); h and E.stitch(h,al,ac,(0,-1,0),.010,b)
+        for k in range(7): u=-.155+k*.0123; st(u,-.301,(1,0,0),(0,0,1)); st(u,-.389,(1,0,0),(0,0,1))
+        for k in range(6): zz=-.312-k*.013; st(-.078,zz,(0,0,1),(1,0,0)); st(-.158,zz,(0,0,1),(1,0,0))
+        for xx,b in((.385,'upperL'),(.60,'foreL')):
+            for i in range(14):
+                a=i/14*math.tau; n=V((0,math.cos(a),math.sin(a))); h=E.ray(V((xx,.05,-.25))+n*.2,-n)
+                if h: h.x=xx-(.012*math.sin(h.z*60) if xx<.5 else .01*math.sin(h.y*70)); E.stitch(h,n,(1,0,0),n,.013,b)
+LOOKS=dict(fused=Fused,tank=Tank,bones=Bones,stuffy=Stuffy,gloop=Gloop,bolt=Bolt)
