@@ -5,7 +5,7 @@ class Net {
   constructor(g) { this.g = g; this.others = new Map(); this.state = 'OFFLINE'; this.room = ''; this.sent = 0; this.find(); }
   async find() {
     const at = (SERVER || location.origin).replace(/\/$/, '');
-    try { const r = await fetch(at + '/health'); if ((await r.json()).game !== 'torn-apes') throw 0; this.url = at.replace(/^http/, 'ws'); } catch (e) { this.state = 'OFFLINE'; return; }
+    try { const r = await fetch(at + '/health'); if ((await r.json()).game !== 'torn-apes') throw 0; this.url = at.replace(/^http/, 'ws'); } catch (e) { this.state = 'OFFLINE'; if (!location.host.endsWith('github.io')) setTimeout(() => this.find(), 5000); return; }          // the server may still be waking up: keep trying
     this.want = 'PUBLIC'; this.open();
   }
   open() {

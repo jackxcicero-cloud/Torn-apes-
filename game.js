@@ -9,6 +9,8 @@ const MILK = ['milka', 'milkb', 'milkc', 'milkd', 'milke'];              // the 
 const MISSING = [['THE CANDY MAN', 'LAST SEEN: A WHITE VAN'], ['THE BUTCHER', 'LAST SEEN: BEHIND YOU'], ['THE TEACHER', 'LAST SEEN: 1959'], ['THE MONSTER', 'LAST SEEN: YOUR CLOSET'], ['THE CLOWN', 'LAST SEEN: WITH YOUR EAR']];
 const LOBBY_START = V(0, .8, 3.4);
 
+/* Every picture that is in the headset's memory right now. Letting one go is always safe: it comes back by itself if something still shows it. */
+const ONCARD = new Set(); { const P = T.Texture.prototype, on = P.addEventListener, off = P.dispose; P.addEventListener = function (k, f) { if (k === 'dispose' && !this.isRenderTargetTexture) ONCARD.add(this); return on.call(this, k, f); }; P.dispose = function () { ONCARD.delete(this); return off.call(this); }; }
 AFRAME.registerComponent('torn-apes', {
   init() {
     this.scene = this.el.object3D; this.rig = document.getElementById('rig').object3D; this.cam = document.getElementById('cam').object3D; this.info = document.getElementById('info');
@@ -27,7 +29,7 @@ AFRAME.registerComponent('torn-apes', {
 
   /* ---------- loading ---------- */
   async load() {
-    const gl = new T.GLTFLoader(), A = 'assets/', J = u => fetch(A + u).then(r => { if (!r.ok) throw Error(u); return r.json(); }); this.tl = new T.TextureLoader(); this.tex = {}; this.areas = {}; this.pm = new T.PMREMGenerator(this.el.renderer);
+    const gl = new T.GLTFLoader(), A = 'assets/', J = u => fetch(A + u).then(r => { if (!r.ok) throw Error(u); return r.json(); }); this.tl = new T.TextureLoader(); this.tex = {}; this.areas = {}; this.pm = new T.PMREMGenerator(this.el.renderer); const size = this.pm._setSize.bind(this.pm); this.pm._setSize = () => size(64);          // small reflections: 90 full-size ones filled a headset's memory
     let n = 0; const count = p => p.then(v => { this.info.textContent = `Loading… ${Math.round(++n / 66 * 100)}%`; return v; }), g = u => count(gl.loadAsync(A + u)), names = ['lobby', 'play', 'house', 'candy', 'basement', 'school', 'carnival', 'den', 'sitcom', 'street', 'bedroom', 'station', 'plant', 'forest', 'morgue', 'steve'];
     const [ape, mon, hats, lite, man, tg, th, tn, tea, tt, tm, clo, tc, tcn, hos, hc, hn, cast, fless, halv, miss, gor, torn, nur, nup, nun, sof, , ...rest] = await Promise.all([g('ape.glb'), g('monster.glb'), g('cosmetics.glb'), g('ape_lite.glb'), g('man.glb'), ...['gore', 'happy', 'normal'].map(k => this.tl.loadAsync(A + 'man_' + k + '.jpg')), g('teacher.glb'), ...['teach', 'normal'].map(k => this.tl.loadAsync(A + 'teacher_' + k + '.jpg')), g('clown.glb'), ...['paint', 'normal'].map(k => this.tl.loadAsync(A + 'clown_' + k + '.jpg')), g('host.glb'), ...['paint', 'normal'].map(k => this.tl.loadAsync(A + 'host_' + k + '.jpg')), g('cast.glb'), g('faceless.glb'), g('halves.glb'), this.tl.loadAsync(A + 'missing.jpg'), g('gore.glb'), g('torn.glb'), g('nurse.glb'), ...['paint', 'normal'].map(k => this.tl.loadAsync(A + 'nurse_' + k + '.jpg')), g('soft.glb'), count(this.sound.voices().catch(() => {})), ...names.flatMap(a => [g(a + '.glb'), count(J(a + '.json')), count(this.tl.loadAsync(A + a + '_light.jpg'))]), count(document.fonts.ready)]);
     this.tpl = { ape: ape.scene, monster: mon.scene, lite: lite.scene, man: man.scene, teacher: tea.scene, clown: clo.scene, host: hos.scene, cast: cast.scene, faceless: fless.scene, halves: halv.scene, gore: gor.scene, torn: torn.scene, nurse: nur.scene, soft: sof.scene }; this.gore = new Gore(this); this.loose_ = new Loose(this); this.senses = new Senses(this); for (const t of [tg, th, tn, tt, tm, tc, tcn, hc, hn, nup, nun]) { t.flipY = false; t.anisotropy = 4; } nup.colorSpace = hc.colorSpace = tc.colorSpace = tt.colorSpace = tg.colorSpace = th.colorSpace = T.SRGBColorSpace; this.manTex = { gore: tg, happy: th, normal: tn }; this.teacherTex = { teach: tt, normal: tm }; this.clownTex = { paint: tc, normal: tcn }; this.hostTex = { paint: hc, normal: hn }; this.nurseTex = { paint: nup, normal: nun }; this.missing = miss.image; this.hats = {}; for (const h in HATS) this.hats[h] = hats.scene.getObjectByName(h); this.monitor = new Monitor(this); this.monitor.fit(this.hats.computer); this.buildMilk(hats.scene, miss.image);
@@ -59,7 +61,13 @@ AFRAME.registerComponent('torn-apes', {
     await Promise.all(jobs); if (name === 'play') { const w = make('white', true); group.traverse(o => { if (o.material?.vertexColors) { o.material.map = w.map; o.material.normalMap = w.normalMap; o.material.roughness = .6; o.material.needsUpdate = true; A.lit.push(o.material); } }); slice(group, 14, [2.42, 4.92]); } this.bright(A, TUNE.brightness[name]);
     // light probes: photograph the room from a few spots so characters are lit by the place they stand in
     const tmp = new T.Scene(); tmp.background = new T.Color(0x020304); tmp.add(group); A.probes = probes.map(([x, z]) => { group.position.set(-x, -1.3, -z); group.updateMatrixWorld(true); return { p: V(x, 0, z), t: this.pm.fromScene(tmp, .03, .05, 40).texture }; });
-    group.position.set(0, 0, 0); group.updateMatrixWorld(true); group.visible = false; this.scene.add(group);
+    group.position.set(0, 0, 0); group.updateMatrixWorld(true); group.visible = false; this.scene.add(group); A.pics = new Set([light]); group.traverse(o => { if (o.isMesh) for (const k of ['map', 'normalMap']) if (o.material[k]) A.pics.add(o.material[k]); }); A.pics.forEach(t => t.dispose()); A.idle = 0;
+  },
+  /* Only the place you are in stays in the headset's memory. The others are let go a few seconds after you leave and come back when you return. */
+  sweep() { const keep = this.areas.lobby.pics; for (const t of [...ONCARD]) if (!keep.has(t)) t.dispose(); },          // a mode is over: clear out its signs, screens and skins
+  trim(dt) {
+    if ((this.trimT = (this.trimT || 0) + dt) < 1) return; const d = this.trimT, L = Object.values(this.areas); this.trimT = 0; const keep = new Set(), gone = []; for (const A of L) { A.idle = A.group.visible ? 0 : A.idle + d; if (A.idle < 8) { if (A.group.visible || A.held) { A.held = true; A.pics.forEach(t => keep.add(t)); } } else if (A.held) { A.held = false; gone.push(A); } }
+    for (const A of gone) A.pics.forEach(t => { if (!keep.has(t)) t.dispose(); });
   },
   bright(A, k) { for (const m of A.lit) m.lightMapIntensity = Math.PI * 2 * k; },
   glowEyes(a) { for (const m of a.mats) if (m.name === 'pupil') { m.emissive.set(0xff1505); m.emissiveIntensity = 3; } },
@@ -97,7 +105,7 @@ AFRAME.registerComponent('torn-apes', {
   },
   interact(o) { const s = { ...o, area: this.areaName }; this.things.add(s); return () => this.things.delete(s); },
   goLobby() { this.enter('lobby', LOBBY_START, 0); this.sound.setHum(.25); },
-  finish(a, b) { if (!this.mode) return; const m = this.mode; this.mode = null; m.stop(); this.hud(''); this.sign(a, b || 'PICK A PORTAL'); this.goLobby(); this.fadeOut = 1; this.say(a + (b ? '. ' + b : ''), 5); },
+  finish(a, b) { if (!this.mode) return; const m = this.mode; this.mode = null; m.stop(); this.hud(''); this.sign(a, b || 'PICK A PORTAL'); this.goLobby(); this.sweep(); this.fadeOut = 1; this.say(a + (b ? '. ' + b : ''), 5); },
   launch(M) { this.told = false; this.modeT = 0; const m = this.mode = new M(this); this.sound.setHum(1); this.hud(''); m.start(); this.fadeOut = 1; },
 
   /* ---------- mirrors ---------- */
@@ -113,10 +121,8 @@ AFRAME.registerComponent('torn-apes', {
   },
 
   /* ---------- places ---------- */
-  /* a headset has little memory: rooms you left give their pictures back until you return */
-  rest(A) { A.group.traverse(o => { const m = o.material; if (o.isMesh && m) for (const q of [].concat(m)) if (q.lightMap) q.lightMap.dispose(); }); },
   enter(name, at, yaw, asMonster) {
-    for (const k in this.areas) { this.areas[k].group.visible = k === name; if (k !== name && k !== 'lobby' && k === this.areaName) this.rest(this.areas[k]); } const A = this.area = this.areas[name]; this.areaName = name; World.boxes = A.boxes; World.ceiling = A.ceiling; this.limit = name === 'lobby' ? 58 : name === 'candy' ? 40 : name === 'forest' ? 80 : name === 'morgue' ? 25 : name === 'play' ? 37 : name === 'plant' ? 24 : 21; this.scene.fog = name === 'forest' ? new T.Fog(0x0c1420, 2.5, 21) : null; this.speed = 1; this.scene.background = name === 'lobby' ? this.sky(this.night ? 'night' : 'day') : name === 'candy' ? this.sky('candy') : name === 'school' || name === 'carnival' || name === 'street' ? this.sky('night') : new T.Color(name === 'forest' ? 0x0c1420 : name === 'house' ? 0x0a1226 : 0x05070a);
+    for (const k in this.areas) { this.areas[k].group.visible = k === name; } const A = this.area = this.areas[name]; this.areaName = name; World.boxes = A.boxes; World.ceiling = A.ceiling; this.limit = name === 'lobby' ? 58 : name === 'candy' ? 40 : name === 'forest' ? 80 : name === 'morgue' ? 25 : name === 'play' ? 37 : name === 'plant' ? 24 : 21; this.scene.fog = name === 'forest' ? new T.Fog(0x0c1420, 2.5, 21) : null; this.speed = 1; this.scene.background = name === 'lobby' ? this.sky(this.night ? 'night' : 'day') : name === 'candy' ? this.sky('candy') : name === 'school' || name === 'carnival' || name === 'street' ? this.sky('night') : new T.Color(name === 'forest' ? 0x0c1420 : name === 'house' ? 0x0a1226 : 0x05070a);
     this.k = asMonster ? TUNE.monsterSize : 1; this.rig.scale.setScalar(this.k); const w = asMonster ? 'monster' : 'ape'; for (const k in this.bodies) { this.bodies[k].root.visible = k === w; this.twins[k].root.visible = k === w; } this.me = this.bodies[w]; this.twin = this.twins[w]; this.me.yaw = undefined;
     this.spawn = { at, yaw }; this.freeze = false; this.flicker = 0; this.black(0); this.place();
   },
@@ -163,7 +169,7 @@ AFRAME.registerComponent('torn-apes', {
     if (this.mode) { this.mode.tick(dt); const back = this.keys.KeyM || ['left', 'right'].some(k => this.raw[k]?.buttons.some((b, i) => (i === 5 || i > 11) && b.pressed)); this.hold = back ? (this.hold || 0) + dt : 0; if (this.mode) { if (this.hold > .25) this.say('KEEP HOLDING TO LEAVE...', .2); if (this.hold > 1.1) { this.hold = 0; this.finish('LEFT THE GAME', ''); } else if ((this.modeT = (this.modeT || 0) + dt) > 9 && !this.told && this.sayT < 0) { this.told = true; this.say(this.vr ? 'HOLD \u2261, B OR Y TO LEAVE' : 'PRESS L TO LEAVE', 3); } } }
     else if (this.areaName === 'forest') this.woods.forest(dt);
     else { this.time.value += dt; this.computer.tick(dt); for (const q of this.stands) q.spin.rotation.y += dt * .7; for (const q of this.gates) if (Math.abs(this.head.x - q.p.x) < 1.15 && this.head.z < q.p.z + .35 && this.head.z > q.p.z - .9 && this.head.y < 3.2) { this.sound.tone(null, 180, .3, .7, 'sine', 0, 700); this.launch(q.P.mode); break; } if (!this.mode) this.town.tick(dt); if (!this.mode) this.house.tick(dt); if (!this.mode) this.woods.tick(dt); }
-    this.memory.tick(dt); this.mods.tick(); this.net.tick(dt); this.voice.tick(dt); this.monitor.tick(dt); this.effects(dt);
+    this.trim(dt); this.memory.tick(dt); this.mods.tick(); this.net.tick(dt); this.voice.tick(dt); this.monitor.tick(dt); this.effects(dt);
   },
   effects(dt) {
     const T0 = performance.now() / 1000, f = 1 - this.flicker * .55 * (Math.sin(T0 * 31) * Math.sin(T0 * 13.7) > .25 ? 1 : 0); this.bright(this.area, TUNE.brightness[this.areaName] * f * this.boost * (this.night ? .16 : 1));
