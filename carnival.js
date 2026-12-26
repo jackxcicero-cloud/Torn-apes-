@@ -35,6 +35,7 @@ class Carnival extends Thrower {
   go(s) { this.state = s; this.st = 0; this.did = {}; }
   poof(p) { this.g.burst(p.clone().setY(1.2), [0xd6303c, 0xffd24a, 0x2f7fd0, 0xfff6ec, 0x2aa06a], 90, 2.6); this.g.sound.thud(p, 4, 900, .25); this.g.sound.tone(p, 300, .5, .3, 'sine', 0, 1400); }
   stand(n) { const [x, y] = [[1.5, .1], [0, .38], [0, -.22]][n], p = this.at(n, x, y, 0), q = this.at(n, x * .3, -2, 0); this.poof(this.f.p); this.f.put(p.x, p.z, face(p, q)); this.poof(p); }
+  calm() { return this.now !== undefined; }                 // playing at a booth
   soft(p) { if (this.now === undefined || p.y < .3) return false; const q = p.clone().applyMatrix4(this.B[this.now].clone().invert()); return Math.abs(q.x) < 2.2 && q.z > -.1 && q.z < 1.2; }
   play(i) {
     const g = this.g; if (this.state !== 'roam' && this.state !== 'intro') return; if (this.won[i]) return g.say('YOU ALREADY WON THIS ONE', 2); this.now = i; this.stand(i); this.f.speak(BOOTHS[i].say); g.say(BOOTHS[i].how, 4); g.sound.click(this.buttons[i].position); this.go('play'); this.draw(); this[['setToss', 'setWhack', 'setCups'][i]]();

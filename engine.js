@@ -5,12 +5,13 @@ const wpos = o => o.getWorldPosition(V());
 /* ---------- tweak these ---------- */
 const TUNE = {
   brightness: { lobby: 1.3, warehouse: 2.4, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3 },
-  jump: 1.15, maxJump: 6.5, gravity: 9.8, stickSpeed: 2.4,
+  jump: 1.9, keep: 1.2, maxJump: 8.5, hop: 1, gravity: 9.8,        // how hard a push throws you, the top speed, extra lift off the ground
+  arm: 1.5, unstick: 1, memory: .1, drag: 5, stickSpeed: 3.2,
   handRoll: 0.9,                                        // how far palms turn inward, in radians
   monsterSize: 1.75,
   survive: { wakes: 25, roam: 1.2, chase: 2.7, sees: 9 },
   beMonster: { runners: 20, seconds: 180, head: 8, apeSpeed: 3.0, reach: .6, chew: 2 },
-  freeCandy: { van: 4.5, sprint: 1.35, walk: 2.3, rush: 2.85, town: 2.95 },
+  freeCandy: { van: 4.5, sprint: 1.2, walk: 1.9, rush: 2.5, town: 2.5, door: 6 },
   nightSchool: { seconds: 360, walk: .85, check: 2.4, fooled: 6, notice: .8 },
   carnival: { gate: 11, chase: 2.2, top: 2.9 },
   lockDoors: { prep: 25, hour: 25, pick: 7, inside: 26, roam: 1.25, chase: 2.9 }
@@ -39,9 +40,9 @@ const World = {
   },
   sweep(from, to, r) {                                  // slide a small ball so it can't skip through walls
     const p = from.clone(), n = Math.max(1, Math.ceil(from.distanceTo(to) / (r * .7))), step = to.clone().sub(from).divideScalar(n);
-    let hit = false;
-    for (let i = 0; i < n; i++) { p.add(step); if (this.pushOut(p, r)) hit = true; }
-    return { p, hit };
+    let hit = false, end = false;                       // end: still touching when the move is over
+    for (let i = 0; i < n; i++) { p.add(step); end = this.pushOut(p, r); if (end) hit = true; }
+    return { p, hit, end };
   },
   clear(p, q, pad = 0, y = 1) {                         // is the straight line free of anything at height y?
     for (const { a, b } of this.boxes) {
@@ -78,8 +79,7 @@ const NAV = {
     [[0, 1], [0, 8], [1, 2], [1, 8], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 6]]),
   house: new Nav([[-2.6, .8], [.3, 1.2], [3, .4], [4.1, .4], [4.85, .4], [5.1, -1.4], [6.65, -2.2], [6.65, -3.6], [6.65, -4.9], [2.1, -5.95], [4.2, -5.4], [.6, -5.95], [-1.3, -5.2], [-1.55, -3.6], [-1.6, -2.3], [8.3, -1.5], [7.6, -5.9]],
     [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 10], [10, 9], [9, 11], [11, 12], [12, 13], [13, 14], [14, 0], [14, 1], [6, 15], [8, 16]]),
-  basement: new Nav([[0, .6], [3, 0], [4.15, 0], [5.2, .1], [5.2, 8.4], [4.15, 8.5], [3.1, 8.3], [1.6, 7.1], [-3.2, 7.2], [-4.15, 7.2], [-5.6, 7.2], [-8.3, 5.6], [-8.8, 4], [-8.8, 2.85], [-8.8, 1.9], [5.2, -3]],
-    [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13], [13, 14], [3, 15]]),
+  basement: new Nav([[0, -3.9], [0, -1], [0, 2.6], [0, 4.15], [0, 5.6], [0, 8], [0, 9.6], [0, 11.6], [-2.4, 0], [2.4, 0], [-2.4, -3.2], [2, -3.2]], [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [1, 8], [1, 9], [8, 10], [9, 11], [0, 10], [0, 11], [2, 8], [2, 9]]),
   carnival: new Nav([0, 1, 2, 3, 4, 5, 6, 7].map(i => [3.6 * Math.sin(i * Math.PI / 4), 3.6 * Math.cos(i * Math.PI / 4)]).concat([[0, 6.6], [2.4, 6.2], [-5.4, 0], [5.4, 0], [0, -5]]), [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 0], [0, 8], [0, 9], [1, 9], [8, 9], [6, 10], [2, 11], [4, 12]]),
   lobby: new Nav([[24.2, 29.2], [24.2, 22], [10, 21.8], [-.6, 21.6], [-.6, 17.4], [-.6, 14.4], [-.6, 11], [-.6, 7.6], [0, 3], [-20, 21.8], [36, 21.8]], [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [3, 9], [1, 10]])
 };

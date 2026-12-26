@@ -31,7 +31,7 @@ AFRAME.registerComponent('torn-apes', {
     let n = 0; const count = p => p.then(v => { this.info.textContent = `Loading… ${Math.round(++n / 32 * 100)}%`; return v; }), g = u => count(gl.loadAsync(A + u)), names = ['lobby', 'warehouse', 'house', 'candy', 'basement', 'school', 'carnival'];
     const [ape, mon, hats, lite, man, tg, th, tn, tea, tt, tm, clo, tc, tcn, miss, , ...rest] = await Promise.all([g('ape.glb'), g('monster.glb'), g('cosmetics.glb'), g('ape_lite.glb'), g('man.glb'), ...['gore', 'happy', 'normal'].map(k => this.tl.loadAsync(A + 'man_' + k + '.jpg')), g('teacher.glb'), ...['teach', 'normal'].map(k => this.tl.loadAsync(A + 'teacher_' + k + '.jpg')), g('clown.glb'), ...['paint', 'normal'].map(k => this.tl.loadAsync(A + 'clown_' + k + '.jpg')), this.tl.loadAsync(A + 'missing.jpg'), count(this.sound.voices().catch(() => {})), ...names.flatMap(a => [g(a + '.glb'), count(J(a + '.json')), count(this.tl.loadAsync(A + a + '_light.jpg'))]), count(document.fonts.ready)]);
     this.tpl = { ape: ape.scene, monster: mon.scene, lite: lite.scene, man: man.scene, teacher: tea.scene, clown: clo.scene }; for (const t of [tg, th, tn, tt, tm, tc, tcn]) { t.flipY = false; t.anisotropy = 4; } tc.colorSpace = tt.colorSpace = tg.colorSpace = th.colorSpace = T.SRGBColorSpace; this.manTex = { gore: tg, happy: th, normal: tn }; this.teacherTex = { teach: tt, normal: tm }; this.clownTex = { paint: tc, normal: tcn }; this.hats = {}; for (const h in HATS) this.hats[h] = hats.scene.getObjectByName(h); this.buildMilk(hats.scene, miss.image);
-    const PROBES = { lobby: [[0, 3], [-6.5, 4], [0, -6], [7, 0], [13.6, 0], [0, 12.5]], warehouse: [[0, 0], [0, -11.5], [4.2, -12.2], [7.7, -4], [10.9, 2], [10.9, -10]], house: [[0, 0], [6.5, 2.4], [-1, -5], [5.6, -5.4]], candy: [[0, 0], [0, -20]], basement: [[0, 0], [5.2, 4], [0, 7], [-7, 6.5], [-8.8, 1]], school: [[0, 0], [-3, -2.6], [3, 2]], carnival: [[0, 5.5], [-5.8, -.6], [0, -4.8], [5.8, -.6]] };
+    const PROBES = { lobby: [[0, 3], [-6.5, 4], [0, -6], [7, 0], [13.6, 0], [0, 12.5]], warehouse: [[0, 0], [0, -11.5], [4.2, -12.2], [7.7, -4], [10.9, 2], [10.9, -10]], house: [[0, 0], [6.5, 2.4], [-1, -5], [5.6, -5.4]], candy: [[0, 0], [0, -20]], basement: [[0, 0], [0, -3.4], [0, 6], [0, 9], [0, 11.6]], school: [[0, 0], [-3, -2.6], [3, 2]], carnival: [[0, 5.5], [-5.8, -.6], [0, -4.8], [5.8, -.6]] };
     for (let i = 0; i < 7; i++) await this.addArea(names[i], rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2], PROBES[names[i]], [7.3, 4.2, 2.9, 12, 2.75, 3.3, 12][i]);
     const lamp = this.lamp = new T.SpotLight(0xfff0d8, 5, 14, .5, .8, 1.3); this.cam.add(lamp, lamp.target); lamp.position.set(.12, .12, 0); lamp.target.position.set(0, -.1, -1);
     this.bodies = { ape: new Ape(this.tpl.ape), monster: new Ape(this.tpl.monster, TUNE.monsterSize) }; this.bodies.ape.own = true; this.twins = { ape: new Ape(this.tpl.ape), monster: new Ape(this.tpl.monster, TUNE.monsterSize) }; this.mirror = new T.Group(); this.scene.add(this.mirror);
@@ -131,7 +131,7 @@ AFRAME.registerComponent('torn-apes', {
   place() {                                             // stand the headset on the spawn point, facing the right way
     const r = this.rig, { at, yaw } = this.spawn; r.position.set(0, 0, 0); r.rotation.set(0, 0, 0); r.updateMatrixWorld(true); const f = this.cam.getWorldDirection(V()).negate(); r.rotation.y = yaw - Math.atan2(-f.x, -f.z); r.updateMatrixWorld(true); const h = wpos(this.cam); r.position.set(at.x - h.x, at.y - h.y, at.z - h.z); r.updateMatrixWorld(true); this.loose(); this.vel.set(0, 0, 0); this.me.yaw = undefined; wpos(this.cam); this.head.copy(wpos(this.cam));
   },
-  loose() { this.hands.forEach(q => { q.last = null; q.touch = false; }); this.hist = []; this.wasHeld = false; },
+  loose() { this.hands.forEach(q => { q.last = null; q.touch = false; q.rel = null; q.since = 9; }); this.hist = []; this.strokes = []; this.lastHead = null; },
 
   /* ---------- small helpers for the modes ---------- */
   say(t, s) { this.sayT = s; this.msgP.draw(t, (c, w, h) => { c.font = '900 62px Impact,"Arial Black",sans-serif'; c.lineWidth = 12; c.strokeStyle = '#000'; c.strokeText(t, w / 2, h / 2, w - 30); c.fillStyle = '#ffe2a8'; c.fillText(t, w / 2, h / 2, w - 30); }); },
@@ -164,30 +164,44 @@ AFRAME.registerComponent('torn-apes', {
     if (this.bits) { const m = new T.Matrix4(); this.bits.forEach((b, i) => { b.t -= dt; b.v.y -= 7 * dt; b.p.addScaledVector(b.v, dt); if (b.p.y < .02) { b.p.y = .02; b.v.multiplyScalar(.4); } const s = b.s * Math.min(1, Math.max(0, b.t * 2)); m.makeScale(s, s, s).setPosition(b.p); this.pop.setMatrixAt(i, m); }); this.pop.count = this.bits.length; this.pop.instanceMatrix.needsUpdate = true; if (this.bits[0].t < 0) { this.bits = null; this.pop.count = 0; } }
     this.sound.listener(this.head, this.cam.getWorldDirection(V()).negate());
   },
-  /* Push off anything solid with your hands: while a hand grips a surface, your body moves instead of the hand. */
+  /* Hand walking. A hand that touches something solid stays put and your body moves instead. While you push, your speed is the
+     speed of your hands over the last tenth of a second times TUNE.jump, so a hard push off the floor throws you into the air.
+     Tapping the ground while already moving keeps the speed you had. */
   move(dt) {
-    const rig = this.rig, k = this.k, R = this.pad.right, before = rig.position.clone(), S = this.settings, HR = HAND_R * k, ARM = 1.1 * k, stick = p => p ? [p.axes[2] ?? p.axes[0] ?? 0] : [0];
+    const rig = this.rig, k = this.k, R = this.pad.right, before = rig.position.clone(), S = this.settings, HR = HAND_R * k, ARM = TUNE.arm * k, tall = Math.sqrt(k), stick = p => p ? [p.axes[2] ?? p.axes[0] ?? 0] : [0];
     const fwd = this.cam.getWorldDirection(V()).negate().setY(0).normalize(), right = fwd.clone().cross(UP), K = this.keys;
     const wx = this.vr ? 0 : (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0), wz = this.vr ? 0 : (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0), walk = V().addScaledVector(right, wx).addScaledVector(fwd, wz).clampLength(0, 1).multiplyScalar(TUNE.stickSpeed * this.speed * (k > 1 ? 1.4 : 1));
     const [rx] = stick(R), spin = a => { const h = wpos(this.cam); rig.position.sub(h).applyAxisAngle(UP, a).add(h); rig.rotation.y += a; rig.updateMatrixWorld(true); this.loose(); before.copy(rig.position); };
     if (S.smooth) { if (Math.abs(rx) > .2) spin(-rx * dt * S.turn * .55); } else { if (Math.abs(rx) > .7 && !this.snapped) { this.snapped = true; spin(-Math.sign(rx) * S.turn * Math.PI / 20); } if (Math.abs(rx) < .4) this.snapped = false; }
-    if (!this.hands.some(h => h.touch)) { this.vel.y -= TUNE.gravity * dt; rig.position.addScaledVector(this.vel, dt); }
-    rig.position.addScaledVector(walk, dt); rig.updateMatrixWorld(true); let push = V(), n = 0;
+    this.vel.y -= TUNE.gravity * dt; rig.position.addScaledVector(this.vel, dt);
+    rig.position.addScaledVector(walk, dt); rig.updateMatrixWorld(true); let push = V(), n = 0, m = 0; const pushed = V();
     if (this.vr) for (const h of this.hands) {
       if (!this.pad[h.side]) { h.last = null; h.touch = false; continue; }
       const head = wpos(this.cam), goal = wpos(h.el.object3D); goal.sub(head).clampLength(0, ARM).add(head);
       if (!h.last) h.last = World.sweep(head.clone().add(V(0, -.25 * k, 0)), goal, HR).p;
-      const probe = goal.clone(); probe.y -= 2 * TUNE.gravity * dt * dt; const s = World.sweep(h.last, probe, HR), was = h.touch; h.touch = s.hit && !this.mode?.soft?.(s.p);          // soft: a hand can rest here without moving the body
+      const probe = goal.clone(); probe.y -= 2 * TUNE.gravity * dt * dt; const s = World.sweep(h.last, probe, HR), was = h.touch; h.touch = s.end && !this.mode?.soft?.(s.p);          // soft: a hand can rest here without moving the body
       if (h.touch) { if (was) s.p.lerpVectors(h.last, s.p, .03); push.add(s.p).sub(goal); n++; if (!was) { const v = goal.distanceTo(h.last) / dt; this.sound.thud(s.p, Math.min(1, .15 + v * .15), k > 1 ? 200 : 500); this.buzz(h, Math.min(1, .2 + v * .1), 30); } }
+      h.since = h.touch ? 0 : (h.since ?? 9) + dt; const rel = goal.clone().sub(rig.position); h.move = h.rel ? h.rel.clone().sub(rel).clampLength(0, 5 * k * dt) : null; h.rel = rel;
       h.goal = goal; h.stick = s.p;
     }
-    if (n) rig.position.addScaledVector(push, 1 / n); rig.updateMatrixWorld(true); const head = wpos(this.cam); let ground = false;
-    for (let i = 0; i < 3; i++) for (const [o, r] of BODY) { const p = head.clone(); p.y += o * k; const q = p.clone(); if (World.pushOut(q, r * k)) { const d = q.sub(p); if (d.y > 1e-4) ground = true; if (d.y < -1e-4 && this.vel.y > 0) this.vel.y = 0; head.add(d); rig.position.add(d); if (!n) { const m = d.clone().normalize(), into = this.vel.dot(m); if (into < 0) this.vel.addScaledVector(m, -into); } } }
+    if (n) { rig.position.addScaledVector(push, 1 / n); this.vel.set(0, 0, 0); } rig.updateMatrixWorld(true); const head = wpos(this.cam); let ground = false;
+    if (this.lastHead && this.lastHead.distanceTo(head) > .08 * k) { const s = World.sweep(this.lastHead, head, BODY[0][1] * k); if (s.hit) { rig.position.add(s.p).sub(head); head.copy(s.p); } }          // never fast enough to skip through a wall
+    for (let i = 0; i < 3; i++) for (const [o, r] of BODY) { const p = head.clone(); p.y += o * k; const q = p.clone(); if (World.pushOut(q, r * k)) { const d = q.sub(p); if (d.y > 1e-4) ground = true; if (d.y < -1e-4 && this.vel.y > 0) this.vel.y = 0; head.add(d); rig.position.add(d); const m = d.clone().normalize(), into = this.vel.dot(m); if (into < 0) this.vel.addScaledVector(m, -into); } }
     if (Math.abs(head.x) > this.limit || Math.abs(head.z) > this.limit || head.y < -1) return this.place();
-    rig.updateMatrixWorld(true); const v = rig.position.clone().sub(before).divideScalar(dt); this.hist.push(v); if (this.hist.length > 6) this.hist.shift();
-    if (n) { this.vel.set(0, 0, 0); this.wasHeld = true; }
-    else { if (this.wasHeld) { this.wasHeld = false; const a = this.hist.reduce((p, q) => p.add(q), V()).divideScalar(this.hist.length).sub(walk); if (a.length() > .5) this.vel.copy(a.multiplyScalar(TUNE.jump).clampLength(0, TUNE.maxJump * Math.sqrt(k))); } if (ground) { const f = Math.exp(-5 * dt); this.vel.x *= f; this.vel.z *= f; if (K.Space && !this.vr) this.vel.y = 4; } }
-    for (const h of this.hands) if (h.goal) { const now = wpos(h.el.object3D); h.last = h.touch ? h.stick.clone() : World.sweep(h.last || head, now.sub(head).clampLength(0, ARM).add(head), HR).p; h.speed = h.pos.distanceTo(h.last) / dt; h.pos.copy(h.last); h.goal = null; }
+    rig.updateMatrixWorld(true); this.lastHead = head.clone(); const moved = rig.position.clone().sub(before), v = moved.clone().divideScalar(dt); this.hist.push({ d: moved.addScaledVector(walk, -dt), dt }); let span = this.hist.reduce((a, q) => a + q.dt, 0); while (this.hist.length > 2 && span - this.hist[0].dt > TUNE.memory) span -= this.hist.shift().dt;
+    const live = this.hands.filter(h => h.move && h.goal && h.since < (n ? .001 : .05)); live.forEach(h => { pushed.add(h.move); m++; });          // the hands doing the pushing, for a moment after they leave the ground too
+    if (m) { this.strokes.push({ d: pushed.divideScalar(m), dt }); let t = this.strokes.reduce((a, q) => a + q.dt, 0); while (this.strokes.length > 2 && t - this.strokes[0].dt > TUNE.memory) t -= this.strokes.shift().dt; } else this.strokes = [];
+    if (this.mode?.calm?.()) this.vel.set(0, Math.min(0, this.vel.y), 0);          // sitting down or reaching for something: hands do not throw you
+    else if (n || m) {
+      const a = this.hist.reduce((p, q) => p.add(q.d), V()).divideScalar(span), quick = Math.sqrt(this.speed);
+      const b = this.strokes.reduce((p, q) => p.add(q.d), V()).divideScalar(Math.max(.07, this.strokes.reduce((t, q) => t + q.dt, 0))).multiplyScalar(TUNE.jump * quick / tall); if (b.y > .4 && b.y > .7 * Math.hypot(b.x, b.z)) b.y *= TUNE.hop; a.multiplyScalar(TUNE.keep);
+      const go = !n || b.length() > a.length() ? b : a; if (go.length() > .35 && (n || (go.dot(this.vel) > 0 && go.length() > this.vel.length()))) this.vel.copy(go.clampLength(0, TUNE.maxJump * this.speed * tall));
+    } else if (ground) { const l = Math.hypot(this.vel.x, this.vel.z), f = l ? Math.max(0, l - TUNE.drag * dt) / l : 0; this.vel.x *= f; this.vel.z *= f; if (K.Space && !this.vr) this.vel.y = 4; }
+    for (const h of this.hands) if (h.goal) {
+      const now = wpos(h.el.object3D); now.sub(head).clampLength(0, ARM).add(head); h.last = h.touch ? h.stick.clone() : World.sweep(h.last || head, now, HR).p;
+      if (h.last.distanceTo(now) > TUNE.unstick * k) { const free = World.sweep(head, now, HR * .9); if (!free.hit) { h.last = now; h.touch = false; } }          // a hand left behind a corner comes back to you
+      h.speed = h.pos.distanceTo(h.last) / dt; h.pos.copy(h.last); h.goal = null;
+    }
     const fast = Math.max(Math.hypot(v.x, v.z), ...(this.vr ? this.hands.map(h => h.speed || 0) : [0])); this.motion += (Math.min(fast, 6) - this.motion) * Math.min(1, dt * 6); this.phase = walk.length() > .1 ? (this.phase || 0) + dt * 7 : 0;
   },
   pose(dt) {

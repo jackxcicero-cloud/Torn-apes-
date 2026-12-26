@@ -67,6 +67,7 @@ class NightSchool extends Thrower {
   once(k, at, fn) { if (this.dt0 >= at && !this.did[k]) { this.did[k] = true; fn(); } }
   get Q() { return this.quiz[this.q]; }
   get seated() { return flat(this.g.head).distanceTo(this.seat) < .62; }
+  calm() { return this.seated; }
   soft(p) { return this.seated && p.y > .3 && Math.abs(p.x - this.desk.x) < .75 && Math.abs(p.z - this.desk.z) < .5; }        // your own desk
   spot() { return this.Q.from < 0 ? this.key.mesh.position : this.papers[this.Q.from].mesh.position; }
   draw() {                                              // sheet, board and everyone's papers
