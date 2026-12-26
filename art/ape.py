@@ -45,7 +45,7 @@ FING=[[tuple(np.array(q)*[.97,1,1]) for q in F] for F in FING]
 THUMB=[(.775,-.035,-.262),(.812,-.082,-.270),(.848,-.108,-.284)]
 for F in FING+[THUMB]:
     q=U(cap(F[0],F[1],.0245,.0225),cap(F[1],F[2],.0225,.0200),.01); q=U(q,ell(F[1],(.0225,.0225,.0225)),.012); f=U(f,q,.012)
-if LOOK: f=LOOK.shape(SimpleNamespace(U=U,D=D,ell=ell,cap=cap,X=X,Y=Y,Z=Z,AX=AX,SH=SH,EL=EL,WR=WR,PALM=PALM,FING=FING,THUMB=THUMB)).astype(np.float32)
+if LOOK: f=LOOK.shape(SimpleNamespace(base=f,U=U,D=D,ell=ell,cap=cap,X=X,Y=Y,Z=Z,AX=AX,SH=SH,EL=EL,WR=WR,PALM=PALM,FING=FING,THUMB=THUMB)).astype(np.float32)
 f=np.concatenate([f[:0:-1][:0],f]) ; full=np.full((len(ax[0]),)+f.shape[1:],1.,np.float32)
 full[half]=f; nh=int((~half).sum()); src=np.clip(np.rint((np.abs(ax[0][~half])-Xs[0])/h).astype(int),0,len(Xs)-1); full[~half]=f[src]
 # hand-sculpted feel: lumpy, uneven surface

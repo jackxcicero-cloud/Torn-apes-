@@ -237,4 +237,25 @@ class Cast(Look):                                       # the TV family: plastic
         for q in(1,-1): e=V((q*.056,-.104,.034)); E.sph(e,.046,W,'head'); E.sph(e+V((0,-.0265,0)),.0225,IR,'head'); E.sph(e+V((0,-.0385,0)),.0115,E.PU,'head')
         for k in range(-6,7):
             u=k*.0132; t=6.5*u*u; yy=-.146+u*u*7.5; E.box((u,yy,-.0755+t),(.0060,.0045,.0115),TT,'head'); E.box((u,yy+.002,-.1010+t),(.0060,.0045,.0115),TT,'jaw')
-LOOKS=dict(cast=Cast,fused=Fused,tank=Tank,bones=Bones,stuffy=Stuffy,gloop=Gloop,bolt=Bolt)
+class Faceless(Look):                                   # somebody from a missing poster, after he was done with the face
+    fur=.006; rough=.5; tris=11000; lump=1.3
+    def shape(s,E):
+        U,D,ell,cap=E.U,E.D,E.ell,E.cap; f=E.base
+        f=D(f,ell((0,-.185,-.012),(.128,.098,.132)),.010)                                    # the face is simply not there any more
+        k=ell((0,-.060,.000),(.104,.078,.112)); k=U(k,cap((.040,-.118,.060),(.086,-.090,.052),.017,.013),.02); k=U(k,cap((.040,-.112,-.030),(.092,-.070,-.012),.015,.013),.018); k=U(k,ell((0,-.108,-.066),(.052,.034,.030)),.02)
+        k=D(k,ell((.047,-.140,.022),(.032,.050,.029)),.008); k=D(k,ell((.009,-.150,-.020),(.0085,.028,.015)),.005); f=U(f,k,.012)
+        for a,b in(((.020,-.118,.082),(.070,-.108,-.050)),((.075,-.098,.040),(.060,-.108,-.080)),((.095,-.075,.055),(.092,-.075,-.055))): f=U(f,cap(a,b,.0060,.0045),.006)      # strings of muscle
+        return D(f,ell((0,-.150,-.088),(.056,.060,.0110)),.006)
+    def jaw(s,P): return (P[:,2]<-.088)&(np.abs(P[:,0])<.088)&(P[:,2]>-.17)&(P[:,1]<-.015)
+    def paint(s,E,x,y,z):
+        ax=np.abs(x); w=wob(x,y,z); c=base(x,'5d4a3a'); c=mix(c,'3a2d25',w*.7); r=ring(x,z,0,-.012,.121,.126)+.05*np.sin(np.arctan2(z+.012,x)*9)+.035*np.sin(np.arctan2(z+.012,x)*23)
+        hurt=sm(1.05,.97,r)*sm(-.02,-.05,y); drip=.5+.5*np.sin(x*61+2*np.sin(x*23)); soak=sm(-.62,-.10,z+.16*drip-.10)*sm(.20,.10,ax)*sm(.05,-.02,y); c=mix(c,'3a0605',soak*.95); c=mix(c,'6e0d0a',soak*sm(.45,.9,w)*.8)
+        c=mix(c,'2a0303',sm(1.30,1.02,r)*sm(-.0,-.04,y)*.95); hnd=sm(.70,.78,ax); c=mix(c,'6b5a4e',hnd); c=mix(c,'470706',sm(.76,.90,ax)*(.6+.4*w))
+        st=np.abs(np.sin(ax*150+np.sin(z*60)*2.5+z*40)); m=mix(base(x,'8e1512'),'c23a2c',st*.6); m=mix(m,'e0b7a0',sm(.93,1.,st)*.55); m=mix(m,'4c0605',sm(.5,1,np.sin(x*47+z*31)*np.sin(z*53))*.7); bone=sm(.022,.004,np.abs(z-.063))*sm(.095,.05,ax)+sm(.02,.002,np.hypot(ax-.082,z+.018)); m=mix(m,'d8c3a2',np.clip(bone,0,1)*.65)
+        m=mix(m,'120102',sm(.036,.024,np.hypot(ax-.047,(z-.022)*1.1))); m=mix(m,'120102',sm(.013,.008,np.hypot(ax-.009,z+.020))); m=mix(m,'1a0203',sm(.014,.009,np.abs(z+.088))*sm(.062,.054,ax)); c=c*(1-hurt[:,None])+m*hurt[:,None]
+        return c,np.clip(1-hurt-.8*hnd-.5*soak,0,1)
+    def parts(s,E):
+        T=E.smat('tooth','d9c79a',.2)
+        for k in range(-4,5):
+            u=k*.0118; yy=-.128+u*u*9; E.box((u,yy,-.0745),(.0050,.0045,.0105),T,'head'); E.box((u,yy+.002,-.1010),(.0048,.0045,.0095),T,'jaw')
+LOOKS=dict(faceless=Faceless,cast=Cast,fused=Fused,tank=Tank,bones=Bones,stuffy=Stuffy,gloop=Gloop,bolt=Bolt)
