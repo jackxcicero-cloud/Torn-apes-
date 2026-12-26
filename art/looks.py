@@ -83,7 +83,7 @@ class Stuffy(Look):                                     # fat toy bear-ape with 
     fur=.0030; tris=11000
     def shape(s,E):
         U,D,ell,cap=E.U,E.D,E.ell,E.cap
-        f=ell((0,.03,-.48),(.222,.195,.235)); f=U(f,ell((0,.04,-.28),(.150,.130,.10)),.08); f=U(f,ell((.115,-.03,-.70),(.088,.105,.080)),.02)
+        f=ell((0,.03,-.48),(.250,.215,.240)); f=U(f,ell((0,.04,-.27),(.165,.135,.12)),.08); f=U(f,cap((0,.045,-.24),(0,.035,-.05),.115,.105),.05); f=U(f,ell((.125,-.05,-.70),(.092,.110,.082)),.02)
         g=ell((0,.025,.025),(.196,.150,.150)); g=U(g,ell((.092,-.052,-.045),(.088,.075,.066)),.05); g=U(g,ell((0,-.125,-.055),(.080,.050,.050)),.025)
         g=U(g,ell((.142,.035,.150),(.068,.034,.068)),.014); g=D(g,ell((.146,-.002,.154),(.044,.020,.044)),.012); Z=E.Z-3.2*E.X*E.X; m=np.sqrt((E.X/.118)**2+((E.Y+.150)/.075)**2+((Z+.092)/.0125)**2); g=D(g,(m-1)*.0125,.006)
         f=U(f,g,.03); f=U(f,cap(E.SH,E.EL,.078,.074),.03); f=U(f,cap(E.EL,E.WR,.074,.078),.05); f=U(f,ell((.795,.02,-.25),(.082,.078,.062)),.04)
@@ -92,11 +92,11 @@ class Stuffy(Look):                                     # fat toy bear-ape with 
     def jaw(s,P): return (P[:,2]<-.092+3.2*P[:,0]**2)&(np.abs(P[:,0])<.115)&(P[:,2]>-.15)&(P[:,1]<-.02)
     def paint(s,E,x,y,z):
         ax=np.abs(x); w=wob(x,y,z); c=base(x,'e58aa8'); c=mix(c,'f3a9c0',w*.5); c=mix(c,'c9688a',sm(.05,.18,y)*.45); snout=sm(1.08,.96,ring(x,z,0,-.055,.080,.052))*sm(-.10,-.12,y); CR='f8ead2'
-        belly=sm(1.03,.95,ring(x,z,0,-.50,.142,.150))*sm(.0,-.05,y); ear=sm(1.05,.9,ring(ax,z,.146,.154,.045,.045))*sm(.02,.0,y); paw=sm(1.05,.9,np.sqrt(((ax-.82)/.055)**2+((y-.02)/.05)**2))*sm(-.27,-.285,z)
+        belly=sm(1.03,.95,ring(x,z,0,-.50,.160,.160))*sm(.0,-.05,y); ear=sm(1.05,.9,ring(ax,z,.146,.154,.045,.045))*sm(.02,.0,y); paw=sm(1.05,.9,np.sqrt(((ax-.82)/.055)**2+((y-.02)/.05)**2))*sm(-.27,-.285,z)
         for m in(snout,belly,ear,paw): c=mix(c,CR,m)
-        sole=sm(1.05,.92,ring(ax,z,.120,-.70,.056,.052))*sm(-.09,-.11,y); c=mix(c,CR,sole); seam=np.maximum(sm(.004,.0015,ax)*(1-belly)*(1-snout),sm(.0045,.0015,np.abs(ax-.30))*(z<-.05)); c=mix(c,'8f3f5f',seam)
+        sole=sm(1.05,.92,ring(ax,z,.130,-.70,.056,.052))*sm(-.09,-.11,y); c=mix(c,CR,sole); seam=np.maximum(sm(.004,.0015,ax)*(1-belly)*(1-snout),sm(.0045,.0015,np.abs(ax-.30))*(z<-.05)); c=mix(c,'8f3f5f',seam)
         mouth=sm(1.15,.95,np.sqrt((x/.118)**2+((z+.092-3.2*x*x)/.0135)**2))*sm(-.05,-.07,y); c=mix(c,'3a0f1c',mouth)
-        pat=(np.maximum(np.abs(x+.105),np.abs(z-.105))<.048)&(y<.02); c=mix(c,'5a86c4',pat*1.); c=mix(c,'f1d25a',pat*((np.abs((x*40)%1-.5)<.13)|(np.abs((z*40)%1-.5)<.13)))
+        pat=(np.maximum(np.abs(x+.105),np.abs(z-.105))<.048)&(y<.02)&(z>-.0); c=mix(c,'5a86c4',pat*1.); c=mix(c,'f1d25a',pat*((np.abs((x*40)%1-.5)<.13)|(np.abs((z*40)%1-.5)<.13)))
         gash=sm(1.15,.85,ring(x+.25*(z+.42),z,.150,-.40,.013,.062))*sm(.0,-.05,y); c=mix(c,'fffaf0',gash); return c,np.clip(.9-mouth-.4*(snout+belly),0,1)
     def parts(s,E):
         V=E.V; BLK,RED,ZIP,NS,FL=E.smat('b1','17141a',.12),E.smat('b2','b5202c',.15),E.smat('zip','c9ced6',.2),E.smat('nose','4a2733',.25),E.smat('fluff','fffaf0',.95)
