@@ -1,0 +1,179 @@
+"""Different player bodies for ape.py. Each look: shape(E) -> volume, paint(E,x,y,z) -> colour + fur mask, parts(E) -> eyes, teeth..., jaw(P) -> which points move with the mouth.
+All share ape.py's skeleton, so any of them drops into the game."""
+import numpy as np, math
+sm=lambda a,b,x:(lambda q:q*q*(3-2*q))(np.clip((x-a)/(b-a),0,1))
+hx=lambda s:np.array([(int(s[i:i+2],16)/255)**2.2 for i in(0,2,4)])
+mix=lambda c,h,m:c*(1-m[:,None])+hx(h)*m[:,None]
+base=lambda x,h:np.tile(hx(h),(len(x),1))
+wob=lambda x,y,z,k=1:.5+.5*np.sin(x*31*k+np.sin(z*23*k)*2)*np.sin(z*29*k+y*17*k)
+ring=lambda x,z,cx,cz,rx,rz:np.sqrt(((x-cx)/rx)**2+((z-cz)/rz)**2)
+def hand(E,f,t=1.,palm=1.,blend=.012,tip=0,join=.04):
+    U,cap,ell=E.U,E.cap,E.ell; f=U(f,ell(E.PALM,(.070*palm,.060*palm,.036*palm)),join)
+    for F in E.FING+[E.THUMB]:
+        q=U(cap(F[0],F[1],.0245*t,.0225*t),cap(F[1],F[2],.0225*t,.020*t),.01)
+        if tip: q=U(q,ell(F[2],(tip,)*3),.02)
+        f=U(f,q,blend)
+    return f
+class Look:
+    fur=.0055; rough=.85; metal=0; tris=11000; lump=1
+    def jaw(s,P): return (P[:,2]<-.088+7.5*P[:,0]**2)&(np.abs(P[:,0])<.07)&(P[:,2]>-.15)&(P[:,1]<-.02)
+
+class Tank(Look):                                       # huge silverback: tiny head, giant arms
+    tris=12000
+    def shape(s,E):
+        U,D,ell,cap=E.U,E.D,E.ell,E.cap
+        f=ell((0,.08,-.36),(.245,.165,.20)); f=U(f,ell((0,.06,-.60),(.155,.13,.13)),.10); f=U(f,ell((.225,.06,-.235),(.125,.12,.125)),.06)
+        f=U(f,cap((0,.09,-.06),(.19,.075,-.16),.10,.09),.07); f=U(f,ell((.095,-.055,-.33),(.105,.06,.082)),.025)
+        for k in range(3): f=U(f,ell((.045,-.045+.012*k,-.47-k*.062),(.044,.028,.030)),.02)
+        g=ell((0,.03,.03),(.118,.130,.110)); g=U(g,cap((0,.03,.10),(0,.12,.07),.062,.085),.05); g=U(g,ell((0,-.112,-.062),(.080,.060,.050)),.04); g=U(g,ell((0,-.075,-.112),(.088,.078,.042)),.03)
+        g=U(g,cap((0,-.112,.052),(.082,-.085,.042),.028,.022),.02); g=D(g,ell((.045,-.128,.014),(.028,.026,.020)),.012); g=U(g,ell((.026,-.158,-.030),(.026,.016,.017)),.012); g=D(g,ell((.022,-.176,-.031),(.011,.014,.008)),.006)
+        g=U(g,ell((.124,.045,.012),(.018,.030,.034)),.015); g=D(g,ell((0,-.150,-.096),(.066,.045,.009)),.006); f=U(f,g,.05)
+        f=U(f,cap((.24,.05,-.24),E.EL,.092,.070),.05); f=U(f,ell((.36,.045,-.225),(.09,.06,.075)),.04); f=U(f,cap(E.EL,E.WR,.070,.066),.04); f=U(f,ell((.60,.045,-.25),(.11,.085,.088)),.04)
+        return hand(E,f,1.45,1.35)
+    def jaw(s,P): return (P[:,2]<-.096)&(np.abs(P[:,0])<.085)&(P[:,2]>-.16)&(P[:,1]<-.02)
+    def paint(s,E,x,y,z):
+        ax=np.abs(x); w=wob(x,y,z); c=base(x,'25242a'); c=mix(c,'3b3943',w*.5); c=mix(c,'b9bcc4',sm(.06,.15,y)*sm(-.17,-.24,z)*sm(.24,.17,ax)*(.6+.4*w))
+        skin=sm(1.08,.94,np.minimum(ring(ax,z,.040,.018,.062,.050),ring(x,z,0,-.085,.092,.078)))*sm(-.01,-.05,y); chest=sm(1.05,.9,ring(ax,z,.092,-.335,.098,.075))*sm(-.02,-.07,y); hnd=sm(.70,.74,ax)
+        for m in(skin,chest,hnd): c=mix(c,'57505a',m)
+        c=mix(c,'2a0d10',sm(1.1,.9,ring(x,z,0,-.096,.068,.0095))*sm(-.10,-.12,y)); scar=sm(.005,.002,np.abs(x-.045-.25*(z-.02)))*sm(.075,.065,z)*sm(-.05,-.04,z)*sm(-.02,-.06,y); c=mix(c,'c4707a',scar)
+        for k in range(3): c=mix(c,'b0606c',sm(.0055,.002,np.abs(z+.33+.5*(x+.09)+k*.028))*sm(.075,.055,np.abs(x+.09))*sm(-.02,-.06,y))
+        return c,np.clip(1-.8*np.maximum(np.maximum(skin,chest),hnd),0,1)
+    def parts(s,E):
+        V=E.V; EYE,IR,TU=E.smat('eye','e8d9b0',.1),E.smat('iris','ff7a12',.15,2),E.smat('tusk','efe2bd',.35)
+        for q in(1,-1):
+            e=V((q*.045,-.112,.013)); E.sph(e,.021,EYE,'head'); E.sph(e+V((-q*.002,-.0135,0)),.0105,IR,'head'); E.sph(e+V((-q*.002,-.0205,0)),.0048,E.PU,'head')
+            E.spike((q*.046,-.128,-.104),(q*.053,-.158,-.045),.0125,TU,'jaw',(q*.008,-.008,0))
+            for k in(.012,.030): E.spike((q*k,-.150,-.080),(q*k,-.152,-.100),.0062,TU,'head')
+        GO=E.smat('gold','d9a441',.25); E.torus((-.142,.045,-.022),.014,.0032,GO,'head',(math.pi/2,0,0))
+
+class Bones(Look):                                      # an actual skeleton you can see through
+    fur=.0022; rough=.6; tris=16000; lump=.7
+    def shape(s,E):
+        U,D,ell,cap=E.U,E.D,E.ell,E.cap
+        g=ell((0,.035,.045),(.135,.140,.122)); g=U(g,ell((0,-.100,-.038),(.060,.050,.036)),.035); g=U(g,cap((.055,-.105,-.022),(.122,.0,-.010),.018,.013),.012); g=U(g,cap((0,-.112,.075),(.092,-.085,.070),.019,.016),.025)
+        g=D(g,ell((.054,-.125,.026),(.040,.070,.040)),.010); g=D(g,ell((.010,-.160,-.022),(.0100,.045,.018)),.005); g=D(g,ell((.140,-.035,.045),(.022,.05,.045)),.02)
+        j=U(cap((.098,.005,-.035),(.084,-.030,-.105),.014,.016),cap((.084,-.030,-.105),(.045,-.115,-.116),.016,.018),.012); j=U(j,cap((.045,-.115,-.116),(0,-.138,-.116),.018,.020),.012); f=np.minimum(g,j)
+        for k in range(14): z=-.085-k*.045; yy=.075+.018*math.sin(k*.5); f=U(f,ell((0,yy,z),(.026,.026,.0185)),.010); f=U(f,cap((0,yy+.01,z),(0,yy+.058,z-.018),.010,.006),.008); f=U(f,cap((0,yy,z),(.042,yy+.012,z),.009,.006),.008)
+        for k,(a,b) in enumerate(((.105,.075),(.135,.095),(.152,.105),(.158,.108),(.150,.104),(.130,.090))):
+            z0=-.255-k*.046; pt=[(a*math.sin(t),.05-b*-math.cos(t) if 0 else .045+b*math.cos(t),z0-.045*(1-math.cos(t))/2) for t in np.linspace(.12,math.pi*(.97 if k<5 else .68),9)]
+            for p,q in zip(pt,pt[1:]): f=U(f,cap(p,q,.0118,.0118),.004)
+        f=U(f,cap((0,-.048,-.285),(0,-.058,-.500),.018,.011),.012); f=U(f,cap((.012,-.040,-.265),(.205,.035,-.225),.013,.016),.010); f=U(f,ell((.125,.135,-.32),(.058,.013,.085)),.012); f=U(f,cap((.125,.135,-.27),(.205,.05,-.232),.015,.018),.015)
+        p=ell((.075,.055,-.700),(.075,.050,.060)); p=D(p,ell((.080,.01,-.715),(.034,.09,.028)),.008); f=U(f,p,.02)
+        for a,b in((E.SH,E.EL),): f=U(f,cap(a,b,.020,.018),.01); f=U(f,ell(a,(.036,.034,.036)),.015); f=U(f,ell(b,(.030,.032,.028)),.014)
+        for o in(-.019,.019): f=U(f,cap((E.EL[0]+.015,E.EL[1]+o,E.EL[2]),(E.WR[0],E.WR[1]+o*.8,E.WR[2]),.0125,.0135),.008)
+        for F in E.FING+[E.THUMB]:
+            f=U(f,cap((.745,.03+(F[0][1]-.02)*.5,-.25),F[0],.0125,.0115),.010)
+            for a,b in zip(F,F[1:]): f=U(f,cap(a,b,.0125,.0110),.006)
+            for a in F: f=U(f,ell(a,(.0165,.0165,.0160)),.006)
+        return U(f,ell((.750,.030,-.250),(.028,.034,.018)),.012)
+    def jaw(s,P): return (P[:,1]<.03)&(P[:,2]<-.078-.35*np.maximum(0,np.abs(P[:,0])-.07)*0)&(P[:,2]>-.145)&(np.abs(P[:,0])<.12)&((P[:,1]<-.0)|(np.abs(P[:,0])>.06))
+    def paint(s,E,x,y,z):
+        ax=np.abs(x); w=wob(x,y,z); c=base(x,'e6dabb'); c=mix(c,'c4ac7c',w*.45); c=mix(c,'8c7148',sm(.6,.95,wob(x,y,z,2.3))*.5); c=mix(c,'6f8a4a',sm(.72,.9,wob(x+.3,y,z,1.4))*sm(-.02,.10,y)*.8)
+        hole=np.maximum(sm(1.02,.86,ring(ax,z,.054,.026,.042,.042)),sm(1.1,.85,ring(ax,z,.010,-.022,.0108,.019)))*sm(-.02,-.05,y); c=mix(c,'0a0708',hole)
+        cr=sm(.0036,.001,np.abs(x+.05-.014*np.sin(z*95)))*sm(.065,.08,z)*sm(.17,.15,z)*sm(.02,-.02,y); c=mix(c,'2c2116',cr); return c,np.zeros(len(x))
+    def parts(s,E):
+        V=E.V; GL,HT,TT=E.smat('ember','39d5ff',.3,7),E.smat('heart','ff1a2c',.3,2.2),E.smat('tooth2','f7f0da',.25)
+        for q in(1,-1): E.sph((q*.054,-.082,.026),.0125,GL,'head')
+        for k in range(-4,5):
+            u=k*.0118; yy=-.150+u*u*11; E.sph((u,yy,-.076),.0064,TT,'head',(.85,.7,1.6)); E.sph((u,yy+.006,-.098),.0060,TT,'jaw',(.85,.7,1.5))
+        for q in(1,-1): E.sph((q*.017,.02,-.345),.030,HT,'spine',(1,.85,1))
+        E.spike((0,.02,-.350),(0,.02,-.420),.041,HT,'spine')
+
+class Stuffy(Look):                                     # fat toy bear-ape with a zip for a mouth
+    fur=.0030; tris=11000
+    def shape(s,E):
+        U,D,ell,cap=E.U,E.D,E.ell,E.cap
+        f=ell((0,.03,-.48),(.222,.195,.235)); f=U(f,ell((0,.04,-.28),(.150,.130,.10)),.08); f=U(f,ell((.115,-.03,-.70),(.088,.105,.080)),.02)
+        g=ell((0,.025,.025),(.196,.150,.150)); g=U(g,ell((.092,-.052,-.045),(.088,.075,.066)),.05); g=U(g,ell((0,-.125,-.055),(.080,.050,.050)),.025)
+        g=U(g,ell((.142,.035,.150),(.068,.034,.068)),.014); g=D(g,ell((.146,-.002,.154),(.044,.020,.044)),.012); Z=E.Z-3.2*E.X*E.X; m=np.sqrt((E.X/.118)**2+((E.Y+.150)/.075)**2+((Z+.092)/.0125)**2); g=D(g,(m-1)*.0125,.006)
+        f=U(f,g,.03); f=U(f,cap(E.SH,E.EL,.078,.074),.03); f=U(f,cap(E.EL,E.WR,.074,.078),.05); f=U(f,ell((.795,.02,-.25),(.082,.078,.062)),.04)
+        for F in E.FING+[E.THUMB]: f=U(f,cap(F[0],F[1],.033,.034),.018); f=U(f,cap(F[1],tuple(np.array(F[2])*.6+np.array(F[1])*.4),.034,.031),.012)
+        return f
+    def jaw(s,P): return (P[:,2]<-.092+3.2*P[:,0]**2)&(np.abs(P[:,0])<.115)&(P[:,2]>-.15)&(P[:,1]<-.02)
+    def paint(s,E,x,y,z):
+        ax=np.abs(x); w=wob(x,y,z); c=base(x,'e58aa8'); c=mix(c,'f3a9c0',w*.5); c=mix(c,'c9688a',sm(.05,.18,y)*.45); snout=sm(1.08,.96,ring(x,z,0,-.055,.080,.052))*sm(-.10,-.12,y); CR='f8ead2'
+        belly=sm(1.03,.95,ring(x,z,0,-.50,.142,.150))*sm(.0,-.05,y); ear=sm(1.05,.9,ring(ax,z,.146,.154,.045,.045))*sm(.02,.0,y); paw=sm(1.05,.9,np.sqrt(((ax-.82)/.055)**2+((y-.02)/.05)**2))*sm(-.27,-.285,z)
+        for m in(snout,belly,ear,paw): c=mix(c,CR,m)
+        sole=sm(1.05,.92,ring(ax,z,.120,-.70,.056,.052))*sm(-.09,-.11,y); c=mix(c,CR,sole); seam=np.maximum(sm(.004,.0015,ax)*(1-belly)*(1-snout),sm(.0045,.0015,np.abs(ax-.30))*(z<-.05)); c=mix(c,'8f3f5f',seam)
+        mouth=sm(1.15,.95,np.sqrt((x/.118)**2+((z+.092-3.2*x*x)/.0135)**2))*sm(-.05,-.07,y); c=mix(c,'3a0f1c',mouth)
+        pat=(np.maximum(np.abs(x+.105),np.abs(z-.105))<.048)&(y<.02); c=mix(c,'5a86c4',pat*1.); c=mix(c,'f1d25a',pat*((np.abs((x*40)%1-.5)<.13)|(np.abs((z*40)%1-.5)<.13)))
+        gash=sm(1.15,.85,ring(x+.25*(z+.42),z,.150,-.40,.013,.062))*sm(.0,-.05,y); c=mix(c,'fffaf0',gash); return c,np.clip(.9-mouth-.4*(snout+belly),0,1)
+    def parts(s,E):
+        V=E.V; BLK,RED,ZIP,NS,FL=E.smat('b1','17141a',.12),E.smat('b2','b5202c',.15),E.smat('zip','c9ced6',.2),E.smat('nose','4a2733',.25),E.smat('fluff','fffaf0',.95)
+        for q,R,M in((-1,.030,BLK),(1,.043,RED)):
+            d=V((q*.25,-1,.03)).normalized(); hit=E.ray((q*.078,-.6,.030),(0,1,0)); e=(hit or V((q*.078,-.125,.03)))+d*.004; r=d.to_track_quat('Z','Y'); E.disc(e,R,.011,M,'head',r); E.torus(e+d*.0055,R*.86,R*.12,M,'head',r)
+            for a in((-1,-1),(1,-1)): u=r@V((a[0]*R*.32,a[1]*R*.32,0)); E.spike(e+d*.009-u,e+d*.009+u,.0034,E.TH,'head',tuple(d*.004))
+        E.sph((0,-.176,-.022),.021,NS,'head',(1.25,.7,.8))
+        for k in range(-9,10):
+            u=k*.0118; zz=-.092+3.2*u*u
+            for o,b in((.0125,'head'),(-.0125,'jaw')):
+                h=E.ray((u,-.6,zz+o),(0,1,0))
+                if h: E.box(h+V((0,-.002,-o*.25)),(.0034,.0042,.0060),ZIP,b)
+        E.torus((.122,-.128,-.066),.012,.003,ZIP,'head',(math.pi/2,0,0)); E.box((.124,-.128,-.094),(.007,.002,.016),ZIP,'head')
+        for k in range(6): zz=-.352-k*.019; h=E.ray((.150-.25*(zz+.42),-.6,zz),(0,1,0)); h and E.sph(h,.017-.0012*abs(k-2.5),FL,'spine',(1,.9,1))
+        for k in range(9): zz=.057+.0; a=[(-.153+k*.012,.057),(-.153+k*.012,.153)]; [ (lambda h:h and E.stitch(h,(1,0,0),(0,0,1),(0,-1,0),.010,'head'))(E.ray((u,-.6,v),(0,1,0))) for u,v in a if v<.12 ]
+
+class Gloop(Look):                                      # melting slime with one giant eye and two on stalks
+    fur=.0010; rough=.08; tris=12000; lump=2
+    def shape(s,E):
+        U,D,ell,cap=E.U,E.D,E.ell,E.cap
+        f=ell((0,.03,-.02),(.150,.140,.140)); f=U(f,ell((0,.04,-.24),(.165,.140,.17)),.10); f=U(f,ell((0,.045,-.50),(.225,.190,.13)),.12); f=U(f,ell((0,.045,-.58),(.262,.215,.055)),.05)
+        for a,b,z in((.21,.07,-.80),(.13,-.09,-.76),(.03,-.13,-.83),(.12,.19,-.78),(.0,.05,-.74),(.235,.0,-.70)): f=U(f,cap((a,b,-.57),(a,b,z+.02),.040,.012),.05); f=U(f,ell((a,b,z),(.024,.024,.030)),.025)
+        f=U(f,cap((.060,.02,.09),(.120,-.005,.215),.030,.021),.04); f=U(f,ell((.124,-.008,.232),(.036,)*3),.015); f=D(f,ell((0,-.125,.030),(.072,.045,.070)),.012); f=U(f,cap((.02,-.105,.108),(.085,-.085,.075),.020,.016),.03)
+        Z=E.Z-3.*E.X*E.X; f=D(f,(np.sqrt((E.X/.112)**2+((E.Y+.135)/.085)**2+((Z+.098)/.032)**2)-1)*.032,.012)
+        f=U(f,cap(E.SH,E.EL,.058,.036),.08); f=U(f,cap(E.EL,E.WR,.036,.050),.04); f=U(f,ell(E.EL,(.05,.046,.048)),.04)
+        for a,b,z,r in((.34,.045,-.40,.018),(.42,.05,-.345,.014),(.56,.045,-.42,.018),(.66,.035,-.36,.015)): f=U(f,cap((a,b,-.26),(a,b,z),.022,.008),.035); f=U(f,ell((a,b,z),(r,r,r*1.3)),.015)
+        return hand(E,f,.80,1.1,.02,.031)
+    def jaw(s,P): return (P[:,2]<-.098+3*P[:,0]**2)&(np.abs(P[:,0])<.115)&(P[:,2]>-.19)&(P[:,1]<-.03)
+    def paint(s,E,x,y,z):
+        ax=np.abs(x); w=wob(x,y,z,.7); c=base(x,'5fd11f'); c=mix(c,'b8f43a',w*.6); c=mix(c,'1f7a2a',sm(-.45,-.72,z)*.75); c=mix(c,'2f9a25',sm(.03,.17,y)*.6); c=mix(c,'e4ff7a',sm(.70,.95,ax)*.7)
+        rng=np.random.default_rng(5); P=np.stack([x,y,z],1)
+        for q in P[rng.integers(0,len(P),120)]: d=np.linalg.norm(P-q,axis=1); r=rng.uniform(.006,.018); c=mix(c,'eaffa0',sm(r,r*.8,d)*sm(r*.45,r*.72,d)*.85)
+        mouth=sm(1.06,.92,np.sqrt((x/.112)**2+((z+.098-3*x*x)/.032)**2))*sm(-.03,-.06,y); c=mix(c,'0f3316',mouth); return c,np.zeros(len(x))
+    def parts(s,E):
+        V=E.V; W,IR,TG=E.smat('eye','fdfcf2',.05),E.smat('iris','8a2be2',.12),E.smat('tongue','d83a7c',.15); e=V((0,-.098,.032)); E.sph(e,.066,W,'head'); E.sph(e+V((0,-.0275,0)),.0425,IR,'head',(1,1,1.05)); E.sph(e+V((0,-.0535,0)),.0205,E.PU,'head',(.75,1,1.35)); E.sph(e+V((-.016,-.069,.018)),.0075,E.CL,'head')
+        for q in(1,-1): h=V((q*.124,-.024,.234)); E.sph(h,.030,W,'head'); E.sph(h+V((q*.006,-.0215,.0)),.0135,E.PU,'head'); E.sph(h+V((q*.002,-.034,.006)),.0035,E.CL,'head')
+        E.sph((0,-.100,-.112),.036,TG,'jaw',(1.3,1.3,.42))
+        for k,l in((-.074,.020),(-.040,.030),(.018,.024),(.060,.028)): t=3*k*k; E.spike((k,-.122+k*k*6,-.066+t),(k,-.128+k*k*6,-.066+t-l),.0088,W,'head')
+        BO=E.smat('swallowed','e9dfc2',.4); E.sph((.09,-.105,-.40),.012,BO,'spine'); E.sph((.075,-.107,-.392),.012,BO,'spine'); E.spike((.085,-.110,-.397),(.02,-.118,-.352),.0085,BO,'spine')
+
+class Bolt(Look):                                       # rusty wind-up tin toy
+    fur=.0005; rough=.34; metal=.55; tris=14000; lump=0
+    def shape(s,E):
+        U,D,ell,cap=E.U,E.D,E.ell,E.cap; X,Y,Z,AX=E.X,E.Y,E.Z,E.AX
+        def rb(c,b,r): q=[np.abs(v-o)-(h_-r) for v,o,h_ in zip((AX if c[0] else X,Y,Z),c,b)]; return np.sqrt(sum(np.maximum(v,0)**2 for v in q))+np.minimum(np.maximum(np.maximum(q[0],q[1]),q[2]),0)-r
+        def cyl(axis,c,R,h,r):
+            v=dict(x=(AX if c[0] else X)-c[0],y=Y-c[1],z=Z-c[2]); a=v.pop(axis); p,q=v.values(); d0=np.sqrt(p*p+q*q)-(R-r); d1=np.abs(a)-(h-r); return np.sqrt(np.maximum(d0,0)**2+np.maximum(d1,0)**2)+np.minimum(np.maximum(d0,d1),0)-r
+        N=np.minimum; g=rb((0,.02,.045),(.128,.112,.108),.030); g=N(g,cyl('z',(0,.02,.155),.075,.022,.010)); g=N(g,cyl('z',(0,.02,.185),.022,.020,.006)); g=N(g,ell((0,.02,.215),(.024,)*3)); g=N(g,cyl('x',(.150,.02,.045),.056,.018,.006)); g=N(g,cyl('x',(.172,.02,.045),.030,.012,.005))
+        g=U(g,rb((0,-.105,-.038),(.082,.052,.030),.018),.006); g=N(g,rb((0,-.095,.106),(.108,.030,.012),.006)); j=rb((0,-.085,-.108),(.078,.066,.026),.012); f=N(g,j)
+        for k in range(5): f=N(f,(lambda q:np.sqrt(q*q+(Z+.150+k*.017)**2)-.0072)(np.sqrt(X*X+(Y-.045)**2)-.045))
+        f=N(f,cyl('z',(0,.045,-.17),.026,.09,.004)); f=N(f,cyl('z',(0,.045,-.250),.120,.030,.012)); f=N(f,cyl('z',(0,.045,-.470),.172,.205,.028))
+        for z in(-.295,-.60): f=N(f,cyl('z',(0,.045,z),.180,.013,.006))
+        f=N(f,cyl('z',(0,.045,-.690),.125,.030,.012)); f=N(f,ell((.205,.04,-.240),(.062,)*3))
+        r=.040+.0075*np.sin(AX*165); f=N(f,np.maximum(np.maximum(np.sqrt((Y-.047)**2+(Z+.244)**2)-r,.24-AX),AX-.45)*.8); f=N(f,cyl('x',(.475,.055,-.25),.056,.030,.010)); f=N(f,rb((.610,.045,-.25),(.115,.052,.050),.014)); f=N(f,cyl('x',(.728,.032,-.25),.040,.014,.005))
+        f=N(f,rb((.800,.022,-.25),(.052,.062,.026),.012))
+        for F in E.FING+[E.THUMB]:
+            for a,b in zip(F,F[1:]): f=N(f,cap(a,b,.0185,.0175))
+            for a in F[:2]: f=N(f,ell(a,(.0225,)*3))
+        return f
+    def jaw(s,P): return (P[:,2]<-.079)&(P[:,2]>-.137)&(np.abs(P[:,0])<.085)&(P[:,1]<-.012)
+    def paint(s,E,x,y,z):
+        ax=np.abs(x); c=base(x,'c02a22'); body=(z<-.27)&(z>-.67)&(ax<.185); c=mix(c,'1f5f9e',body*1.); st=body&(z<-.612)|(body&(z>-.285)); band=body&(z<-.50)&(z>-.58); c=mix(c,'f2c230',band*(np.abs(((np.arctan2(x,.045-y)*4/np.pi)%1)-.5)*2>np.abs((z+.54)/.04)))
+        c=mix(c,'f2c230',((z>.135)|((ax>.133)&(z>-.06)&(ax<.2)))*1.); face=(y<-.05)&(z>-.075)&(z<.150)&(ax<.108); c=mix(c,'f4e6c4',(face&(z<.092))*1.); c=mix(c,'f4e6c4',((z<-.079)&(z>-.14)&(ax<.08)&(y<.0))*1.)
+        c=mix(c,'e0453a',sm(.026,.023,np.sqrt((ax-.092)**2+(z+.028)**2))*(y<-.05)); arm=(ax>.235)&(z<-.17); c=mix(c,'9aa0a6',(arm&(ax<.46))*1.); c=mix(c,'c02a22',(arm&(ax>=.46)&(ax<.735))*1.); c=mix(c,'f2c230',(arm&(ax>=.735))*1.); c=mix(c,'8d9298',((z>-.24)&(z<-.142)&(ax<.06))*1.)
+        c=mix(c,'fff6dc',((np.abs(ax-.605)<.03)&(np.abs(ax-.605)>.018))*1.)
+        n=np.sin(x*61+3*np.sin(z*47))*np.sin(z*53+2*np.sin(y*59))*np.sin(y*49+2.5*np.sin(x*41)); n2=np.sin(x*190+z*70)*np.sin(z*170+y*90)*.18; chip=sm(.40,.44,n+n2); edge=sm(.33,.41,n+n2); c=mix(c,'3b2015',edge*.9); c=mix(c,'8a4a22',chip); return c,np.zeros(len(x))
+    def parts(s,E):
+        V=E.V; W,ST,BR=E.smat('eye','fbf6e2',.08),E.smat('steel','9aa1a8',.2),E.smat('brass','d6a02c',.22); TT=E.smat('tooth3','fbf3da',.3)
+        for m in(ST,BR): E.metal(m)
+        e=V((-.052,-.098,.035)); E.sph(e,.041,W,'head'); E.torus(e+V((0,-.012,0)),.043,.007,BR,'head',(math.pi/2,0,0)); E.sph(e+V((0,-.031,0)),.0165,E.PU,'head'); E.sph(e+V((-.007,-.0445,.008)),.004,E.CL,'head')
+        o=V((.052,-.094,.035)); E.torus(o+V((0,-.002,0)),.040,.008,BR,'head',(math.pi/2,0,0)); E.disc(o+V((0,.0,0)),.036,.012,E.PU,'head',V((0,-1,0)).to_track_quat('Z','Y'))
+        t=V((.082,-.190,-.012)); pts=[]                  # the other eye has popped out on its spring
+        for i in range(73): k=i/72; a=k*math.tau*6; q=o.lerp(t,k)+V((0,0,-.022*math.sin(k*math.pi))); pts.append(q+V((math.cos(a),.0,math.sin(a)))*(.016-.004*k))
+        E.wire(pts,.0024,ST,'head'); E.sph(t+V((.002,-.026,0)),.036,W,'head'); E.sph(t+V((.012,-.052,-.006)),.0145,E.PU,'head'); E.sph(t+V((.007,-.0655,.001)),.0036,E.CL,'head')
+        for k in range(-3,4): E.box((k*.0205,-.1555,-.066),(.0088,.004,.011),TT,'head'); E.box((k*.0205,-.1515,-.0885),(.0088,.004,.009),TT,'jaw')
+        E.disc((0,.300,-.42),.014,.190,BR,'spine',V((0,1,0)).to_track_quat('Z','Y'))
+        for q in(1,-1): E.torus((q*.066,.385,-.42),.050,.015,BR,'spine',(math.pi/2,0,0))
+        for z in(-.295,-.60):
+            for k in range(14): a=k/14*math.tau; E.sph((math.sin(a)*.181,.045+math.cos(a)*.181,z),.0066,BR,'spine')
+LOOKS=dict(tank=Tank,bones=Bones,stuffy=Stuffy,gloop=Gloop,bolt=Bolt)

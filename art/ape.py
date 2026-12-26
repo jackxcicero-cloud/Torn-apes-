@@ -1,10 +1,12 @@
-"""Sculpts, textures and rigs the cute player ape. usage: python ape.py OUTDIR PREVIEW.png
+"""Sculpts, textures and rigs the cute player ape. usage: python ape.py OUTDIR PREVIEW.png [tank|bones|stuffy|gloop|bolt]   (other bodies: looks.py)
 The body is one smooth sculpt (blended volumes, not separate shapes). Eyes sit at z=0, facing -Y."""
-import bpy, sys, math, numpy as np, cv2
+import bpy, sys, os, math, numpy as np, cv2
+from types import SimpleNamespace
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from looks import LOOKS
 from mathutils import Vector
 from skimage.measure import marching_cubes
 from scipy.ndimage import gaussian_filter
-OUT,PREV=sys.argv[1:3]; h=.0045
+OUT,PREV=sys.argv[1:3]; LOOK=LOOKS[sys.argv[3]]() if len(sys.argv)>3 else None; h=.0045
 lo=np.array([-1.0,-.34,-.86]); hi=np.array([1.0,.30,.29])
 ax=[np.arange(lo[i],hi[i],h,dtype=np.float32) for i in range(3)]
 half=ax[0]>-.03; Xs=ax[0][half]
@@ -43,12 +45,13 @@ FING=[[tuple(np.array(q)*[.97,1,1]) for q in F] for F in FING]
 THUMB=[(.775,-.035,-.262),(.812,-.082,-.270),(.848,-.108,-.284)]
 for F in FING+[THUMB]:
     q=U(cap(F[0],F[1],.0245,.0225),cap(F[1],F[2],.0225,.0200),.01); q=U(q,ell(F[1],(.0225,.0225,.0225)),.012); f=U(f,q,.012)
+if LOOK: f=LOOK.shape(SimpleNamespace(U=U,D=D,ell=ell,cap=cap,X=X,Y=Y,Z=Z,AX=AX,SH=SH,EL=EL,WR=WR,PALM=PALM,FING=FING,THUMB=THUMB)).astype(np.float32)
 f=np.concatenate([f[:0:-1][:0],f]) ; full=np.full((len(ax[0]),)+f.shape[1:],1.,np.float32)
 full[half]=f; nh=int((~half).sum()); src=np.clip(np.rint((np.abs(ax[0][~half])-Xs[0])/h).astype(int),0,len(Xs)-1); full[~half]=f[src]
 # hand-sculpted feel: lumpy, uneven surface
 rng=np.random.default_rng(3)
 def nz(s): n=gaussian_filter(rng.standard_normal(full.shape).astype(np.float32),s); return n/n.std()
-full+=nz(9)*.0006+nz(2.6)*.0003
+full+=(nz(9)*.0006+nz(2.6)*.0003)*(LOOK.lump if LOOK else 1)
 v,t,_,_=marching_cubes(full,0,spacing=(h,)*3); v=v+lo; t=t[:,::-1]
 del full
 def mkmesh(name,v,t):
@@ -77,7 +80,7 @@ ear=sm(1.,.8,np.sqrt(((y-.012)/.032)**2+((z-.02)/.038)**2))*sm(.180,.184,axx)*(a
 patch=sm(-.004,.004,(x-.385)+.012*np.sin(z*60))*sm(.004,-.004,(x-.60)+.01*np.sin(y*70)); c=mix(c,'4f86a8',patch*.95)      # sewn-on patch
 bare=sm(.715,.735,axx+.006*np.sin(z*90+y*60)); c=mix(c,CR,bare)
 mask=np.clip(1-.65*face-mouth-.65*bare,0,1)
-import numpy as _n
+if LOOK: c,mask=LOOK.paint(None,x,y,z)
 A=hi_o.data.color_attributes.new('Col','FLOAT_COLOR','POINT'); A.data.foreach_set('color',np.column_stack([c,mask]).astype(np.float32).ravel())
 m=bpy.data.materials.new('fur'); m.use_nodes=True; nt=m.node_tree; N=nt.nodes; L=nt.links; B=next(n for n in N if n.type=='BSDF_PRINCIPLED'); O=next(n for n in N if n.type=='OUTPUT_MATERIAL')
 at=N.new('ShaderNodeAttribute'); at.attribute_name='Col'; tc=N.new('ShaderNodeTexCoord')
@@ -92,7 +95,7 @@ def math_(op,a,b):
 sep=N.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'],sep.inputs[0]); arm=math_('GREATER_THAN',math_('ABSOLUTE',sep.outputs[0],0),.24)
 fz,fx=noise(150,(1,1,.13)),noise(150,(.13,1,1)); fur=math_('ADD',math_('MULTIPLY',fz,math_('SUBTRACT',1,arm)),math_('MULTIPLY',fx,arm))
 skin=noise(120,(1,1,1),6); hgt=math_('ADD',math_('MULTIPLY',fur,at.outputs['Alpha']),math_('MULTIPLY',math_('MULTIPLY',skin,.55),math_('SUBTRACT',1,at.outputs['Alpha'])))
-bp=N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=1; bp.inputs['Distance'].default_value=.0055; L.new(hgt,bp.inputs['Height']); L.new(bp.outputs[0],B.inputs['Normal'])
+bp=N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=1; bp.inputs['Distance'].default_value=LOOK.fur if LOOK else .0055; L.new(hgt,bp.inputs['Height']); L.new(bp.outputs[0],B.inputs['Normal'])
 ao=N.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value=.07; ao.samples=16
 k=math_('MULTIPLY',math_('ADD',math_('MULTIPLY',hgt,.8),.62),math_('POWER',ao.outputs['AO'],1.3))
 mx=N.new('ShaderNodeVectorMath'); mx.operation='SCALE'; L.new(at.outputs['Color'],mx.inputs[0]); L.new(k,mx.inputs['Scale']); em=N.new('ShaderNodeEmission'); L.new(mx.outputs[0],em.inputs[0]); hi_o.data.materials.append(m)
@@ -100,7 +103,7 @@ mx=N.new('ShaderNodeVectorMath'); mx.operation='SCALE'; L.new(at.outputs['Color'
 low=hi_o.copy(); low.data=hi_o.data.copy(); low.name='ape'; sc.collection.objects.link(low); low.data.materials.clear()
 def act(o,*more):
     bpy.ops.object.select_all(action='DESELECT'); [q.select_set(True) for q in (o,)+more]; bpy.context.view_layer.objects.active=o
-act(low); d=low.modifiers.new('d','DECIMATE'); d.ratio=11000/len(low.data.polygons); bpy.ops.object.modifier_apply(modifier='d')
+act(low); d=low.modifiers.new('d','DECIMATE'); d.ratio=(LOOK.tris if LOOK else 11000)/len(low.data.polygons); bpy.ops.object.modifier_apply(modifier='d')
 low.data.color_attributes.remove(low.data.color_attributes[0])
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.2,island_margin=.004); bpy.ops.object.mode_set(mode='OBJECT')
 lm=bpy.data.materials.new('ape'); lm.use_nodes=True; low.data.materials.append(lm); LN=lm.node_tree
@@ -112,7 +115,7 @@ for nm in('color','normal'):
     L.new((em if nm=='color' else B).outputs[0],O.inputs[0])
     act(low,hi_o); bpy.ops.object.bake(type='EMIT' if nm=='color' else 'NORMAL',use_selected_to_active=True,cage_extrusion=.012,max_ray_distance=.03,margin=8)
     im.file_format='JPEG'; im.filepath_raw=f'{OUT}/ape_{nm}.jpg'; im.save()
-lb=next(n for n in LN.nodes if n.type=='BSDF_PRINCIPLED'); lb.inputs['Roughness'].default_value=.85
+lb=next(n for n in LN.nodes if n.type=='BSDF_PRINCIPLED'); lb.inputs['Roughness'].default_value=LOOK.rough if LOOK else .85; lb.inputs['Metallic'].default_value=LOOK.metal if LOOK else 0
 ti=[n for n in LN.nodes if n.type=='TEX_IMAGE']; LN.links.new(ti[0].outputs[0],lb.inputs['Base Color']); nm=LN.nodes.new('ShaderNodeNormalMap'); LN.links.new(ti[1].outputs[0],nm.inputs['Color']); LN.links.new(nm.outputs[0],lb.inputs['Normal'])
 bpy.data.objects.remove(hi_o)
 # ---- skeleton ----
@@ -133,7 +136,7 @@ for n,(a,b,p) in bones.items():
     if n=='spine': r=np.maximum(r-.10,.004)
     if n=='head': r=np.maximum(r-.085,.004)
     if n[0]=='f' and n[1].isdigit(): r=np.where(np.abs(P[:,0])<.77,9,r*.8)
-    if n=='jaw': r=np.where((P[:,2]<-.088+7.5*P[:,0]**2)&(np.abs(P[:,0])<.07)&(P[:,2]>-.15)&(P[:,1]<-.02),.002+np.maximum(0,(P[:,1]+.07))*.8,9)
+    if n=='jaw': r=np.where(LOOK.jaw(P) if LOOK else (P[:,2]<-.088+7.5*P[:,0]**2)&(np.abs(P[:,0])<.07)&(P[:,2]>-.15)&(P[:,1]<-.02),.002+np.maximum(0,(P[:,1]+.07))*.8,9)
     if n[-1] in 'LR': r=np.where((P[:,0]>0)==(n[-1]=='L'),r,9)
     if n.startswith('upper'): r=np.maximum(r-.02,.004)+np.maximum(0,.20-np.abs(P[:,0]))*1.2
     W.append(1/np.maximum(r,.003)**5)
@@ -156,28 +159,39 @@ def spike(base,tip,r,mt,bone,bend=(0,0,0)):          # curved, tapered
     a,b=Vector(base),Vector(tip); cu=bpy.data.curves.new('s','CURVE'); cu.dimensions='3D'; cu.bevel_depth=r; cu.bevel_resolution=3; sp=cu.splines.new('POLY'); sp.points.add(5); cu.use_fill_caps=True
     for i,q in enumerate(sp.points): k=i/5; q.co=(*(a.lerp(b,k)+Vector(bend)*math.sin(math.pi*k)),1); q.radius=max(.04,(1-k**1.6))
     o=bpy.data.objects.new('s',cu); sc.collection.objects.link(o); act(o); bpy.ops.object.convert(target='MESH'); add(bpy.context.object,mt,bone)
-for s in(1,-1):
-    e=Vector((s*.058,-.108,.022)); R=.0415; sph(e,R,WH,'head',(1,1,1.08)); dr=Vector((-s*.10,-1,.0)).normalized(); r=.0285
-    sph(e+dr*(R-r*.72),r,PU,'head',(1,1,1.1)); sph(e+dr*(R+.0045)+Vector((-.0095,-.001,.012)),.0068,CL,'head'); sph(e+dr*(R+.0045)+Vector((.009,0,-.010)),.0032,CL,'head')
-sph((0,-.130,-.0955),.019,TO,'jaw',(1.1,1.2,.42))
 def stitch(c,along,across,nrm,L_,bone):
     a,b=Vector(c)-Vector(across)*L_,Vector(c)+Vector(across)*L_; cu=bpy.data.curves.new('t','CURVE'); cu.dimensions='3D'; cu.bevel_depth=.0024; cu.bevel_resolution=1; sp=cu.splines.new('POLY'); sp.points.add(4); cu.use_fill_caps=True
     for i,q in enumerate(sp.points): k=i/4; q.co=(*(a.lerp(b,k)+Vector(nrm)*(.004*math.sin(math.pi*k)-.002)),1)
     o=bpy.data.objects.new('t',cu); sc.collection.objects.link(o); act(o); bpy.ops.object.convert(target='MESH'); add(bpy.context.object,TH,bone)
 from mathutils.bvhtree import BVHTree
 bv=BVHTree.FromObject(low,bpy.context.evaluated_depsgraph_get())
-for xx,bone in((.385,'upperL'),(.60,'foreL')):
-    for i in range(14):
-        a=i/14*math.tau; di=Vector((0,math.cos(a),math.sin(a))); hit=bv.ray_cast(Vector((xx,.05,-.25))+di*.2,-di)
-        if hit[0]: q=hit[0]; q.x=xx-(.012*math.sin(q.z*60) if xx<.5 else .01*math.sin(q.y*70)); stitch(q,di,(1,0,0),di,.013,bone)
+def ray(o,d): return bv.ray_cast(Vector(o),Vector(d))[0]
+def disc(c,r,dep,mt,bone,rot): bpy.ops.mesh.primitive_cylinder_add(vertices=40,radius=r,depth=dep,location=c,rotation=rot.to_euler()); o=bpy.context.object; b=o.modifiers.new('b','BEVEL'); b.width=min(r,dep)*.2; b.segments=3; act(o); bpy.ops.object.modifier_apply(modifier='b'); add(o,mt,bone)
+def torus(c,R,r,mt,bone,rot): bpy.ops.mesh.primitive_torus_add(major_radius=R,minor_radius=r,major_segments=36,minor_segments=10,location=c,rotation=rot.to_euler() if hasattr(rot,'to_euler') else rot); add(bpy.context.object,mt,bone)
+def box(c,b_,mt,bone): bpy.ops.mesh.primitive_cube_add(size=2,location=c); o=bpy.context.object; o.scale=b_; act(o); bpy.ops.object.transform_apply(location=False); b=o.modifiers.new('b','BEVEL'); b.width=min(b_)*.45; b.segments=2; bpy.ops.object.modifier_apply(modifier='b'); add(o,mt,bone)
+def wire(pts,r,mt,bone):
+    cu=bpy.data.curves.new('w','CURVE'); cu.dimensions='3D'; cu.bevel_depth=r; cu.bevel_resolution=1; sp=cu.splines.new('POLY'); sp.points.add(len(pts)-1)
+    for p,q in zip(sp.points,pts): p.co=(*q,1)
+    o=bpy.data.objects.new('w',cu); sc.collection.objects.link(o); act(o); bpy.ops.object.convert(target='MESH'); add(bpy.context.object,mt,bone)
+def metal(m): next(q for q in m.node_tree.nodes if q.type=='BSDF_PRINCIPLED').inputs['Metallic'].default_value=.8
+if LOOK: LOOK.parts(SimpleNamespace(V=Vector,smat=smat,sph=sph,spike=spike,stitch=stitch,ray=ray,disc=disc,torus=torus,box=box,wire=wire,metal=metal,PU=PU,CL=CL,TH=TH))
+else:
+    for s in(1,-1):
+        e=Vector((s*.058,-.108,.022)); R=.0415; sph(e,R,WH,'head',(1,1,1.08)); dr=Vector((-s*.10,-1,.0)).normalized(); r=.0285
+        sph(e+dr*(R-r*.72),r,PU,'head',(1,1,1.1)); sph(e+dr*(R+.0045)+Vector((-.0095,-.001,.012)),.0068,CL,'head'); sph(e+dr*(R+.0045)+Vector((.009,0,-.010)),.0032,CL,'head')
+    sph((0,-.130,-.0955),.019,TO,'jaw',(1.1,1.2,.42))
+    for xx,bone in((.385,'upperL'),(.60,'foreL')):
+        for i in range(14):
+            a=i/14*math.tau; di=Vector((0,math.cos(a),math.sin(a))); hit=bv.ray_cast(Vector((xx,.05,-.25))+di*.2,-di)
+            if hit[0]: q=hit[0]; q.x=xx-(.012*math.sin(q.z*60) if xx<.5 else .01*math.sin(q.y*70)); stitch(q,di,(1,0,0),di,.013,bone)
 act(low,*parts[1:]); bpy.ops.object.join(); low.parent=ro; mod=low.modifiers.new('a','ARMATURE'); mod.object=ro
 print('ape tris',sum(len(p.vertices)-2 for p in low.data.polygons),flush=True)
 act(ro,low); bpy.ops.export_scene.gltf(filepath=f'{OUT}/ape.glb',export_format='GLB',use_selection=True,export_yup=True,export_image_format='JPEG',export_animations=False)
 # ---- preview ----
 def light(loc,e,c,s):
     l=bpy.data.lights.new('l','AREA'); l.energy=e; l.color=c; l.size=s; o=bpy.data.objects.new('l',l); o.location=loc; o.rotation_euler=(Vector((0,0,-.25))-o.location).to_track_quat('-Z','Y').to_euler(); sc.collection.objects.link(o)
-light((-1.2,-1.6,1.1),38,(.85,.93,1),.8); light((1.6,.9,.6),45,(1,.25,.15),.5); light((.6,-2,-.6),6,(1,.9,.8),1.5)
-wd=bpy.data.worlds.new('w'); sc.world=wd; wd.use_nodes=True; next(n for n in wd.node_tree.nodes if n.type=='BACKGROUND').inputs[0].default_value=(.012,.014,.018,1)
+light((-1.2,-1.6,1.1),60,(.85,.93,1),.8); light((1.6,.9,.6),60,(1,.78,.6),.8); light((.6,-2,-.6),22,(1,.92,.85),1.5)
+wd=bpy.data.worlds.new('w'); sc.world=wd; wd.use_nodes=True; next(n for n in wd.node_tree.nodes if n.type=='BACKGROUND').inputs[0].default_value=(.07,.075,.10,1)
 from mathutils import Matrix
 def rotb(n,ax,a):
     pb=ro.pose.bones[n]; bpy.context.view_layer.update(); T=Matrix.Translation(pb.head); pb.matrix=T@Matrix.Rotation(a,4,ax)@T.inverted()@pb.matrix; bpy.context.view_layer.update()

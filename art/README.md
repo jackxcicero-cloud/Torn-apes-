@@ -15,3 +15,5 @@ Blender runs from Python: `pip install bpy numpy scipy scikit-image opencv-pytho
 
 Voices: the butcher, the clown and the monster start from the Piper voice `en_US-joe-medium` (CC0), the teacher from SVOX Pico `en-GB` (Apache 2.0).
 `van.py` is the candy van, used by lobby.py. `kit.py` holds the shared walls, furniture and light baking.
+
+Player ape looks: `python art/ape.py OUT preview.png [tank|bones|stuffy|gloop|bolt]` (bodies in looks.py)
