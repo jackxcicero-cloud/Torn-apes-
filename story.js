@@ -11,7 +11,7 @@ class Man extends Ape {                                 // tall, two-legged; hap
     if (this.happy === happy) return; this.happy = happy; this.skin.map = happy ? this.g.manTex.happy : this.g.manTex.gore; this.skin.needsUpdate = true; const sweet = ['lollipop', 'lolstick', 'hatm', 'hatband'], cruel = ['nail', 'drip', 'cleaver', 'cleaverhandle'];
     this.root.traverse(o => { if (o.isMesh) { const n = o.material.name; if (sweet.includes(n)) o.visible = happy; if (cruel.includes(n)) o.visible = !happy; } }); for (const m of this.mats) if (m.name === 'pupil') { m.emissive.set(happy ? 0 : 0xff1505); m.emissiveIntensity = happy ? 0 : 1.6; }
   }
-  put(x, z, yaw) { this.p.set(x, 0, z); this.face = yaw; this.feet = [0, 1].map(i => this.spot(i, 0)); this.from = this.feet.map(f => f.clone()); this.step = 0; this.stride = 0; this.path = []; }
+  put(x, z, yaw, y = 0) { this.p.set(x, y, z); this.face = yaw; this.feet = [0, 1].map(i => this.spot(i, 0)); this.from = this.feet.map(f => f.clone()); this.step = 0; this.stride = 0; this.path = []; }
   spot(i, ahead) { return this.p.clone().add(V((i ? -1 : 1) * .15, 0, ahead).applyAxisAngle(UP, this.face)); }
   leg(S, foot, F) {
     const th = this.b['thigh' + S], sh = this.b['shin' + S], ft = this.b['foot' + S], base = this.root.getWorldQuaternion(Q()), hip = wpos(th), d = foot.clone().sub(hip), len = Math.min(d.length(), (this.l1 + this.l2) * .998), dir = d.normalize(), c = T.MathUtils.clamp((this.l1 ** 2 + len * len - this.l2 ** 2) / (2 * this.l1 * len), -1, 1);
@@ -20,19 +20,21 @@ class Man extends Ape {                                 // tall, two-legged; hap
   }
   walk(to, speed, dt, solid = true) {
     const d = to.clone().sub(this.p).setY(0), l = d.length(); if (l < .02) return l; let a = Math.atan2(d.x, d.z) - this.face; a = Math.atan2(Math.sin(a), Math.cos(a)); this.face += T.MathUtils.clamp(a, -6 * dt, 6 * dt); this.speed = speed; this.p.addScaledVector(d.normalize(), Math.min(l, speed * dt));
-    if (solid) { const b = this.p.clone().setY(1.2); World.pushOut(b, .26); this.p.set(b.x, 0, b.z); } return l;
+    if (solid) { const b = this.p.clone(); b.y += 1.2; World.pushOut(b, .26, true); this.p.set(b.x, this.p.y, b.z); } const y = World.floor(this.p); if (y !== this.p.y) this.p.y += T.MathUtils.clamp(y - this.p.y, -5 * dt, 3 * dt); return l;
   }
   hunt(nav, to, speed, dt) {
-    if (World.clear(this.p, to, .24, 1.2) && World.clear(this.p, to, .24, .5)) { this.path = []; return this.walk(to, speed, dt); } this.wait = (this.wait || 0) - dt;
-    if (!this.path.length || this.wait < 0) { this.wait = .7; this.path = nav.route(nav.nearest(this.p), nav.nearest(to)); if (this.path.length > 1 && World.clear(this.p, nav.n[this.path[1]], .28, 1.2)) this.path.shift(); }
+    const at = (v, h) => v.clone().add(V(0, h, 0)), open = q => nav.tall ? Math.abs(q.y - this.p.y) < .3 && World.see(at(this.p, .5), at(q, .5), .24) && World.see(at(this.p, 1.2), at(q, 1.2), .24) : World.clear(this.p, q, .24, 1.2) && World.clear(this.p, q, .24, .5);
+    if (open(to)) { this.path = []; return this.walk(to, speed, dt); } this.wait = (this.wait || 0) - dt;
+    if (nav.tall) { if (!this.path.length || this.wait < 0) { this.wait = .3; nav.plan(this, to, .3, open); } }
+    else if (!this.path.length || this.wait < 0) { this.wait = .7; this.path = nav.route(nav.nearest(this.p), nav.nearest(to)); if (this.path.length > 1 && open(nav.n[this.path[1]])) this.path.shift(); }
     if (this.path.length === 1 && this.p.distanceTo(nav.n[this.path[0]]) < .5) return this.walk(to, speed, dt); if (this.walk(nav.n[this.path[0]], speed, dt) < .35) this.path.shift(); return this.p.distanceTo(to);
   }
   /* o: look (point), jaw, stoop, right / left (hand targets), raise 0..1 (weapon arm), wave, up (lift off the ground) */
   pose(dt, o = {}) {
     const v = this.speed || 0, t = performance.now() / 1000, up = o.up || 0; if (v) { this.stride += dt * (v * .62 + .55); if (this.stride >= 1) { this.stride = 0; this.g.sound.thud(this.feet[this.step], this.happy ? .4 : 2.4, this.happy ? 400 : 120, .2); this.step ^= 1; this.from = this.feet.map(f => f.clone()); } const i = this.step, e = smooth(this.stride); this.feet[i].lerpVectors(this.from[i], this.spot(i, v * .24), e); this.feet[i].y = Math.sin(Math.PI * e) * .16; }
-    else [0, 1].forEach(i => { const s = this.spot(i, 0); if (this.feet[i].distanceTo(s) > .02) { this.feet[i].lerp(s, Math.min(1, dt * 7)); this.feet[i].y = 0; } });
+    else [0, 1].forEach(i => { const s = this.spot(i, 0); if (this.feet[i].distanceTo(s) > .02) { this.feet[i].lerp(s, Math.min(1, dt * 7)); this.feet[i].y = this.p.y; } });
     this.speed = 0; const sw = v ? Math.sin(this.stride * Math.PI) : 0, st = o.stoop || 0, F = V(Math.sin(this.face), 0, Math.cos(this.face)), Lf = V(F.z, 0, -F.x), hop = this.happy ? Math.abs(Math.sin(t * 3)) * .03 : 0;
-    this.root.position.copy(this.p).addScaledVector(F, st * .42).setY(2.12 - st * .34 + sw * .05 + hop + up); this.root.rotation.set(.03 + st * .42, this.face, (this.step ? 1 : -1) * sw * .05 + (this.happy ? Math.sin(t * 3) * .03 : Math.sin(t * .9) * .025), 'YXZ'); this.root.updateMatrixWorld(true);
+    this.root.position.copy(this.p).addScaledVector(F, st * .42).setY(this.p.y + 2.12 - st * .34 + sw * .05 + hop + up); this.root.rotation.set(.03 + st * .42, this.face, (this.step ? 1 : -1) * sw * .05 + (this.happy ? Math.sin(t * 3) * .03 : Math.sin(t * .9) * .025), 'YXZ'); this.root.updateMatrixWorld(true);
     let py = 0, yw = 0; if (o.look) { const d = o.look.clone().sub(this.root.position); py = T.MathUtils.clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -1, .5) + st * .42; yw = Math.atan2(d.x, d.z) - this.face; yw = T.MathUtils.clamp(Math.atan2(Math.sin(yw), Math.cos(yw)), -1.2, 1.2); } this.look(py, yw, this.happy ? Math.sin(t * 1.5) * .08 : (o.twitch ? Math.sin(t * 40) * .06 : .12)); this.turn('jaw', V(1, 0, 0), o.jaw || 0);
     ['L', 'R'].forEach((S, i) => {
       this.leg(S, this.feet[i].clone().add(V(0, .13 + up, 0)), F); const s = i ? -1 : 1, sh = wpos(this.b['upper' + S]), k = v ? Math.sin(this.stride * Math.PI) * (this.step === i ? -1 : 1) : 0; let p = o[i ? 'right' : 'left'], fingers, back;

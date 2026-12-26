@@ -2,7 +2,7 @@
 A VR ape horror game that runs in the browser.
 
 **Lobby:** portals, cosmetics room, and a computer for your name, color, settings and server.
-**Modes:** Be the Monster (1 monster hunts 20 grubs for 3 minutes), Lock the Doors, Night School (cheat on the test, distract the teacher), Broken Carnival (win three tickets before the clown takes you apart), Stitched (you are sewn to another grub by the hand; one player is the Butcher and walks with the joystick).
+**Modes:** Be the Monster (1 monster hunts 20 grubs for 3 minutes on a two-floor map; it picks grubs up, pulls parts off and throws them; losing ears or eyes makes you deaf or blind), Lock the Doors, Night School (cheat on the test, distract the teacher), Broken Carnival (win three tickets before the clown takes you apart), Stitched (you are sewn to another grub by the hand; one player is the Butcher and walks with the joystick).
 **Hidden in the neighborhood:** a white van, a house that keeps glitching, somebody in a window, and a trail with no sign.
 **Together:** you join the public lobby with the most people. Every mode shows the friends who are in it with you. Be the Monster, Stitched, Your Turn To Be Dead and The Thing Wearing Steve are full multiplayer rounds. Lock the Doors has one shared monster and shared locks, Night School one shared teacher, and in the carnival everybody's tickets count together. In FREE CANDY and the television you can see and hear each other, but each player has their own scares. Computer players fill in when you are alone.
 
@@ -22,7 +22,7 @@ Open the address it gives you. The game and its multiplayer come from the same p
 On plain web hosting (GitHub Pages) the game works, but solo. To connect it to a server running elsewhere, put that address in `SERVER` at the top of `net.js`.
 
 ## Change things
-Speeds, timers, brightness and difficulty are in `TUNE` at the top of `engine.js`. The 3D art is built by the scripts in `art/`. The gore is modeled in Blender (`art/gore.py`); `gore.js` gives it physics.
+Speeds, timers, brightness and difficulty are in `TUNE` at the top of `engine.js`. The 3D art is built by the scripts in `art/`. `maps.js` holds walking routes: run an art script with 0 samples for a plan, then `tools/nav.py`. The gore is modeled in Blender (`art/gore.py`); `gore.js` gives it physics.
 
 Escape the butcher (get in the FREE CANDY van and get back out) to win the milk carton body in the cosmetics room. Touch its stand to change whose face is missing.
 

@@ -1,7 +1,7 @@
 /* Referee for Stitched. One player is the Butcher (a computer is, if you are alone); everyone else is sewn to someone by the arm.
    What a grub can be: sewn, cut (set free properly), torn (ripped free and ran), left (the one they ran from), hunter (left behind, caught, now the Butcher's), dead, out. */
 class Sewing {
-  constructor(tell, o = {}) { this.tell = tell; this.o = Object.assign({ wait: 15, seconds: 240, head: 12, end: 9, pairs: 4, spots: 8, rest: 3 }, o); this.in = new Set(); this.phase = 'idle'; this.t = 0; this.p = new Map(); this.sc = []; }
+  constructor(tell, o = {}) { this.tell = tell; this.o = Object.assign({ wait: 15, seconds: 240, head: 12, end: 9, pairs: 4, spots: 14, rest: 3 }, o); this.in = new Set(); this.phase = 'idle'; this.t = 0; this.p = new Map(); this.sc = []; }
   join(id) { if (this.in.has(id)) return; this.in.add(id); if (this.phase === 'idle') { this.phase = 'wait'; this.t = this.o.wait; } this.push(); }
   leave(id) {
     if (!this.in.delete(id)) return; if (!this.in.size) { this.phase = 'idle'; this.butcher = null; return; } if (this.phase !== 'play') return this.push(); if (id === this.butcher) return this.over('left');
@@ -10,7 +10,7 @@ class Sewing {
   begin() {
     const ids = [...this.in].sort(() => Math.random() - .5), pick = ids.filter(i => i !== this.last); this.butcher = ids.length > 1 ? this.last = pick[0] : 'cpu'; this.host = this.butcher === 'cpu' ? ids[0] : this.butcher; const all = ids.filter(i => i !== this.butcher); let b = 0;
     while (all.length % 2 || all.length < this.o.pairs * 2) all.push('b' + b++); this.p = new Map(); for (let i = 0; i < all.length; i += 2) { this.p.set(all[i], { mate: all[i + 1], side: 'R', st: 'sewn', n: i / 2 }); this.p.set(all[i + 1], { mate: all[i], side: 'L', st: 'sewn', n: i / 2 }); }
-    const spots = [...Array(this.o.spots).keys()].sort(() => Math.random() - .5); this.sc = spots.slice(0, Math.max(2, Math.ceil(all.length / 6))).map(at => ({ at, by: '' })); this.full = 1e9; this.result = ''; this.phase = 'play'; this.t = this.o.seconds + this.o.head; this.push();
+    const spots = [...Array(this.o.spots).keys()].sort(() => Math.random() - .5); this.sc = spots.slice(0, Math.max(3, Math.ceil(all.length / 4))).map(at => ({ at, by: '' })); this.full = 1e9; this.result = ''; this.phase = 'play'; this.t = this.o.seconds + this.o.head; this.push();
   }
   get hunting() { return this.phase === 'play' && this.t <= this.o.seconds; }
   drop(id) { for (const s of this.sc) if (s.by === id) { s.by = ''; const free = [...Array(this.o.spots).keys()].filter(i => !this.sc.some(q => q !== s && !q.by && q.at === i) && i !== s.at); s.at = free[Math.floor(Math.random() * free.length)]; } }

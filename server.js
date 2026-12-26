@@ -2,7 +2,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { WebSocketServer } = require('ws'), Arena = require('./arena.js'), Sewing = require('./sewing.js'), { DeadParty, ThingParty } = require('./party.js'), { Accounts, code: longCode, DAY } = require('./accounts.js'), bank = new Accounts();
 const PORT = Number(process.env.PORT || 2567), MAX = 21, ROOT = __dirname, rooms = new Map();
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg' };
-const PUBLIC = /^\/(index\.html|(engine|arena|net|voice|computer|modes|story|school|carnival|sim|channels|mods|gore|sewing|stitched|party|dead|steve|woods|game)\.js|assets\/((tex|voice)\/)?[a-z0-9_]+\.(jpg|glb|json|mp3))$/;
+const PUBLIC = /^\/(index\.html|(engine|arena|net|voice|computer|modes|story|school|carnival|sim|channels|mods|gore|rip|maps|sewing|stitched|party|dead|steve|woods|game)\.js|assets\/((tex|voice)\/)?[a-z0-9_]+\.(jpg|glb|json|mp3))$/;
 const BAD = /FUCK|SHIT|NIGG|FAGG|CUNT|BITCH|RAPE|NAZI|HITLER|PORN|PENIS|DICK|SLUT|WHORE/;
 const code = (v, n) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, n);
 const cleanName = v => { const name = code(v, 12); const plain = name.replace(/1/g, 'I').replace(/0/g, 'O').replace(/3/g, 'E').replace(/4/g, 'A').replace(/5/g, 'S'); return BAD.test(name) || BAD.test(plain) ? '' : name; };
@@ -68,7 +68,10 @@ wss.on('connection', ws => {
     else {
       const r = rooms.get(ws.room), A = r.arena;
       if (d.t === 'arena') d.on ? A.join(ws.id) : A.leave(ws.id);
-      else if (d.t === 'tag' && typeof d.id === 'string') { const v = [...r].find(c => c.id === d.id); if (v && (!v.p || !ws.p || Math.hypot(v.p[0] - ws.p[0], v.p[2] - ws.p[2]) > 3.5)) return; A.tag(ws.id, d.id.slice(0, 12)); }
+      else if (d.t === 'grab') {                         // the monster picks somebody up, pulls parts off, throws
+        const id = String(d.id ?? '').slice(0, 12), v = [...r].find(c => c.id === id); if (d.do === 'hold' && v && (!v.p || !ws.p || Math.hypot(v.p[0] - ws.p[0], v.p[2] - ws.p[2]) > 3.5)) return;
+        if (!A.grab(ws.id, String(d.do), id, String(d.what ?? '').slice(0, 6), Array.isArray(d.v) && d.v.length === 6 && d.v.every(q => Number.isFinite(q) && Math.abs(q) < 60) ? d.v : null) && ws.id === A.monster) send(ws, { t: 'grab', do: 'no', id });
+      }
       else if (d.t === 'team') { if (ws.place && ws.place !== 'AWAY') for (const c of r) if (c !== ws && c.place === ws.place) send(c, { t: 'team', k: code(d.k, 8), v: d.v, id: ws.id }); }
       else if (d.t === 'party' || d.t === 'do' || d.t === 'pups') {
         const P = d.g === 'dead' ? r.dead : d.g === 'thing' ? r.thing : null; if (!P) return; if (d.t === 'party') return d.on ? P.join(ws.id) : P.leave(ws.id);
@@ -77,9 +80,9 @@ wss.on('connection', ws => {
       } else if (d.t === 'sew') d.on ? r.sew.join(ws.id) : r.sew.leave(ws.id);
       else if (d.t === 'sewdo') {                       // the host speaks for the computer grubs, everyone else only for themselves
         const by = /^b\d+$/.test(d.as) && ws.id === r.sew.host ? d.as : ws.id, id = d.do === 'take' ? Number(d.id) : String(d.id ?? '').slice(0, 12), v = [...r].find(c => c.id === id);
-        if ((d.do === 'caught' || d.do === 'tag') && v?.p && ws.p && Math.hypot(v.p[0] - ws.p[0], v.p[2] - ws.p[2]) > 3.5) return; if (d.do === 'out' && by === ws.id && !(ws.p?.[2] < -6)) return; r.sew.act(by, d.do, id);
-      } else if (d.t === 'sewpos' && ws.id === r.sew.host && Array.isArray(d.b) && d.b.length <= 100 && d.b.every(v => Number.isFinite(v) && Math.abs(v) < 500)) all(ws.room, { t: 'sewpos', b: d.b }, ws);
-      else if (d.t === 'bots' && ws.id === A.monster && Array.isArray(d.b) && d.b.length <= 100 && d.b.every(v => Number.isFinite(v) && Math.abs(v) < 500)) all(ws.room, { t: 'bots', b: d.b }, ws);
+        if ((d.do === 'caught' || d.do === 'tag') && v?.p && ws.p && Math.hypot(v.p[0] - ws.p[0], v.p[2] - ws.p[2]) > 3.5) return; if (d.do === 'out' && by === ws.id && !(ws.p?.[2] < -12)) return; r.sew.act(by, d.do, id);
+      } else if (d.t === 'sewpos' && ws.id === r.sew.host && Array.isArray(d.b) && d.b.length <= 126 && d.b.every(v => Number.isFinite(v) && Math.abs(v) < 500)) all(ws.room, { t: 'sewpos', b: d.b }, ws);
+      else if (d.t === 'bots' && ws.id === A.monster && Array.isArray(d.b) && d.b.length <= 126 && d.b.every(v => Number.isFinite(v) && Math.abs(v) < 500)) all(ws.room, { t: 'bots', b: d.b }, ws);
     }
   });
 });

@@ -4,6 +4,7 @@ import numpy as np, cv2
 from mathutils import Vector as V, Matrix as M
 TEX,OUT,SPP=sys.argv[1],sys.argv[2],int(sys.argv[3]); R=math.pi/2
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene
+SEG,TINY=2,0                                    # big maps use simpler edges: SEG 1, and none on edges up to TINY
 H=4.2; ROOMS=[]; MAIN=0; RAILS=[(0,.14,'dark',.025)]; anchors={}; solos=[]
 def setup(h,rooms,main,rails=None):
     global H,MAIN,RAILS
@@ -28,7 +29,8 @@ def far(n):                                        # objects made since n are sc
 def finish(bm,m,xf=None,bev=0,smooth=False):
     m=ALIAS.get(m,m)
     if xf: bm.transform(xf)
-    if bev: bmesh.ops.bevel(bm,geom=bm.edges[:],offset=bev,segments=2,profile=.6,affect='EDGES')
+    bev=bev if bev>TINY else 0
+    if bev: bmesh.ops.bevel(bm,geom=bm.edges[:],offset=bev,segments=SEG,profile=.6,affect='EDGES')
     bm.normal_update(); uv=bm.loops.layers.uv.new('uv'); s=SCALE.get(m,1)
     inv=xf.inverted() if xf else M()
     for f in bm.faces:
@@ -47,6 +49,61 @@ def box(x0,x1,y0,y1,z0,z1,m,bev=.006,xf=None):
     bm.transform(M.Translation(((x0+x1)/2,(y0+y1)/2,(z0+z1)/2))@M.Diagonal((x1-x0,y1-y0,z1-z0,1)))
     return finish(bm,m,xf,bev)
 def col(x0,x1,y0,y1,z0,z1): cols.append([x0,x1,y0,y1,z0,z1])
+def slab(x0,x1,y0,y1,z0,z1): cols.append([x0,x1,y0,y1,z0,z1,1])          # something people walk on: a floor or a step
+import contextlib
+@contextlib.contextmanager
+def up(z):                                         # everything made inside stands on the floor at height z
+    n,c=len(objs),len(cols); yield
+    for o in objs[n:]: o.data.transform(M.Translation((0,0,z)))
+    for q in cols[c:]: q[4]+=z; q[5]+=z
+navr,navd,navs=[],[],[]                             # rooms, doors and stairs, for tools/nav
+def minus(r,holes):                                # a rectangle with rectangles cut out of it
+    out=[r]
+    for a,b,c,d in holes:
+        new=[]
+        for p,q,u,v in out:
+            if a>=q or b<=p or c>=v or d<=u: new.append((p,q,u,v)); continue
+            A,B=max(a,p),min(b,q)
+            if A>p: new.append((p,A,u,v))
+            if B<q: new.append((B,q,u,v))
+            if c>u: new.append((A,B,u,c))
+            if d<v: new.append((A,B,d,v))
+        out=new
+    return out
+def sheet(r,z,m,down=False):
+    a,b,c,d=r; bm=bmesh.new(); vs=[bm.verts.new(p) for p in((a,c,z),(b,c,z),(b,d,z),(a,d,z))]; bm.faces.new(vs[::-1] if down else vs); finish(bm,m)
+def walls(rooms,doors,z0,z1,lintel,m='wall',G=.1,keep=None):        # solid walls around rooms, in as few boxes as possible
+    old=ROOMS[:]; ROOMS[:]=rooms+doors; X0=min(r[0] for r in ROOMS)-.6; Y0=min(r[2] for r in ROOMS)-.6; nx=round((max(r[1] for r in ROOMS)+.6-X0)/G); ny=round((max(r[3] for r in ROOMS)+.6-Y0)/G)
+    op=np.zeros((nx,ny),bool); near=op.copy(); I=lambda v,o:int(round((v-o)/G))
+    for a,b,c,d in ROOMS: op[I(a,X0):I(b,X0),I(c,Y0):I(d,Y0)]=True; near[max(0,I(a,X0)-3):I(b,X0)+3,max(0,I(c,Y0)-3):I(d,Y0)+3]=True
+    left=near&~op
+    while left.any():
+        i,j=np.argwhere(left)[0]; best=None
+        for order in((0,1),(1,0)):
+            i1,j1=i+1,j+1
+            for ax in order:
+                if ax==0:
+                    while i1<nx and left[i1,j:j1].all(): i1+=1
+                else:
+                    while j1<ny and left[i:i1,j1].all(): j1+=1
+            if not best or (i1-i)*(j1-j)>best[0]: best=((i1-i)*(j1-j),i1,j1)
+        _,i1,j1=best; left[i:i1,j:j1]=False; w=[round(v,2) for v in(X0+i*G,X0+i1*G,Y0+j*G,Y0+j1*G)]; wall(*w,z0,z1,m=keep(w) if keep else m)
+    for d in doors: wall(*d,lintel,z1,m=m)
+    ROOMS[:]=old
+def stairs(axis,at0,at1,lo,hi,z0,z1,m='floor',side='dark'):          # from lo (bottom) to hi (top) along the axis, solid underneath
+    n=round((z1-z0)/.125); s=(hi-lo)/n
+    for k in range(n):
+        u=sorted((lo+k*s,lo+(k+1)*s)); z=z0+(k+1)*(z1-z0)/n; q=(at0,at1,*u) if axis=='y' else (*u,at0,at1); box(*q,z-.125 if k else z0,z,m,0); slab(*q,z0,z)
+    for a in(at0,at1):                              # solid sides
+        pts=[(lo,z0),(hi,z0),(hi,z1),(lo,z0+.125)]; bm=bmesh.new(); f=bm.faces.new([bm.verts.new((a,u,z) if axis=='y' else (u,a,z)) for u,z in pts]); bm.normal_update()
+        if (f.normal.x if axis=='y' else f.normal.y)*(1 if a==at1 else -1)<0: f.normal_flip()
+        finish(bm,side)
+    c=(at0+at1)/2; P=lambda u,z:(c,u,z) if axis=='y' else (u,c,z); e=.55*(1 if hi>lo else -1); navs.append([P(lo-e,z0)]+[P(lo+(hi-lo)*t,z0+(z1-z0)*t) for t in(.34,.67)]+[P(hi+e,z1)])
+def rail(x0,y0,x1,y1,z,m='yellow'):
+    L=math.dist((x0,y0),(x1,y1)); n=max(1,round(L/1.6)); t=.025
+    for k in range(n+1): x,y=x0+(x1-x0)*k/n,y0+(y1-y0)*k/n; box(x-t,x+t,y-t,y+t,z,z+1,m,0)
+    for h in(.5,.98): box(min(x0,x1)-t,max(x0,x1)+t,min(y0,y1)-t,max(y0,y1)+t,z+h-.03,z+h+.03,m,0)
+    col(min(x0,x1)-t,max(x0,x1)+t,min(y0,y1)-t,max(y0,y1)+t,z,z+1)
 def lathe(prof,m,xf,seg=28):
     bm=bmesh.new(); rings=[[bm.verts.new((r*math.cos(a*math.tau/seg),r*math.sin(a*math.tau/seg),z)) for a in range(seg)] for r,z in prof]
     for A,B in zip(rings,rings[1:]):
@@ -208,6 +265,7 @@ def picture(x,y,z,r,w,h,m):
     for l in o.data.uv_layers['uv'].data: l.uv=(l.uv[0]/w+.5,l.uv[1]/h+.5)
 
 def export(name):
+    if not SPP: json.dump(dict(cols=[[round(v,3) for v in c] for c in cols],navr=navr,navd=navd,navs=navs),open(f'{OUT}/{name}_plan.json','w')); return print('plan',len(cols))
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs: o.select_set(True)
     bpy.context.view_layer.objects.active=objs[0]; bpy.ops.object.convert(target='MESH'); bpy.ops.object.join(); ob=bpy.context.object; ob.name=name
@@ -218,7 +276,7 @@ def export(name):
     bpy.ops.uv.smart_project(angle_limit=1.15,island_margin=.0006,scale_to_bounds=False); bpy.ops.object.mode_set(mode='OBJECT'); me.vertices.foreach_set('co',co); me.update()
     if 'far' in me.attributes: me.attributes.remove(me.attributes['far'])
     print('tris',sum(len(p.vertices)-2 for p in me.polygons),flush=True)
-    SZ=4096 if SPP>64 else 2048; im=bpy.data.images.new('lm',SZ,SZ,float_buffer=True)
+    LM=int(__import__('os').environ.get('LM',0)); SZ=LM or (4096 if SPP>64 else 2048); im=bpy.data.images.new('lm',SZ,SZ,float_buffer=True)
     for m in me.materials:
         n=m.node_tree.nodes.new('ShaderNodeTexImage'); n.image=im; u=m.node_tree.nodes.new('ShaderNodeUVMap'); u.uv_map='light'; m.node_tree.links.new(u.outputs[0],n.inputs[0]); m.node_tree.nodes.active=n
     sc.render.engine='CYCLES'; sc.cycles.samples=SPP; sc.cycles.max_bounces=6; sc.cycles.diffuse_bounces=5; sc.render.bake.margin=4
@@ -228,7 +286,7 @@ def export(name):
     print('light pct',np.percentile(a[a.sum(2)>0],[5,50,95,99]))
     a=np.log1p(np.minimum(a,8)*8); 
     for _ in range(2): a=cv2.bilateralFilter(a,7,.35,2.2)
-    a=np.expm1(a)/8; a=cv2.resize(a,(2048,2048),interpolation=cv2.INTER_AREA) if SZ>2048 else a
+    a=np.expm1(a)/8; a=cv2.resize(a,(2048,2048),interpolation=cv2.INTER_AREA) if SZ>2048 and not LM else a
     MAX=2.0; s=np.clip(a/MAX,0,1); s=np.where(s<.0031308,s*12.92,1.055*s**(1/2.4)-.055)
     a=(s[...,::-1]*255).astype(np.float32); m=cv2.medianBlur((a+.5).astype(np.uint8),5).astype(np.float32)   # remove render speckles
     w=np.clip((np.abs(a-m).max(2)-5)/8,0,1)[...,None]; a=a*(1-w)+m*w

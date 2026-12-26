@@ -10,7 +10,7 @@ const TUNE = {
   handRoll: 0.9,                                        // how far palms turn inward, in radians
   monsterSize: 1.75,
   stitched: { seconds: 240, head: 12, big: 1.4, butcher: 2.7, reach: .55, rest: 3, chase: 2.0, more: .5, walk: 1.3, pull: 1.5, together: 1.25, alone: .85, bleeding: .7 },      // big: how much larger the Butcher's reach is
-  beMonster: { runners: 20, seconds: 180, head: 8, apeSpeed: 3.0, reach: .6, chew: 2 },
+  beMonster: { runners: 20, seconds: 180, head: 10, apeSpeed: 3.0, reach: .8, hold: 15, wall: 4.5 },
   freeCandy: { van: 4.5, sprint: 1.2, walk: 1.9, rush: 2.5, town: 2.5, door: 6 },
   nightSchool: { seconds: 360, walk: .85, check: 2.4, fooled: 6, notice: .8 },
   carnival: { gate: 11, chase: 2.2, top: 2.9 },
@@ -24,12 +24,12 @@ const HAND_R = .05;
 /* ---------- solid world ---------- */
 const World = {
   boxes: [], ceiling: 9,
-  pushOut(p, r) {                                       // moves p out of anything solid; true if it touched
+  pushOut(p, r, walk) {                                       // moves p out of anything solid; true if it touched
     let hit = false;
     if (p.y < r) { p.y = r; hit = true; }
     if (p.y > this.ceiling - r) { p.y = this.ceiling - r; hit = true; }
-    for (const { a, b } of this.boxes) {
-      if (p.x < a.x - r || p.x > b.x + r || p.y < a.y - r || p.y > b.y + r || p.z < a.z - r || p.z > b.z + r) continue;
+    for (const { a, b, step } of this.boxes) {
+      if ((walk && step) || p.x < a.x - r || p.x > b.x + r || p.y < a.y - r || p.y > b.y + r || p.z < a.z - r || p.z > b.z + r) continue;
       const c = p.clone().clamp(a, b), d = p.clone().sub(c), l = d.length();
       if (l >= r) continue;
       hit = true;
@@ -39,6 +39,11 @@ const World = {
       p[out[1]] = out[2];
     }
     return hit;
+  },
+  floor(p, up = .45) { let y = 0; for (const { a, b, step } of this.boxes) if (step && b.y > y && b.y <= p.y + up && p.x > a.x && p.x < b.x && p.z > a.z && p.z < b.z) y = b.y; return y; },          // how high the ground is under p
+  see(p, q, pad = 0) {                                  // is there a straight line through the air from p to q?
+    for (const { a, b } of this.boxes) { let t0 = 0, t1 = 1; for (const k of ['x', 'y', 'z']) { const d = q[k] - p[k], w = k === 'y' ? 0 : pad, lo = a[k] - w, hi = b[k] + w; if (Math.abs(d) < 1e-6) { if (p[k] < lo || p[k] > hi) t1 = -1; continue; } const m = (lo - p[k]) / d, n = (hi - p[k]) / d; t0 = Math.max(t0, Math.min(m, n)); t1 = Math.min(t1, Math.max(m, n)); if (t0 > t1) break; } if (t0 <= t1) return false; }
+    return true;
   },
   sweep(from, to, r) {                                  // slide a small ball so it can't skip through walls
     const p = from.clone(), n = Math.max(1, Math.ceil(from.distanceTo(to) / (r * .7))), step = to.clone().sub(from).divideScalar(n);
@@ -64,21 +69,25 @@ const World = {
 
 /* ---------- walking routes ---------- */
 class Nav {
-  constructor(nodes, edges) { this.n = nodes.map(a => V(a[0], 0, a[1])); this.e = edges; }
-  nearest(p) { const f = V(p.x, 0, p.z); let best = 0, bd = 1e9; this.n.forEach((n, i) => { const d = n.distanceTo(f) + (World.clear(f, n, .1) ? 0 : 50); if (d < bd) { bd = d; best = i; } }); return best; }
-  next(i) { return this.e.filter(e => e.includes(i)).map(e => e[0] === i ? e[1] : e[0]); }
+  constructor(nodes, edges) { this.n = nodes.map(a => V(a[0], a[2] || 0, a[1])); this.e = edges; this.tall = nodes.some(a => a[2]); this.near_ = nodes.map(() => []); edges.forEach(([a, b]) => { this.near_[a].push(b); this.near_[b].push(a); }); }
+  /* keeps somebody on one route until they get there, or until the goal moves. Turning around halfway up the stairs gets nobody anywhere */
+  plan(who, to, dt, open) {
+    const goal = this.nearest(to); who.since = who.path.length === who.was ? (who.since || 0) + dt : 0; if (who.since > 5) { who.path = []; who.since = 0; }
+    if (!who.path.length || who.goal !== goal) { who.path = this.route(who.path.length ? who.path[0] : this.nearest(who.p), goal); who.goal = goal; } while (who.path.length > 1 && open(this.n[who.path[1]])) who.path.shift(); who.was = who.path.length;
+  }
+  nearest(p) { if (this.tall) { const f = V(p.x, p.y, p.z), up = v => v.clone().add(V(0, .45, 0)); f.y = World.floor(f, .3); const o = this.n.map((n, i) => [n.distanceTo(f) + Math.abs(n.y - f.y) * 3, i]).sort((a, b) => a[0] - b[0]).slice(0, 8); return (o.find(([, i]) => World.see(up(f), up(this.n[i]), .08)) || o[0])[1]; }
+    const f = V(p.x, 0, p.z); let best = 0, bd = 1e9; this.n.forEach((n, i) => { const d = n.distanceTo(f) + (World.clear(f, n, .1) ? 0 : 50); if (d < bd) { bd = d; best = i; } }); return best; }
+  next(i) { return this.near_[i]; }
   route(a, b) {
     const dist = this.n.map(() => 1e9), prev = [], left = new Set(this.n.keys()); dist[a] = 0;
     while (left.size) {
-      const u = [...left].sort((m, n) => dist[m] - dist[n])[0]; left.delete(u); if (u === b) break;
+      let u = -1; for (const i of left) if (u < 0 || dist[i] < dist[u]) u = i; left.delete(u); if (u === b || dist[u] > 1e8) break;
       for (const v of this.next(u)) { const d = dist[u] + this.n[u].distanceTo(this.n[v]); if (d < dist[v]) { dist[v] = d; prev[v] = u; } }
     }
     const out = [b]; while (out[0] !== a && prev[out[0]] !== undefined) out.unshift(prev[out[0]]); return out;
   }
 }
 const NAV = {
-  warehouse: new Nav([[0, 3], [0, -3.5], [0, -7.15], [0, -12.2], [4.2, -12.2], [7.6, -12.2], [7.6, .8], [5.5, 1.6], [2, 2.6], [10.9, -12.2], [10.9, 1]],
-    [[0, 1], [0, 8], [1, 2], [1, 8], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 6]]),
   house: new Nav([[-2.6, .8], [.3, 1.2], [3, .4], [4.1, .4], [4.85, .4], [5.1, -1.4], [6.65, -2.2], [6.65, -3.6], [6.65, -4.9], [2.1, -5.95], [4.2, -5.4], [.6, -5.95], [-1.3, -5.2], [-1.55, -3.6], [-1.6, -2.3], [8.3, -1.5], [7.6, -5.9]],
     [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 10], [10, 9], [9, 11], [11, 12], [12, 13], [13, 14], [14, 0], [14, 1], [6, 15], [8, 16]]),
   basement: new Nav([[0, -3.9], [0, -1], [0, 2.6], [0, 4.15], [0, 5.6], [0, 8], [0, 9.6], [0, 11.6], [-2.4, 0], [2.4, 0], [-2.4, -3.2], [2, -3.2]], [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [1, 8], [1, 9], [8, 10], [9, 11], [0, 10], [0, 11], [2, 8], [2, 9]]),
@@ -94,19 +103,20 @@ function cloneRig(src) {
 }
 class Ape {
   constructor(template, scale = 1) {
-    this.root = cloneRig(template); this.scale = scale; this.b = {}; this.rest = {}; this.mats = []; this.worn = {}; this.tint = { value: new T.Color(1, 1, 1) }; this.tintOn = { value: 0 };
+    this.root = cloneRig(template); this.scale = scale; this.b = {}; this.rest = {}; this.mats = []; this.worn = {}; this.tint = { value: new T.Color(1, 1, 1) }; this.tintOn = { value: 0 }; this.cut = { value: new T.Vector4(0, 0, 0, 0) };
     this.root.position.set(0, 0, 0); this.root.quaternion.identity(); this.root.scale.setScalar(1); this.root.updateMatrixWorld(true);
     const L = {};
     this.root.traverse(o => {
       if (o.isBone) { this.b[o.name] = o; this.rest[o.name] = { q: o.quaternion.clone(), p: o.position.clone(), m: o.getWorldQuaternion(Q()), pm: o.parent.getWorldQuaternion(Q()), inv: o.matrixWorld.clone().invert() }; }
-      if (o.isMesh) { o.frustumCulled = false; if (!L[o.material.uuid]) { L[o.material.uuid] = o.material.clone(); this.mats.push(L[o.material.uuid]); this.dye(L[o.material.uuid]); } o.material = L[o.material.uuid]; }
+      if (o.isMesh) { o.frustumCulled = false; if (!L[o.material.uuid]) { L[o.material.uuid] = o.material.clone(); this.mats.push(L[o.material.uuid]); this.dye(L[o.material.uuid], true); } o.material = L[o.material.uuid]; }
     });
     this.root.scale.setScalar(scale); this.root.updateMatrixWorld(true);
     this.L1 = wpos(this.b.upperL).distanceTo(wpos(this.b.foreL)); this.L2 = wpos(this.b.foreL).distanceTo(wpos(this.b.handL));
   }
-  dye(m) {                                              // recolours only the orange fur, not the face, hands or patch
-    if (m.name !== 'ape') return; m.onBeforeCompile = s => { s.uniforms.uTint = this.tint; s.uniforms.uOn = this.tintOn;
-      s.fragmentShader = 'uniform vec3 uTint; uniform float uOn;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 g=sqrt(diffuseColor.rgb); float k=smoothstep(.19,.25,(g.g-g.b)/max(g.r,.01))*uOn; float l=dot(diffuseColor.rgb,vec3(.3,.6,.1))/.20; diffuseColor.rgb=mix(diffuseColor.rgb,uTint*l+vec3(.012)*l,k); }'); };
+  dye(m, skin) {                                        // recolours only the orange fur, not the face, hands or patch. skin: ears and eyes of the body itself can be missing
+    const fur = m.name === 'ape', eye = skin && ['eye', 'pupil', 'claw'].includes(m.name); if (!fur && !eye) return; if (skin) m.customProgramCacheKey = () => fur ? 'furCut' : 'eyeCut'; m.onBeforeCompile = s => { s.uniforms.uTint = this.tint; s.uniforms.uOn = this.tintOn; let f = '';
+      if (skin) { s.uniforms.uCut = this.cut; s.vertexShader = 'varying vec3 vBody;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;'); f = 'uniform vec4 uCut; varying vec3 vBody;\n'; const c = fur ? 'if (vBody.y > -.11 && vBody.y < .125 && ((uCut.x > .5 && vBody.x > .142) || (uCut.y > .5 && vBody.x < -.142))) discard;' : 'if ((uCut.z > .5 && vBody.x > 0.) || (uCut.w > .5 && vBody.x < 0.)) discard;'; s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', c + '\n#include <map_fragment>'); }
+      s.fragmentShader = f + 'uniform vec3 uTint; uniform float uOn;\n' + (fur ? s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 g=sqrt(diffuseColor.rgb); float k=smoothstep(.19,.25,(g.g-g.b)/max(g.r,.01))*uOn; float l=dot(diffuseColor.rgb,vec3(.3,.6,.1))/.20; diffuseColor.rgb=mix(diffuseColor.rgb,uTint*l+vec3(.012)*l,k); }') : s.fragmentShader); };
   }
   color(c) { if (!c) { this.tintOn.value = 0; return; } this.tintOn.value = 1; this.tint.value.setRGB(...c.map(v => .03 + .97 * v / 9), T.SRGBColorSpace); }
   cull() { this.root.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = true; o.boundingSphere = new T.Sphere(this.root.position.clone(), 1.4); o.computeBoundingSphere = () => {}; this.culls = true; } }); }
@@ -162,22 +172,22 @@ class Walker {
   constructor(ape, sound) { this.ape = ape; this.k = ape.scale; this.sound = sound; this.p = V(); this.yaw = 0; this.step = 0; this.stride = 0; this.path = []; this.put(0, 0, 0); }
   get f() { return V(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
   spot(i, ahead) { const f = this.f; return this.p.clone().addScaledVector(V(f.z, 0, -f.x), (i ? -1 : 1) * .354 * this.k).addScaledVector(f, ahead); }
-  put(x, z, yaw) { this.p.set(x, 0, z); this.yaw = yaw; this.feet = [0, 1].map(i => this.spot(i, .354 * this.k)); this.from = this.feet.map(v => v.clone()); this.path = []; }
+  put(x, z, yaw, y = 0) { this.p.set(x, y, z); this.yaw = yaw; this.feet = [0, 1].map(i => this.spot(i, .354 * this.k)); this.from = this.feet.map(v => v.clone()); this.path = []; }
   go(target, speed, dt, solid = true) {
     const to = target.clone().sub(this.p).setY(0), d = to.length(); this.speed = speed;
     if (d > .03) { let a = Math.atan2(to.x, to.z) - this.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); this.yaw += T.MathUtils.clamp(a, -4 * dt, 4 * dt); this.p.addScaledVector(to.normalize(), Math.min(speed * dt, d)); }
-    if (solid) { const b = this.p.clone(); b.y = .34 * this.k; World.pushOut(b, .24 * this.k); this.p.set(b.x, 0, b.z); }
-    return d;
+    if (solid) { const b = this.p.clone(); b.y += .34 * this.k; World.pushOut(b, .24 * this.k, true); this.p.set(b.x, this.p.y, b.z); }
+    const y = World.floor(this.p); if (y !== this.p.y) this.p.y += T.MathUtils.clamp(y - this.p.y, -5 * dt, 3 * dt); return d;
   }
   /* o: look (point), jaw, reachFor (point), asleep, pitch, lift */
   pose(dt, o = {}) {
     const k = this.k, A = this.ape, t = performance.now() / 1000, v = this.speed || 0, rate = v ? (v * 1.05 + .5) * Math.min(1.6, 1.75 / k) : 0;
     if (rate) {
       this.stride += dt * rate; if (this.stride >= 1) { this.stride = 0; if (this.sound) this.sound.thud(this.feet[this.step], k > 1.2 ? 1.6 : .25, k > 1.2 ? 170 : 420); this.step ^= 1; this.from = this.feet.map(q => q.clone()); }
-      const i = this.step, e = this.stride * this.stride * (3 - 2 * this.stride); this.feet[i].lerpVectors(this.from[i], this.spot(i, .354 * k + v * .16), e); this.feet[i].y = Math.sin(Math.PI * e) * .18 * k;
+      const i = this.step, e = this.stride * this.stride * (3 - 2 * this.stride); this.feet[i].lerpVectors(this.from[i], this.spot(i, .354 * k + v * .16), e); this.feet[i].y += Math.sin(Math.PI * e) * .18 * k;
     }
     this.speed = 0; const sw = rate ? Math.sin(this.stride * Math.PI) : 0, z = o.asleep;
-    A.root.position.set(this.p.x, k * (z ? .79 + Math.sin(t * 1.2) * .012 : .811 + sw * .057) + (o.lift || 0), this.p.z); A.root.rotation.set((z ? .25 : .2 + sw * .06) + (o.pitch || 0), this.yaw, (this.step ? 1 : -1) * sw * .07, 'YXZ'); A.root.updateMatrixWorld(true);
+    A.root.position.set(this.p.x, this.p.y + k * (z ? .79 + Math.sin(t * 1.2) * .012 : .811 + sw * .057) + (o.lift || 0), this.p.z); A.root.rotation.set((z ? .25 : .2 + sw * .06) + (o.pitch || 0), this.yaw, (this.step ? 1 : -1) * sw * .07, 'YXZ'); A.root.updateMatrixWorld(true);
     let py = -.1, yw = 0; if (o.look) { const d = o.look.clone().sub(A.root.position); py = T.MathUtils.clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -.7, .6) + .2; yw = Math.atan2(d.x, d.z) - this.yaw; yw = T.MathUtils.clamp(Math.atan2(Math.sin(yw), Math.cos(yw)), -1, 1); }
     A.look(z ? -.5 : py, z ? 0 : yw); A.turn('jaw', V(1, 0, 0), o.jaw || 0);
     const F = this.f, Lf = V(F.z, 0, -F.x);
@@ -186,10 +196,12 @@ class Walker {
   }
   /* Heads for a point through doorways. Returns true on arrival. */
   travel(nav, to, speed, dt) {
-    if (World.clear(this.p, to, .24 * this.k * .7, .4)) { this.path = []; return this.go(to, speed, dt) < .35; }
+    const up = v => v.clone().add(V(0, .45, 0)), clear = (a, b, w) => nav.tall ? Math.abs(a.y - b.y) < .3 && World.see(up(a), up(b), w) : World.clear(a, b, w, .4);
+    if (clear(this.p, to, .24 * this.k * .7)) { this.path = []; return this.go(to, speed, dt) < .35; }
     this.think = (this.think || 0) - dt;
-    if (!this.path.length || this.think < 0) { this.think = .8; this.path = nav.route(nav.nearest(this.p), nav.nearest(to)); if (this.path.length > 1 && World.clear(this.p, nav.n[this.path[1]], .3, .4)) this.path.shift(); }
-    const n = nav.n[this.path[0]], last = this.path.length === 1 && this.p.distanceTo(n) < .6; if (last) this.squeeze = 2.5;
+    if (nav.tall) { if (!this.path.length || this.think < 0) { this.think = .3; nav.plan(this, to, .3, q => clear(this.p, q, .3)); } }
+    else if (!this.path.length || this.think < 0) { this.think = .8; this.path = nav.route(nav.nearest(this.p), nav.nearest(to)); if (this.path.length > 1 && clear(this.p, nav.n[this.path[1]], .3)) this.path.shift(); }
+    const n = nav.n[this.path[0]], last = this.path.length === 1 && flat(this.p).distanceTo(flat(n)) < .6; if (last) this.squeeze = 2.5;
     if ((this.squeeze = (this.squeeze || 0) - dt) > 0) { this.think = 1; return this.go(to, speed, dt) < .35; }
     if (this.go(n, speed, dt) < .35) this.path.shift(); return false;
   }
@@ -202,7 +214,7 @@ class Sound {
     if (this.c) { if (this.c.state !== 'running') this.c.resume(); return; }
     const c = this.c = new (window.AudioContext || window.webkitAudioContext)(), n = this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    this.out = c.createGain(); this.out.gain.value = this.vol; this.out.connect(c.destination); this.hum = c.createGain(); this.hum.gain.value = this.humVol || 0; this.hum.connect(this.out);
+    this.out = c.createGain(); this.out.gain.value = this.vol; this.ear = c.createBiquadFilter(); this.ear.type = 'lowpass'; this.ear.frequency.value = 20000; this.hearing = c.createGain(); this.out.connect(this.ear).connect(this.hearing).connect(c.destination); this.deaf(this.lost || 0); this.hum = c.createGain(); this.hum.gain.value = this.humVol || 0; this.hum.connect(this.out);
     for (const [f, g] of [[50, .05], [100.4, .03], [37, .07]]) { const o = c.createOscillator(), k = c.createGain(); o.frequency.value = f; k.gain.value = g; o.connect(k).connect(this.hum); o.start(); }
     const w = c.createBufferSource(), lp = c.createBiquadFilter(), g = c.createGain(); w.buffer = n; w.loop = true; lp.type = 'lowpass'; lp.frequency.value = 180; g.gain.value = .12; w.connect(lp).connect(g).connect(this.hum); w.start(); for (const k in this.raw || {}) this.decode(k);
   }
@@ -215,6 +227,7 @@ class Sound {
     return { dur, get busy() { return age() < dur; }, level: () => { const a = age(); return a >= dur ? 0 : clip ? clip.env[Math.floor(a * 30)] || 0 : Math.abs(Math.sin(a * 11)) * .6; }, at: q => { if (pan?.positionX) { pan.positionX.value = q.x; pan.positionY.value = q.y; pan.positionZ.value = q.z; } }, stop: () => { try { src?.stop(); } catch (e) { /* already over */ } } };
   }
   setVol(v) { this.vol = v; if (this.out) this.out.gain.value = v; }
+  deaf(n) { this.lost = n; if (!this.c) return; const t = this.c.currentTime; this.ear.frequency.cancelScheduledValues(t); this.ear.frequency.setTargetAtTime([20000, 750, 160][n], t, n ? .5 : .05); this.hearing.gain.setTargetAtTime([1, .55, .035][n], t, n ? .5 : .05); }          // ears gone: 1 is muffled, 2 is nearly nothing
   setHum(v) { this.humVol = v; if (this.hum) this.hum.gain.setTargetAtTime(v, this.c.currentTime, .5); }
   panner(p) { if (!p) return this.out; const q = this.c.createPanner(); q.panningModel = 'HRTF'; q.refDistance = 1.2; q.rolloffFactor = 1.3; q.positionX.value = p.x; q.positionY.value = p.y; q.positionZ.value = p.z; q.connect(this.out); return q; }
   thud(p, vol, freq = 300, len = .16, type = 'lowpass', at = 0) {

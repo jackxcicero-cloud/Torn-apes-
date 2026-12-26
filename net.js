@@ -36,7 +36,7 @@ class Net {
     else if (d.t === 'out') { this.drop(); this.room = ''; if (this.g.mode?.heard) this.g.finish(d.why === 'ban' ? 'YOU WERE BANNED' : 'YOU WERE KICKED', ''); if (d.why === 'ban') { this.ban = { until: d.until }; this.role = ''; this.state = 'BANNED'; this.g.say('YOU ARE BANNED ' + this.until(), 6); } else { this.note = 'YOU WERE KICKED. PICK ANOTHER SERVER'; this.g.say('YOU WERE KICKED', 5); } }
     else if (d.t === 'full') this.note = d.room + ' IS FULL'; else if (d.t === 'player') this.player(d); else if (d.t === 'left') this.left(d.id); else if (d.t === 'name') { this.name(d.name); if (d.bad) this.g.computer.msg = d.bad; } else if (d.t === 'party') { if (this.g.mode?.party && (d.g === 'dead') === (this.g.mode instanceof YourTurnDead)) this.g.mode.party(d); } else if (d.t === 'pups') { if (this.g.mode?.place === (d.g === 'dead' ? 'DEAD' : 'STEVE')) this.g.mode.pups(d.b); }
     else if (d.t === 'lead') { this.lead = d; this.g.heardLead = performance.now(); if (d.p === this.g.place_()) this.g.mode?.seats?.(d.seats); } else if (d.t === 'team') { if (d.k === 'NB') this.g.woods.man.start(d.id); else { if (d.id === this.lead?.id) this.g.heardLead = performance.now(); this.g.mode?.team?.(d.k, d.v, d.id); } }
-    else if (d.t === 'sew') this.g.mode?.sewn?.(d); else if (d.t === 'sewpos') this.g.mode?.sewpos?.(d); else if (d.t === 'arena' || d.t === 'bots') this.g.mode?.heard?.(d);
+    else if (d.t === 'sew') this.g.mode?.sewn?.(d); else if (d.t === 'sewpos') this.g.mode?.sewpos?.(d); else if (d.t === 'arena' || d.t === 'bots' || d.t === 'grab') this.g.mode?.heard?.(d);
     else if (d.t === 'pose') { const o = this.others.get(d.id); if (o) { o.to = d.p; o.area = d.a; if (!o.now) o.now = d.p.slice(); } }
   }
   name(n) { if (n && n !== this.g.profile.name) { this.g.profile.name = n; this.g.save(); } }
@@ -52,7 +52,7 @@ class Net {
       const show = o.ape.root.visible = o.tag.mesh.visible = !!o.now && o.area === g.place_() && o.area !== 'AWAY' && !g.mode?.hides?.(id); const big = g.mode?.monster === id && !!o.now && o.area === g.place_(); if (o.giant) o.giant.root.visible = big; if (!show && !big) continue;
       if (big && !o.giant) { o.giant = new Ape(g.tpl.monster, TUNE.monsterSize); o.giant.order(3); g.glowEyes(o.giant); g.scene.add(o.giant.root); } const A = big ? o.giant : o.ape;
       const k = 1 - Math.exp(-14 * dt), P = i => { for (let j = 0; j < 3; j++) o.now[i + j] += (o.to[i + j] - o.now[i + j]) * k; const q = new T.Quaternion(...o.now.slice(i + 3, i + 7)).normalize().slerp(new T.Quaternion(...o.to.slice(i + 3, i + 7)).normalize(), k); o.now.splice(i + 3, 4, q.x, q.y, q.z, q.w); return { p: V(o.now[i], o.now[i + 1], o.now[i + 2]), q }; };
-      const h = P(0), L = P(7), R = P(14); o.p = h.p; A.stand(h.p, V(0, 0, -1).applyQuaternion(h.q), S => S === 'L' ? L : R); A.curl('L', .1, .15, 0); A.curl('R', .1, .15, 0); A.env(g.probe(h.p)); if (big) continue;
+      const h = P(0), L = P(7), R = P(14); if (big) o.hp = [L, R]; else g.mode?.pin?.(id, h, L, R); o.p = h.p; A.stand(h.p, V(0, 0, -1).applyQuaternion(h.q), S => S === 'L' ? L : R); A.curl('L', .1, .15, 0); A.curl('R', .1, .15, 0); A.env(g.probe(h.p)); if (big) continue;
       o.tag.mesh.position.copy(h.p).y += .42; o.tag.mesh.lookAt(g.head);
     }
   }
