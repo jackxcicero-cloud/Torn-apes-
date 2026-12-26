@@ -4,7 +4,7 @@ const wpos = o => o.getWorldPosition(V());
 
 /* ---------- tweak these ---------- */
 const TUNE = {
-  brightness: { lobby: 1.3, play: 1.6, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3, den: 2.6, sitcom: 1.5, street: 2.6, bedroom: 2.4, station: 2.2, plant: 2.2, forest: 3.6, morgue: 1.7, steve: 2.2, attic: 2.4 },
+  brightness: { lobby: 1.3, play: 1.6, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3, den: 2.6, sitcom: 1.5, street: 2.6, bedroom: 2.4, station: 2.2, plant: 2.2, forest: 3.6, morgue: 1.7, steve: 2.2, attic: 2.4, grub: 2.6 },
   jump: 1.9, keep: 1.2, maxJump: 8.5, hop: 1, gravity: 9.8,        // how hard a push throws you, the top speed, extra lift off the ground
   arm: 1.5, unstick: 1, memory: .1, drag: 5, stickSpeed: 3.2,
   handRoll: 0.9,                                        // how far palms turn inward, in radians
