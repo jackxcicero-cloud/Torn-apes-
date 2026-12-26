@@ -40,12 +40,32 @@ bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:])
 for j in range(n): 
     if j%2==0: p=(I[j][0].co+I[j][1].co)/2*.99; tuft(bm,p,(rnd.uniform(.07,.14),rnd.uniform(.07,.12),rnd.uniform(.07,.15)),j,1)
 done(bm,'padhole',['foam','stuffing'])
-# a gash with stuffing pushing out, laid on a panel where a fist landed
-bm=bmesh.new(); L=[]
-for j in range(9): u=j/8*2-1; w=.055*(1-u*u)+.004; L.append((bm.verts.new((u*.26,.03*math.sin(j*2.1)+w+.02*rnd.random(),.012)),bm.verts.new((u*.26,.03*math.sin(j*2.1)-w-.02*rnd.random(),.012))))
-for a,b in zip(L,L[1:]): bm.faces.new((a[0],a[1],b[1],b[0])).material_index=1
-for j in range(5): tuft(bm,((j-2)*.085,.02*math.sin(j*3),.02),(.06,.055,.05),j+50,0)
-done(bm,'gash',['stuffing','slit'])
+# the panel a fist can dent: the same shape with many more points
+bm=bmesh.new(); nx,nz=26,21; S={}
+for s in(-1,1):
+    for i in range(nx+1):
+        for k in range(nz+1): x,z=-W+2*W*i/nx,-H+2*H*k/nz; e=i in(0,nx) or k in(0,nz); S[s,i,k]=bm.verts.new((x,s*(T*.45 if e else puff(x,z)),z))
+    for i in range(nx):
+        for k in range(nz): q=[S[s,i,k],S[s,i+1,k],S[s,i+1,k+1],S[s,i,k+1]]; bm.faces.new(q if s<0 else q[::-1])
+done(bm,'padsoft',['foam'])
+# claw marks: three long slits with stuffing swelling out of them
+bm=bmesh.new()
+for n_ in(-1,0,1):
+    L=[]; ln=.34-.06*abs(n_)
+    for j in range(13): u=j/12*2-1; w=.046*(1-u*u)**.7+.002; x=n_*.13+.035*math.sin(u*2+n_); L.append((bm.verts.new((x-w-.008*rnd.random(),-.006,u*ln)),bm.verts.new((x+w+.008*rnd.random(),-.006,u*ln)),bm.verts.new((x,-.022*(1-u*u)-.008,u*ln))))
+    for a,b in zip(L,L[1:]):
+        bm.faces.new((a[0],a[2],b[2],b[0])).material_index=1; bm.faces.new((a[2],a[1],b[1],b[2])).material_index=0
+    for j in range(5): tuft(bm,(n_*.13+.03*math.sin(j),-.022,(j-2)*ln*.36),(.030,.020,.045),j+60+n_*7,0,0)
+done(bm,'claw',['stuffing','slit'])
+# torn scraps of the cover, for when it bursts
+for q in range(2):
+    bm=bmesh.new(); R1=[]; 
+    for j in range(9): t=j*math.tau/9; r=(.13 if q else .10)*(.65+.55*rnd.random()); R1.append([bm.verts.new((r*math.cos(t),.018*s+.03*math.sin(t*2),r*math.sin(t))) for s in(-1,1)])
+    bm.faces.new([a[0] for a in R1]); bm.faces.new([a[1] for a in R1][::-1])
+    for a,b in zip(R1,R1[1:]+R1[:1]): bm.faces.new((a[0],a[1],b[1],b[0]))
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:]); tuft(bm,(0,.03,0),(.05,.03,.05),q+80,1,0); done(bm,f'scrap{q}',['foam','stuffing'])
+# one length of net cord, 1 long
+bm=bmesh.new(); rope(bm,[V((0,0,0)),V((0,0,1))],1,4); done(bm,'cord1',['cord'])
 # nets
 cord=lambda x,z:V((x,.018*math.sin(x*7)*math.sin(z*6),z))
 def frame(bm):
@@ -55,24 +75,6 @@ bm=bmesh.new(); frame(bm); nx,nz=12,10
 for i in range(1,nx): x=-W+2*W*i/nx; rope(bm,[cord(x,-H),cord(x,H)],.011,3)
 for k in range(1,nz): z=-H+2*H*k/nz; rope(bm,[cord(-W,z),cord(W,z)],.011,3)
 done(bm,'net',['cord'])
-bm=bmesh.new(); frame(bm); edge=lambda t:.80+.10*math.sin(t*5)+.08*math.sin(t*9+1)
-def cut(P):                                         # keep the cord outside the hole; loose ends hang
-    out=[]; cur=[]
-    for p in P:
-        r=math.hypot(p.x/W,p.z/H); inside=r<edge(math.atan2(p.z,p.x))
-        if inside:
-            if len(cur)>1: out.append(cur)
-            cur=[]
-        else: cur.append(p)
-    if len(cur)>1: out.append(cur)
-    for c in out:
-        for flip in(0,1):
-            e=c[-1] if not flip else c[0]
-            if abs(e.x)<W*.99 and abs(e.z)<H*.99: q=[e+V((rnd.uniform(-.05,.05)*k,rnd.uniform(-.08,.08)*k,-.09*k)) for k in(1,2,3)[:rnd.randint(1,3)]]; c[:]=c+q if not flip else q[::-1]+c
-        rope(bm,c,.011,3)
-for i in range(1,nx): x=-W+2*W*i/nx; cut([cord(x,-H+2*H*k/12) for k in range(13)])
-for k in range(1,nz): z=-H+2*H*k/nz; cut([cord(-W+2*W*i/14,z) for i in range(15)])
-done(bm,'nethole',['cord'])
 for k in range(3): bm=bmesh.new(); tuft(bm,(0,0,0),[(.075,.055,.06),(.05,.06,.045),(.095,.05,.06)][k],k+9,0,2 if k==0 else 1); done(bm,f'tuft{k}',['stuffing'])
 bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=1,radius=.07); done(bm,'ball',['ball'])
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.export_scene.gltf(filepath=OUT+'/soft.glb',export_format='GLB',use_selection=True,export_yup=True)
