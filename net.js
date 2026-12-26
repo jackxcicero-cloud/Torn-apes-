@@ -30,11 +30,13 @@ class Net {
   drop() { for (const id of [...this.others.keys()]) this.left(id); }
   left(id) { const o = this.others.get(id); if (o) { this.g.voice.drop(o); o.giant?.root.removeFromParent(); o.ape.root.removeFromParent(); o.tag.mesh.removeFromParent(); o.ape.mats.forEach(m => m.dispose()); o.tag.mesh.material.map.dispose(); this.others.delete(id); } }
   got(d) {
-    if (d.t === 'welcome') { this.drop(); this.id = d.id; this.room = d.room; this.state = 'ONLINE'; this.note = ''; this.name(d.name); d.players.forEach(p => this.player(p)); this.g.voice.hear(); }
+    if (d.t === 'welcome') { this.drop(); this.lead = null; this.id = d.id; this.room = d.room; this.state = 'ONLINE'; this.note = ''; this.name(d.name); d.players.forEach(p => this.player(p)); this.g.voice.hear(); }
     else if (d.t === 'account') this.account(d); else if (d.t === 'did' || d.t === 'list') this.g.mods.got(d); else if (d.t === 'code') this.g.computer.msg = d.text; else if (d.t === 'link') this.link = d.code; else if (d.t === 'role') { this.role = d.role; this.g.say(d.role ? 'YOU ARE A MOD NOW! PRESS X ON YOUR LEFT HAND' : 'YOU ARE NOT A MOD ANYMORE', 5); }
     else if (d.t === 'hush') { this.quiet = d.on; this.g.say(d.on ? 'A MOD MUTED YOU' : 'YOU CAN TALK AGAIN', 4); } else if (d.t === 'shut') this.note = 'YOU WERE KICKED FROM ' + d.room;
     else if (d.t === 'out') { this.drop(); this.room = ''; if (this.g.mode?.heard) this.g.finish(d.why === 'ban' ? 'YOU WERE BANNED' : 'YOU WERE KICKED', ''); if (d.why === 'ban') { this.ban = { until: d.until }; this.role = ''; this.state = 'BANNED'; this.g.say('YOU ARE BANNED ' + this.until(), 6); } else { this.note = 'YOU WERE KICKED. PICK ANOTHER SERVER'; this.g.say('YOU WERE KICKED', 5); } }
-    else if (d.t === 'full') this.note = d.room + ' IS FULL'; else if (d.t === 'player') this.player(d); else if (d.t === 'left') this.left(d.id); else if (d.t === 'name') { this.name(d.name); if (d.bad) this.g.computer.msg = d.bad; } else if (d.t === 'arena' || d.t === 'bots') this.g.mode?.heard?.(d);
+    else if (d.t === 'full') this.note = d.room + ' IS FULL'; else if (d.t === 'player') this.player(d); else if (d.t === 'left') this.left(d.id); else if (d.t === 'name') { this.name(d.name); if (d.bad) this.g.computer.msg = d.bad; } else if (d.t === 'party') { if (this.g.mode?.party && (d.g === 'dead') === (this.g.mode instanceof YourTurnDead)) this.g.mode.party(d); } else if (d.t === 'pups') { if (this.g.mode?.place === (d.g === 'dead' ? 'DEAD' : 'STEVE')) this.g.mode.pups(d.b); }
+    else if (d.t === 'lead') { this.lead = d; this.g.heardLead = performance.now(); if (d.p === this.g.place_()) this.g.mode?.seats?.(d.seats); } else if (d.t === 'team') { if (d.k === 'NB') this.g.woods.man.start(d.id); else { if (d.id === this.lead?.id) this.g.heardLead = performance.now(); this.g.mode?.team?.(d.k, d.v, d.id); } }
+    else if (d.t === 'sew') this.g.mode?.sewn?.(d); else if (d.t === 'sewpos') this.g.mode?.sewpos?.(d); else if (d.t === 'arena' || d.t === 'bots') this.g.mode?.heard?.(d);
     else if (d.t === 'pose') { const o = this.others.get(d.id); if (o) { o.to = d.p; o.area = d.a; if (!o.now) o.now = d.p.slice(); } }
   }
   name(n) { if (n && n !== this.g.profile.name) { this.g.profile.name = n; this.g.save(); } }
@@ -45,7 +47,7 @@ class Net {
   }
   tick(dt) {
     const g = this.g; this.sent += dt; if (this.wait > 0 && (this.wait -= dt) <= 0) { if (this.on && this.role !== undefined && !this.ban) this.send(); }
-    if (this.room && this.sent > .08) { this.sent = 0; const r = v => Math.round(v * 1000) / 1000, a = [], add = (p, q) => a.push(r(p.x), r(p.y), r(p.z), r(q.x), r(q.y), r(q.z), r(q.w)); add(g.head, g.cam.getWorldQuaternion(Q())); g.handPose.forEach(h => add(h.p, h.q)); this.say({ t: 'pose', p: a, a: g.place_() }); }
+    if (this.room && this.sent > .08) { this.sent = 0; const r = v => Math.round(v * 1000) / 1000, a = [], add = (p, q) => a.push(r(p.x), r(p.y), r(p.z), r(q.x), r(q.y), r(q.z), r(q.w)); add(g.head, g.cam.getWorldQuaternion(Q())); g.handPose.forEach(h => add(h.p, h.q)); this.say({ t: 'pose', p: g.mode?.fake?.() || a, a: g.place_() }); }
     for (const [id, o] of this.others) {                    // you see friends who are in the same place as you
       const show = o.ape.root.visible = o.tag.mesh.visible = !!o.now && o.area === g.place_() && o.area !== 'AWAY' && !g.mode?.hides?.(id); const big = g.mode?.monster === id && !!o.now && o.area === g.place_(); if (o.giant) o.giant.root.visible = big; if (!show && !big) continue;
       if (big && !o.giant) { o.giant = new Ape(g.tpl.monster, TUNE.monsterSize); o.giant.order(3); g.glowEyes(o.giant); g.scene.add(o.giant.root); } const A = big ? o.giant : o.ape;

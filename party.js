@@ -1,0 +1,49 @@
+/* Referees for Your Turn To Be Dead and The Thing Wearing Steve. The server runs one per room; playing alone, your own game runs it.
+   tell: everybody. one: a private message to a single player. */
+class Party {
+  constructor(tell, one, o) { this.tell = tell; this.one = one; this.o = o; this.in = new Set(); this.phase = 'idle'; this.t = 0; this.p = new Map(); this.result = ''; }
+  bot(id) { return /^[bc]\d+$/.test(id); }
+  is(id, st = 'in') { return this.p.get(id)?.st === st; }
+  join(id) { if (this.in.has(id)) return; this.in.add(id); if (this.phase === 'idle') { this.phase = 'wait'; this.t = this.o.wait; } this.push(); }
+  leave(id) { if (!this.in.delete(id)) return; if (!this.in.size) { this.phase = 'idle'; return; } if (this.host === id) this.host = [...this.in][0]; if (this.phase === 'play') { this.gone(id); this.p.delete(id); this.push(); this.check(); } else this.push(); }
+  gone() {}
+  begin() { const ids = [...this.in].sort(() => Math.random() - .5); this.host = ids[0]; this.p = new Map(); this.result = ''; this.phase = 'play'; this.t = this.o.seconds + this.o.head; this.setup(ids); this.push(); }
+  get on() { return this.phase === 'play' && this.t <= this.o.seconds; }
+  over(r) { if (this.phase !== 'play') return; this.result = r; this.phase = 'end'; this.t = this.o.end; this.push(); }
+  tick(dt) { if (this.phase === 'idle') return; this.t -= dt; if (this.phase === 'play') this.step(dt); if (this.t > 0) return; if (this.phase === 'play') this.time(); else if (this.phase === 'end') { this.phase = 'wait'; this.t = this.o.wait; this.push(); } else this.begin(); }
+  push(hit) { const on = this.phase === 'play' || this.phase === 'end'; this.tell({ t: 'party', g: this.g, phase: this.phase, time: Math.round(this.t * 10) / 10, seconds: this.o.seconds, in: this.in.size, host: on ? this.host : '', p: on ? [...this.p].map(([id, a]) => [id, a.st, a.n]) : [], hit: hit || null, result: this.result, ...(on ? this.more() : {}) }); }
+}
+/* Everyone lies in a morgue among real bodies while something checks them. in, out (got away), dead. c0..c15 are bodies that were never alive. */
+class DeadParty extends Party {
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 12, seconds: 240, head: 7, end: 8, slabs: 16 }, o)); this.g = 'dead'; }
+  setup(ids) { const s = [...Array(this.o.slabs).keys()].sort(() => Math.random() - .5); ids.forEach((id, i) => this.p.set(id, { st: 'in', n: i < s.length ? s[i] : 100 + i })); s.slice(ids.length).forEach(n => this.p.set('c' + n, { st: 'body', n })); }
+  more() { return {}; } step() {} time() { for (const a of this.p.values()) if (a.st === 'in') a.st = 'dead'; this.over('time'); }
+  act(by, what, id) {
+    if (!this.on) return false; const a = this.p.get(by); if (what === 'eat') { const v = this.p.get(id); if (by !== this.host || !v || !['in', 'body'].includes(v.st)) return false; v.st = 'dead'; this.push({ what, id }); this.check(); return true; }
+    if (a?.st !== 'in') return false; if (what === 'out') { a.st = 'out'; this.push({ what, id: by }); this.check(); return true; } if (what === 'moved') { this.push({ what, id: by }); return true; }
+    if (what === 'shove') { if (id === by || !['in', 'body'].includes(this.p.get(id)?.st)) return false; this.push({ what, id, by }); return true; } return false;
+  }
+  check() { if (this.phase === 'play' && ![...this.p].some(([id, a]) => a.st === 'in' && !this.bot(id))) this.over('done'); }
+}
+/* One person in the house is killed and worn. Only that person is told. in (or so it seems), husk (it was wearing them and moved on), burned. */
+class ThingParty extends Party {
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 15, seconds: 420, head: 0, end: 10, fill: 7, first: 18, fresh: 55, wear: 105, rest: 12 }, o)); this.g = 'thing'; }
+  setup(ids) { this.wearer = null; this.worn = 0; this.first = this.o.first; this.votes = new Map(); this.rot = 0; this.quiet = 0; this.think = 5; ids.forEach((id, n) => this.p.set(id, { st: 'in', n })); for (let n = ids.length; n < this.o.fill; n++) this.p.set('b' + n, { st: 'in', n }); }
+  more() { const c = {}; for (const v of this.votes.values()) c[v] = (c[v] || 0) + 1; return { votes: Object.entries(c), need: Math.floor(this.alive.length / 2) + 1, rot: this.rot }; }
+  get alive() { return [...this.p.keys()].filter(id => this.is(id)); }
+  take() {                                              // the lights go out and it is somebody else
+    const old = this.wearer; let can = this.alive.filter(id => id !== old); if (!old && this.in.size >= 3) can = can.filter(id => !this.bot(id)); if (this.in.size === 1 && !old) can = can.filter(id => this.bot(id)); if (this.in.size === 1 && can.some(id => this.bot(id))) can = can.filter(id => this.bot(id));
+    if (old && this.p.get(old)) this.p.get(old).st = 'husk'; this.wearer = can[Math.floor(Math.random() * can.length)]; this.worn = 0; this.rot = 0; this.votes.clear(); this.quiet = 8; this.push({ what: 'dark', id: old || '' }); const w = this.wearer; if (w) this.one(this.bot(w) ? this.in.size === 1 ? this.host : '' : w, { t: 'party', g: this.g, you: w }); this.check();
+  }
+  step(dt) {
+    if (!this.wearer) { if ((this.first -= dt) < 0) this.take(); return; } this.worn += dt; this.quiet -= dt; const n = Math.max(0, Math.min(6, Math.floor((this.worn - this.o.fresh) / (this.o.wear - this.o.fresh) * 7))); if (n > this.rot) { this.rot = n; this.push({ what: 'rot', id: this.wearer, n }); } if (this.worn > this.o.wear) return this.take();
+    if ((this.think -= dt) < 0) { this.think = 3; const c = this.more().votes.sort((a, b) => b[1] - a[1]), up = this.alive.filter(id => (this.bot(id) || id === this.wearer) && !this.votes.has(id)), v = up[Math.floor(Math.random() * up.length)]; if (v && c.length && c[0][0] !== v && Math.random() < .55) this.vote(v, c[0][0]); else if (v && v !== this.wearer && this.rot >= 3 && Math.random() < .3) this.vote(v, this.wearer); }
+  }
+  vote(by, id) { if (this.quiet > 0 || !this.wearer || !this.is(by) || !this.is(id) || by === id) return false; if (this.votes.get(by) === id) this.votes.delete(by); else this.votes.set(by, id); const m = this.more(), top = m.votes.find(v => v[1] >= m.need); if (top) this.burn(top[0]); else this.push({ what: 'vote', id }); return true; }
+  burn(id) { this.p.get(id).st = 'burned'; this.votes.clear(); this.quiet = this.o.rest; const it = id === this.wearer; this.push({ what: 'burn', id, it }); if (it) this.over('won'); else this.check(); }
+  act(by, what, id) { return what === 'vote' && this.on && by !== this.wearer ? this.vote(by, id) : false; }
+  gone(id) { this.votes.delete(id); for (const [k, v] of this.votes) if (v === id) this.votes.delete(k); if (id === this.wearer) { this.wearer = null; this.first = 4; } }
+  time() { this.over('time'); }
+  check() { if (this.phase !== 'play') return; const l = this.alive.filter(id => id !== this.wearer); if (!l.length || !l.some(id => !this.bot(id))) this.over('lost'); }
+}
+if (typeof module !== 'undefined') module.exports = { DeadParty, ThingParty };

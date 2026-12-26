@@ -1,5 +1,6 @@
 /* Voice chat. Your microphone is only sent while VOICE CHAT is on, only while you are talking, and only through the game's
-   own server to people in the same room and place. Nothing is recorded. Sound travels as 16,000 one-byte samples a second. */
+   own server to people in the same room and place. The server keeps nothing. Your own headset remembers your last few sentences for
+   The Thing Wearing Steve while MONSTER COPIES ME is on: only in memory, only yours, gone when you close the game or change rooms. Sound travels as 16,000 one-byte samples a second. */
 const VOICE_RATE = 16000, VOICE_PACK = 800;
 const VOICE_WORKLETS = `
 class Mic extends AudioWorkletProcessor {
@@ -30,7 +31,7 @@ class Speaker extends AudioWorkletProcessor {
 registerProcessor('torn-mic', Mic); registerProcessor('torn-speaker', Speaker);`;
 
 class Voice {
-  constructor(g) { this.g = g; this.muted = new Set(); this.hang = 0; this.sent = 0; this.level = 0; }
+  constructor(g) { this.g = g; this.muted = new Set(); this.hang = 0; this.sent = 0; this.level = 0; this.clips = []; this.cur = []; this.queue = []; }
   get open() { return /^PUBLIC\d+$/.test(this.g.net.room); }
   get allowed() { return !!this.g.net.room && (!this.open || this.g.settings.publicVoice); }          // strangers only if you choose to
   async ready() { const c = this.g.sound.c; if (!c?.audioWorklet) return false; this.load ||= c.audioWorklet.addModule(URL.createObjectURL(new Blob([VOICE_WORKLETS], { type: 'text/javascript' }))).then(() => true, () => false); return this.load; }
@@ -40,7 +41,15 @@ class Voice {
   }
   stop() { this.src?.disconnect(); if (this.node) this.node.port.onmessage = null; this.src = this.node = null; }
   hear() { this.g.net.say({ t: 'hear', on: this.allowed }); }                                            // tell the server whether to send us voices
-  heard({ b, rms }) { const g = this.g; if (g.sound.talking() > .12 && rms > .004) this.hang = 6; if (--this.hang < 0 || !g.settings.mic || !this.allowed || !g.net.on || g.net.ws.bufferedAmount > 16000) return; g.net.ws.send(b); this.sent++; }
+  heard({ b, rms }) { const g = this.g; if (g.sound.talking() > .12 && rms > .004) this.hang = 6; if (--this.hang < 0 || !g.settings.mic) return this.keep(); if (g.mode?.hush || !this.allowed || !g.net.on || g.net.ws.bufferedAmount > 16000) return this.keep(); g.net.ws.send(b); this.sent++; if (g.settings.copy) { this.cur.push(b); if (this.cur.length > 100) this.keep(); } }
+  /* what you really said out loud to this room, one sentence at a time */
+  keep() { if (this.cur.length >= 12) { this.clips.push({ b: this.cur, room: this.g.net.room }); if (this.clips.length > 10) this.clips.shift(); } this.cur = []; }
+  forget() { this.clips = []; this.cur = []; this.queue = []; }
+  replay(p, send) {                                     // the thing talks with your voice
+    if (!this.g.settings.copy) return this.forget(); this.clips = this.clips.filter(c => c.room === this.g.net.room); const c = this.clips[Math.floor(Math.random() * this.clips.length)], C = this.g.sound.c; if (!c || !C) return; if (send && this.allowed) { this.queue = c.b.slice(); this.due = performance.now(); }
+    const n = c.b.length * VOICE_PACK, buf = C.createBuffer(1, n, VOICE_RATE), d = buf.getChannelData(0), env = c.b.map(b => { let s = 0; for (const v of b) { const m = (Math.pow(256, (v < 128 ? 127 - v : v - 128) / 127) - 1) / 255; s += m * m; } return Math.min(1, Math.sqrt(s / b.length) * 9); }); c.b.forEach((b, i) => b.forEach((v, j) => { d[i * VOICE_PACK + j] = (v < 128 ? -1 : 1) * (Math.pow(256, (v < 128 ? 127 - v : v - 128) / 127) - 1) / 255; }));
+    const s = C.createBufferSource(), t0 = performance.now(); s.buffer = buf; s.connect(this.g.sound.panner(p)); s.start(); this.saying = () => env[Math.floor((performance.now() - t0) / 50)] || 0;
+  }
   async got(buf) {                                      // eight letters of who it is, then the sound
     const id = String.fromCharCode(...new Uint8Array(buf, 0, 8)), o = this.g.net.others.get(id); if (!o || this.muted.has(id) || !this.allowed) return; const b = new Uint8Array(buf, 8); let s = 0; for (const c of b) { const m = (Math.pow(256, (c < 128 ? 127 - c : c - 128) / 127) - 1) / 255; s += m * m; }
     o.loud = Math.min(1, Math.sqrt(s / b.length) * 9); o.spoke = performance.now(); if (!await this.ready()) return; const c = this.g.sound.c;
@@ -51,6 +60,7 @@ class Voice {
   ease(o, to, dt) { o.gape = (o.gape || 0) + (to - (o.gape || 0)) * Math.min(1, dt * (to > (o.gape || 0) ? 28 : 13)); return o.gape < .004 ? 0 : o.gape * .5; }
   move(a, o, to, dt) { const j = this.ease(o, to, dt); if (j || o.moved) { a.turn('jaw', V(1, 0, 0), j); o.moved = !!j; } }
   tick(dt) {
+    while (this.queue.length && performance.now() >= this.due) { const b = this.queue.shift(); this.due += 50; if (this.g.net.on && this.g.mode?.worn && this.g.settings.copy) this.g.net.ws.send(b); else this.queue = []; }
     const g = this.g, now = performance.now(), wob = .75 + .25 * Math.sin(now / 47); this.level = g.sound.an ? g.sound.talking() : 0; const was = this.moved; this.move(g.me, this, this.level * wob, dt); if (g.twin && (this.moved || was)) g.twin.b.jaw.quaternion.copy(g.me.b.jaw.quaternion);
     for (const o of g.net.others.values()) { const fresh = now - (o.spoke || 0) < 160; this.move(o.ape, o, fresh ? o.loud * wob : 0, dt); if (o.giant?.root.visible) o.giant.b.jaw && o.giant.turn('jaw', V(1, 0, 0), (o.gape || 0) * .5); if (o.voice && o.p) { o.voice.pan.positionX.value = o.p.x; o.voice.pan.positionY.value = o.p.y; o.voice.pan.positionZ.value = o.p.z; } }
   }

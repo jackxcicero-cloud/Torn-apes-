@@ -74,8 +74,10 @@ def picket(x0,y0,x1,y1):
 picket(-9.8,-9.4,-9.8,-15.6); picket(-9.8,-15.6,-1.5,-15.6); picket(.3,-15.6,9.8,-15.6); picket(9.8,-15.6,9.8,-9.4)
 [box(.27,.31,-17.05+i*.2,-16.93+i*.2,.06,.85+.25*math.sin(math.pi*(i+.5)/7),'white',.004) for i in range(7)]; [box(.23,.27,-17.1,-15.66,z,z+.08,'white',.004) for z in(.25,.7)]; col(.2,.34,-17.1,-15.6,0,1.1)       # the gate stands open
 p=place(1.0,-15.1); box(-.05,.05,-.05,.05,0,.95,'wood',.01,p); box(-.12,.12,-.25,.25,.95,1.2,'blue2',.05,p); box(.12,.135,.05,.09,1.1,1.36,'red2',0,p); pcol(p,-.12,.12,-.25,.25,0,1.2)
-def home(x,y,r,side,roof='shingle',door='red2',s=1,hollow=False):
+def home(x,y,r,side,roof='shingle',door='red2',s=1,hollow=False,peep=False):
     p=place(x,y,r); B=bx(p); shell=[(-5,5,-4,4,0,3.4)] if not hollow else [(-5,-4.9,-4,4,0,3.4),(4.9,5,-4,4,0,3.4),(-5,5,3.9,4,0,3.4),(-5,-.5,-4,-3.9,0,3.4),(.5,5,-4,-3.9,0,3.4),(-.5,.5,-4,-3.9,2.2,3.4)]      # hollow: you can go inside (den.py)
+    if peep:                                             # one real window: somebody lives here
+        shell=[(-5,-4.9,-4,4,0,3.4),(4.9,5,-4,4,0,3.4),(-5,5,3.9,4,0,3.4),(-5,-4.02,-4,-3.9,0,3.4),(-2.38,5,-4,-3.9,0,3.4),(-4.02,-2.38,-4,-3.9,0,1.05),(-4.02,-2.38,-4,-3.9,2.35,3.4)]; B(-4.9,-1.4,-2.3,-2.2,0,3.3,m='navy',b=0); B(-1.5,-1.4,-3.9,-2.2,0,3.3,m='navy',b=0); B(-4.9,-4.8,-3.9,-2.2,0,3.3,m='navy',b=0); B(-4.9,-1.4,-3.9,-2.2,3.2,3.3,m='dark',b=0); B(-4.9,-1.4,-3.9,-2.2,.2,.3,m='dark',b=0); anchor('peep',p@M.Translation((-3.2,-4,1.7)))
     for w in shell: B(*w,m=side,b=0); pcol(p,*w[:4],w[4],6 if w[5]==3.4 else w[5])
     bm=bmesh.new(); v=[bm.verts.new(q) for q in((-5,-4,3.4),(-5,4,3.4),(-5,0,6),(5,-4,3.4),(5,4,3.4),(5,0,6))]; bm.faces.new((v[0],v[2],v[1])); bm.faces.new((v[3],v[4],v[5])); finish(bm,side,p)
     for t in(-1,1): box(-5.4,5.4,-2.6,2.55,0,.14,roof,0,p@M.Translation((0,t*2.05,4.72))@M.Rotation(-t*.576,4,'X'))
@@ -85,20 +87,22 @@ def home(x,y,r,side,roof='shingle',door='red2',s=1,hollow=False):
     B(-1.1,1.1,-5.3,-4,0,ph,m='walk',b=0); pcol(p,-1.1,1.1,-5.3,-4,0,ph); B(-1.4,1.4,-5.4,-4,2.7,2.85,m=roof,b=0)
     for t in(-1,1): B(*sorted((t*1.2,t*1.05)),-5.3,-5.15,ph,2.7,m='white',b=0)
     for u in(-3.2,3.2):
+        if peep and u<0: [B(*q,-4.07,-3.9,*z,m='white',b=0) for q,z in(((-4.15,-4.02),(.95,2.45)),((-2.38,-2.25),(.95,2.45)),((-4.15,-2.25),(.92,1.05)),((-4.15,-2.25),(2.35,2.48)))]; continue
         B(u-.95,u+.95,-4.07,-4,.95,2.45,m='white',b=0); B(u-.82,u+.82,-4.09,-4.05,1.05,2.35,m='slate',b=0); B(u-.03,u+.03,-4.11,-4.05,1.05,2.35,m='white',b=0); B(u-.82,u+.82,-4.11,-4.05,1.67,1.73,m='white',b=0)
     for k in range(4): q=p@V(((-4.2,-2.2,2.2,4.2)[k],-4.7,.35)); blob(q,(.75,.6,.6),'leaf',.2,1,k+x)
 def oaktree(x,y,s,sd):
     col(x-.25*s,x+.25*s,y-.25*s,y+.25*s,0,3*s)
     tube([(x,y,-.1),(x+.1,y,1.4*s),(x,y+.1,2.8*s)],lambda t:(.26-.1*t)*s,'bark',10)
     for j in range(4): blob((x+math.cos(j*1.9+sd)*.9*s,y+math.sin(j*1.9+sd)*.9*s,(3.1+.45*j)*s),(1.35*s,1.35*s,1.0*s),'leaf',.3,2,sd+j)
-n0=len(objs); home(-15,-33,math.pi,'sidb'); home(0,-33.5,math.pi,'sidy',hollow=True); home(15.5,-33,math.pi,'sidr',door='white'); home(-31,-33.5,math.pi,'siding',door='moss'); home(33,-33.5,math.pi,'sidy',door='red2'); home(-24,2,R,'sidy'); home(26,8,-R,'sidb',door='red2')
+n0=len(objs); home(-15,-33,math.pi,'sidb'); home(0,-33.5,math.pi,'sidy',hollow=True); home(15.5,-33,math.pi,'sidr',door='white'); home(-31,-33.5,math.pi,'siding',door='moss'); home(33,-33.5,math.pi,'sidy',door='red2'); home(-24,2,R,'sidy',peep=True); home(26,8,-R,'sidb',door='red2')
 home(-49,-12,R,'sidr',door='white'); home(-49,8,R,'sidb'); home(49,-10,-R,'siding',door='blue2'); home(49,12,-R,'sidr',door='white'); home(-18,39,0,'siding'); home(2,39,0,'sidb',door='white'); home(22,39,0,'sidy',door='blue2')
 # the cellar hatch you climb out of
 p=place(24.2,-31.5,math.pi); B=bx(p)
 for t in(-1,1): B(*sorted((t*.75,t*.95)),-.9,.9,0,.42,m='brick',b=.02); pcol(p,*sorted((t*.75,t*.95)),-.9,.9,0,.42); box(*sorted((0,t*.76)),-.88,.88,0,.06,'green2',.01,p@M.Translation((t*.95,0,.42))@M.Rotation(t*.9,4,'Y')); [B(*sorted((t*(1.05+q*.1),t*(1.09+q*.1))),-.3,.3,.5-q*.02,.52,m='slate',b=0) for q in range(1)]
 B(-.95,.95,.8,1.0,0,.55,m='brick',b=.02); B(-.75,.75,-.85,.8,.0,.012,m='dark',b=0); anchor('hatch',p)
-for i,q in enumerate(((-7.6,-28.5,1.1),(7.6,-28.8,1.2),(28.5,-28.4,1),(-22,-28.4,1.2),(-15.5,-13.5,1),(15,-13.2,1.1),(-16,7,1),(17.5,13,1.1),(-23,-32,1.3),(40,-31,1.2),(-46,-1,1.2),(46,1,1.2),(-47,22,1.3),(47,24,1.2),(-8,37,1.2),(12,37,1.2),(31,16,1.1),(-30,17,1.1))): oaktree(*q,i*3+1)
+for i,q in enumerate(((-7.6,-28.5,1.1),(7.6,-28.8,1.2),(28.5,-28.4,1),(-22,-28.4,1.2),(-15.5,-13.5,1),(15,-13.2,1.1),(-16,7,1),(17.5,13,1.1),(-23,-32,1.3),(40,-31,1.2),(-46,4,1.2),(46,1,1.2),(-47,22,1.3),(47,24,1.2),(-8,37,1.2),(12,37,1.2),(31,16,1.1),(-30,17,1.1))): oaktree(*q,i*3+1)
 far(n0); oaktree(6.8,-12.9,.95,40)
+patch('mud',-60,-42.6,-3.2,-.8,.004,3); [box(-52.4,-52.2,y,y+.2,0,1.5,'wood',.02) for y in(-4.6,.4)]; box(-52.36,-52.24,-4.6,-4.0,.9,1.35,'plank',.01)          # a trail that nobody put a sign on
 for i in range(7): x=(-9,-8.1,-7.2,-5.4,-4.5,-3.6,-2.7)[i]; blob((x,-9.85,.35),(.5,.38,.45),'leaf',.2,2,i); [blob((x+random.uniform(-.35,.35),-10.1+random.uniform(-.1,.1),.45+random.uniform(-.1,.25)),(.06,.06,.06),random.choice(['red2','yellow2','white']),.1,1,j) for j in range(5)]
 col(-9.5,-2.3,-10.2,-9.33,0,.7)
 # living room: fireplace, couches, shelves

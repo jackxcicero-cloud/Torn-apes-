@@ -4,12 +4,12 @@ const wpos = o => o.getWorldPosition(V());
 
 /* ---------- tweak these ---------- */
 const TUNE = {
-  brightness: { lobby: 1.3, warehouse: 2.4, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3, den: 2.6, sitcom: 1.5, street: 2.6, bedroom: 2.4, station: 2.2 },
+  brightness: { lobby: 1.3, warehouse: 2.4, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3, den: 2.6, sitcom: 1.5, street: 2.6, bedroom: 2.4, station: 2.2, plant: 2.2, forest: 3.6, morgue: 1.7, steve: 2.2 },
   jump: 1.9, keep: 1.2, maxJump: 8.5, hop: 1, gravity: 9.8,        // how hard a push throws you, the top speed, extra lift off the ground
   arm: 1.5, unstick: 1, memory: .1, drag: 5, stickSpeed: 3.2,
   handRoll: 0.9,                                        // how far palms turn inward, in radians
   monsterSize: 1.75,
-  survive: { wakes: 25, roam: 1.2, chase: 2.7, sees: 9 },
+  stitched: { seconds: 240, head: 12, big: 1.4, butcher: 2.7, reach: .55, rest: 3, chase: 2.0, more: .5, walk: 1.3, pull: 1.5, together: 1.25, alone: .85, bleeding: .7 },      // big: how much larger the Butcher's reach is
   beMonster: { runners: 20, seconds: 180, head: 8, apeSpeed: 3.0, reach: .6, chew: 2 },
   freeCandy: { van: 4.5, sprint: 1.2, walk: 1.9, rush: 2.5, town: 2.5, door: 6 },
   nightSchool: { seconds: 360, walk: .85, check: 2.4, fooled: 6, notice: .8 },

@@ -29,7 +29,7 @@ class ModMenu {
   click(ray) { if (!this.open) return false; const q = new T.Raycaster(ray.origin, ray.direction).intersectObject(this.p.mesh)[0]; if (!q) return false; this.press(this.p.mesh.worldToLocal(q.point.clone())); return true; }
   touch(tips) { if (!this.open) return; const t = tips.find(t => t.h.side === 'right'); if (!t) return; const l = this.root.worldToLocal(t.p.clone()), on = Math.abs(l.x) < .23 && Math.abs(l.y) < .19; if (on && l.z < .012 && l.z > -.07) { if (!this.down) { this.down = true; if (this.press(l)) this.g.buzz(t.h, .6, 30); } } else if (!on || l.z > .03) this.down = false; }
   tick() {
-    const g = this.g, x = !!g.pad.left?.buttons[4]?.pressed; if (x && !this.was) this.flip(); this.was = x; if (!this.role || !g.net.room) this.open = false; this.root.visible = !!this.open; if (!this.open) return; this.draw(); const h = g.head;
+    const g = this.g, x = !!g.raw?.left?.buttons[4]?.pressed; if (x && !this.was) this.flip(); this.was = x; if (!this.role || !g.net.room) this.open = false; this.root.visible = !!this.open; if (!this.open) return; this.draw(); const h = g.head;
     if (g.vr && g.pad.left) this.root.position.copy(g.hands[0].pos).add(V(0, .25, 0)); else { const f = g.ahead_(); this.root.position.copy(h).addScaledVector(f, .46); } this.root.lookAt(h); this.root.updateMatrixWorld(true);
   }
 }

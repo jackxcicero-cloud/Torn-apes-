@@ -11,12 +11,16 @@ function apePiece(g, name, test, centre) {
     const o = g.cuts[name] = new T.BufferGeometry(); o.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); o.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); o.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); }
   const m0 = g.bodies.ape.mats.find(m => m.name === 'ape'), m = m0.clone(); m.onBeforeCompile = m0.onBeforeCompile; m.side = T.DoubleSide; const o = new T.Group(); o.add(new T.Mesh(g.cuts[name], m)); return o;
 }
-const gore = () => new T.MeshStandardMaterial({ color: 0x7a0f0c, roughness: .25 });
+/* the raw end of a piece that came off */
+const rawEnd = (g, o, arm) => { const s = g.gore.part(arm ? 'stump' : 'meat3', null, g.probe(g.head)); if (arm) { s.position.set(-.205, .02, 0); s.rotation.y = Math.PI; g.bodies.ape.dye([...(s.isMesh ? [s] : s.children)][0].material); } else { s.position.set(-.012, 0, 0); s.scale.set(.7, 1.1, 1.1); } o.add(s); if (arm) { g.gore.string(s, V(.02, -.02, .01), 6, .6); g.gore.string(s, V(.02, .015, -.02), 4, .5); } };
 const BOOTHS = [{ name: 'KNOCK EM DOWN', say: 'toss', how: 'THROW THE BALLS. KNOCK DOWN ALL 6' }, { name: 'BOP THE CLOWNS', say: 'whack', how: 'BOP 12 CLOWNS. DO NOT BOP THE GRUBS' }, { name: 'FIND THE EYE', say: 'cups', how: 'WATCH THE CUP WITH THE EYE' }];
 const WALTZ = [440, 0, 523, 659, 0, 523, 415, 0, 494, 659, 0, 494, 440, 0, 523, 659, 0, 880, 831, 784, 740, 698, 0, 659], OOM = [110, 165, 165, 104, 165, 165];
 
 class Carnival extends Thrower {
-  constructor(g) { super(); this.g = g; this.toys = []; }
+  constructor(g) { super(); this.g = g; this.toys = []; this.place = 'CARNIVAL'; }
+  /* playing together: split up. Everybody's tickets count, and the gate opens for everybody. */
+  seats(l) { if (this.won.some(Boolean)) this.won.forEach((w, i) => { if (w) this.g.share('WON', i); }); }
+  team(k, v, id) { const n = this.g.net.others.get(id)?.name || 'A FRIEND'; if (k === 'WON' && this.won[v] === false) { if (this.now === v && this.state === 'play') return this.win(true); this.won[v] = true; this.tickets++; this.g.sound.chime(); this.g.say(`${n} WON TICKET ${this.tickets} OF 3!`, 4); this.draw(); } if (k === 'GATE' && !['flee', 'taking', 'shelf'].includes(this.state)) { this.tickets = 3; this.pay(true); } }
   at(n, x, y, z) { return V(x, z, -y).applyMatrix4(this.B[n]); }                      // a spot in a booth: right, back, up
   start() {
     const g = this.g, A = this.A = g.areas.carnival; this.root = new T.Group(); g.scene.add(this.root); this.free = []; this.B = [0, 1, 2].map(i => A.anchors['booth' + i]); g.enter('carnival', V(0, .8, 6), 0); g.sound.setHum(.5); this.t = 0; this.tickets = 0; this.lost = 0; this.won = [false, false, false]; this.state = 'intro'; this.st = 0; this.did = {}; this.beat = 0; this.note = 0; g.speed = 1.15;
@@ -81,13 +85,13 @@ class Carnival extends Thrower {
   }
   onceC(k, at, fn) { if (this.ct >= at && !this.did[k]) { this.did[k] = true; fn(); } }
   /* ---- results ---- */
-  win() { const g = this.g, n = this.now; this.won[n] = true; this.tickets++; g.sound.chime(); this.poof(this.at(n, 0, -.6, 1)); this.f.speak(['win', 'win2', 'win3'][this.tickets - 1]); g.say(this.tickets < 3 ? `TICKET ${this.tickets} OF 3!` : 'PUT YOUR TICKETS IN THE BOX BY THE WAY OUT', 5); this.go('after'); this.draw(); }
+  win(theirs) { const g = this.g, n = this.now; if (!theirs) g.share('WON', n); this.won[n] = true; this.tickets++; g.sound.chime(); this.poof(this.at(n, 0, -.6, 1)); this.f.speak(['win', 'win2', 'win3'][this.tickets - 1]); g.say(this.tickets < 3 ? `TICKET ${this.tickets} OF 3!` : 'PUT YOUR TICKETS IN THE BOX BY THE WAY OUT', 5); this.go('after'); this.draw(); }
   lose() { this.f.speak('lose'); this.g.say('YOU LOSE', 2); this.go('lost'); }
   grab(k) {                                             // he leans over the counter: 0 ear, 1 arm, 2 head
     const g = this.g; if (this.state === 'taking') return; this.k = k; this.go('taking'); g.hud(''); g.sayT = 0; g.black(1); this.clear(); const n = this.now;
     if (n !== undefined) { const p = this.at(n, 0, -1.5, .82), c = this.at(n, 0, -.32, 0); g.spawn = { at: p, yaw: Math.atan2(p.x - c.x, p.z - c.z) }; g.place(); this.f.put(c.x, c.z, face(c, p)); } else { const c = this.f.p, d = flat(g.head).sub(c).normalize(), p = flat(g.head); g.spawn = { at: p.clone().setY(.85), yaw: Math.atan2(d.x, d.z) }; g.place(); const q = p.clone().addScaledVector(d, -1.18); this.f.put(q.x, q.z, face(q, p)); }
     g.freeze = true; this.me = g.head.clone(); this.ahead = this.f.p.clone().sub(flat(this.me)).normalize(); this.left = V().crossVectors(UP, this.ahead); this.rip = Math.max(2.1, this.f.speak(['ear', 'arm', 'head'][k]) + .5);
-    this.piece = k === 0 ? apePiece(g, 'ear', v => v.x > .128 && v.y > -.09 && v.y < .13, V(.15, .02, .01)) : k === 1 ? apePiece(g, 'arm', v => v.x > .225, V(.45, -.27, .02)) : null; if (this.piece) { const s = new T.Mesh(new T.SphereGeometry(k ? .058 : .034, 16, 12), gore()); s.scale.x = .5; s.position.set(k ? -.215 : -.018, k ? .02 : 0, 0); this.piece.add(s); this.piece.visible = false; this.piece.traverse(m => { if (m.isMesh) { m.material.envMap = g.probe(this.me); m.material.envMapIntensity = 1.4; } }); this.root.add(this.piece); }
+    this.piece = k === 0 ? apePiece(g, 'ear', v => v.x > .128 && v.y > -.09 && v.y < .13, V(.15, .02, .01)) : k === 1 ? apePiece(g, 'arm', v => v.x > .225, V(.45, -.27, .02)) : null; if (this.piece) { rawEnd(g, this.piece, k === 1); this.piece.visible = false; this.piece.traverse(m => { if (m.isMesh) { m.material.envMap = g.probe(this.me); m.material.envMapIntensity = 1.4; } }); this.root.add(this.piece); }
   }
   taking(dt) {
     const g = this.g, f = this.f, t = this.st, k = this.k, S = g.sound, me = this.me, F = this.ahead, L = this.left, rip = this.rip, low = (this.now === undefined ? -.5 : -.78) * smooth(t / .8); g.black(t < .5 ? 1 - smooth(t / .5) : 0);
@@ -101,17 +105,17 @@ class Carnival extends Thrower {
     if (t > rip + 3.6) { g.freeze = false; g.black(0); const a = V().setFromMatrixPosition(this.A.anchors['prize' + k]); this.piece.position.copy(a).y += k ? .07 : .06; this.piece.rotation.set(k ? 0 : -.2, k ? .2 : .4, 0); this.now = undefined; f.speak(k ? 'next' : 'rule'); g.say(k ? 'HE KEPT YOUR ARM. LOSE AGAIN AND HE TAKES YOUR HEAD' : 'HE KEPT YOUR EAR. TRY AGAIN', 5); this.poof(f.p); f.put(0, 3.9, 0); this.roamTo = null; this.go('roam'); this.draw(); }
   }
   noArm(on) {
-    const g = this.g; g.lostArm = on; for (const b of [g.bodies.ape, g.twins.ape]) { b.b.upperL.scale.setScalar(on ? .001 : 1); if (b.stump) { b.stump.removeFromParent(); b.stump = null; } if (on) { const s = b.stump = new T.Group(); b.rest.spine.inv.decompose(s.position, s.quaternion, s.scale); const m = new T.Mesh(new T.SphereGeometry(.07, 18, 12), gore()); m.position.setFromMatrixPosition(b.rest.upperL.inv.clone().invert()); m.material.envMap = this.A.probes[0].t; m.renderOrder = b.ord; s.add(m); b.b.spine.add(s); } }
+    const g = this.g; g.lostArm = on; for (const b of [g.bodies.ape, g.twins.ape]) { b.b.upperL.scale.setScalar(on ? .001 : 1); b.stump?.drop(); b.stump = null; if (on) { b.stump = g.gore.stump(b, 'upperL'); } }
   }
   shelf() {                                             // your head on the prize shelf, watching the rest of you
     const g = this.g, f = this.f, look = this.at(1, -.1, -1.9, .75), c = V().setFromMatrixPosition(this.A.anchors.prize2).add(V(0, .19, 0)); g.spawn = { at: c, yaw: Math.atan2(c.x - look.x, c.z - look.z) }; g.place(); g.me.root.visible = false; g.ghost = true; const b = this.at(1, -.35, -1.75, 0), D = this.doll = new Ape(g.tpl.ape); D.order(3); g.dress(D, { ...g.profile, hats: {} }); this.root.add(D.root); this.dw = new Walker(D, null); this.dw.put(b.x, b.z, face(b, c)); D.b.head.scale.setScalar(.001); if (this.lost > 1) D.b.upperL.scale.setScalar(.001); D.env(g.probe(b), 1.3);
-    const n = new T.Group(); D.rest.spine.inv.decompose(n.position, n.quaternion, n.scale); for (const [x, y, z, r] of [[0, -.17, -.03, .078], ...(this.lost > 1 ? [[.2, -.24, 0, .07]] : [])]) { const m = new T.Mesh(new T.SphereGeometry(r, 18, 12), gore()); m.scale.y = .6; m.position.set(x, y, z); m.material.envMap = g.probe(b); n.add(m); } D.b.spine.add(n); const p = this.at(1, .75, -1.95, 0); f.put(p.x, p.z, face(p, c)); this.last = 0;
+    g.gore.stump(D, 'head'); if (this.lost > 1) g.gore.stump(D, 'upperL'); D.env(g.probe(b), 1.3); const p = this.at(1, .75, -1.95, 0); f.put(p.x, p.z, face(p, c)); this.last = 0;
   }
   shelved(dt) { const g = this.g, f = this.f, t = this.st; g.black(t < .8 ? 1 - smooth(t / .8) : t > 5.6 ? smooth((t - 5.6) / .6) : 0); this.once('n', 1, () => f.speak('next')); this.once('l', 3, () => f.speak('laugh')); this.dw.pose(dt, { pitch: Math.sin(t * 2) * .08 }); f.pose(dt, { look: t < 2.2 ? wpos(this.doll.b.spine) : g.head, wave: t > 1.4, jaw: .05 + f.mouth * .5 }); if ((this.last -= dt) < 0 && t < 5) { this.last = .7; g.burst(wpos(this.doll.b.spine).add(V(0, .16, 0)), [0x8c1010, 0xc42020], 12, 1.2); g.sound.thud(this.doll.root.position, 1.2, 600, .12); } if (t > 6.3) g.finish('YOU LOST YOUR HEAD', `YOU WON ${this.tickets} OF 3 TICKETS`); }
   /* ---- the way out ---- */
-  pay() {
+  pay(theirs) {
     const g = this.g; if (this.state === 'flee' || this.state === 'taking') return; if (this.tickets < 3) { g.sound.rattle(this.slot); return g.say(`YOU NEED 3 TICKETS. YOU HAVE ${this.tickets}`, 3); }
-    this.clear(); this.now = undefined; this.go('flee'); g.sound.chime(); g.sound.setHum(1.8); this.poof(this.f.p); this.f.put(0, -4.4, 0); this.f.grip = .6; this.f.happy = false; this.f.speak('leave'); g.say('THE GATE IS SLOW. RUN!', 4); g.boost = .55; for (const m of this.A.lit) m.color.setHex(0xff8a78); g.speed = 1.3; this.draw();
+    if (!theirs) g.share('GATE', 1); this.clear(); this.now = undefined; this.go('flee'); g.sound.chime(); g.sound.setHum(1.8); this.poof(this.f.p); this.f.put(0, -4.4, 0); this.f.grip = .6; this.f.happy = false; this.f.speak('leave'); g.say('THE GATE IS SLOW. RUN!', 4); g.boost = .55; for (const m of this.A.lit) m.color.setHex(0xff8a78); g.speed = 1.3; this.draw();
   }
   flee(dt) {
     const g = this.g, f = this.f, t = this.st, C = TUNE.carnival, k = Math.min(1, t / C.gate), me = flat(g.head); this.leaves.forEach((h, i) => { h.rotation.y = h.userData.y + (i ? 1 : -1) * 1.45 * smooth(k); }); if ((this.creak = (this.creak || 0) - dt) < 0 && k < 1) { this.creak = .5; g.sound.tone(V(0, 1.5, 8), 90 + Math.random() * 60, 1.4, .4, 'sawtooth', 0, 70); }

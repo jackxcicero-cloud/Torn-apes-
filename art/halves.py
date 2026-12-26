@@ -22,10 +22,6 @@ for s,n in((1,'halfL'),(-1,'halfR')):
         q=bmesh.ops.create_icosphere(b,subdivisions=2,radius=1,matrix=M.Translation(c)@M.Diagonal((*r,1)),calc_uvs=True)
         fs={f for v in q['verts'] for f in v.link_faces}
         for f in fs: f.material_index=m; f.smooth=True
-    for k in range(6): z=-.26-k*.055; [lump((s*.012,.07+.085*math.cos(a)-.03,z-.03*abs(math.sin(a))),(.013,.024,.010),F+1,k) for a in[i*.36 for i in range(9)]]      # ribs
-    for k in range(13): lump((s*.004,.115,-.17-k*.043),(.018,.024,.016),F+1,k)
-    for k in range(26): a=k*1.1; lump((s*(.012+.01*math.sin(k*3)),-.01+.075*math.sin(a),-.52-.006*k+.03*math.cos(a)),(.026,.032,.026),F,k)      # what used to be inside
-    for k in range(14): lump((s*(.02+.012*math.sin(k)),-.04+.02*math.sin(k*1.3),-.66-k*.030),(.018,.018,.022),F,k)
     me=bpy.data.meshes.new(n); b.to_mesh(me); me.validate(); [me.materials.append(m) for m in mats]; o=bpy.data.objects.new(n,me); sc.collection.objects.link(o); print(n,len(me.polygons))
 for m in mats:
     if m.name.startswith(('ape','flesh')):

@@ -2,10 +2,13 @@
 A VR ape horror game that runs in the browser.
 
 **Lobby:** portals, cosmetics room, and a computer for your name, color, settings and server.
-**Modes:** Be the Monster (multiplayer: 1 monster hunts 20 grubs for 3 minutes, computer grubs fill empty spots), Lock the Doors, Night School (cheat on the test, distract the teacher), Broken Carnival (win three tickets before the clown takes you apart), Survive. Two more are hidden in the neighborhood: a white van, and a house across the street that keeps glitching (push the door open).
-**Outside:** a white van drives around the neighborhood. Do not get in.
+**Modes:** Be the Monster (1 monster hunts 20 grubs for 3 minutes), Lock the Doors, Night School (cheat on the test, distract the teacher), Broken Carnival (win three tickets before the clown takes you apart), Stitched (you are sewn to another grub by the hand; one player is the Butcher and walks with the joystick).
+**Hidden in the neighborhood:** a white van, a house that keeps glitching, somebody in a window, and a trail with no sign.
+**Together:** you join the public lobby with the most people. Every mode shows the friends who are in it with you. Be the Monster, Stitched, Your Turn To Be Dead and The Thing Wearing Steve are full multiplayer rounds. Lock the Doors has one shared monster and shared locks, Night School one shared teacher, and in the carnival everybody's tickets count together. In FREE CANDY and the television you can see and hear each other, but each player has their own scares. Computer players fill in when you are alone.
 
 **Voice chat:** off until you switch it on at the computer (SETTINGS, VOICE CHAT). It works in private rooms; PUBLIC VOICE lets you talk to strangers too. Press SETTINGS twice to mute someone. Mouths move when people talk.
+
+**Monster copies me:** in The Thing Wearing Steve the monster moves and talks like the player it took. For that your own headset remembers how you moved for the last two minutes and your last ten sentences in this room. It stays in memory on your headset, is never saved, and is gone when you change rooms or close the game. The server and database keep none of it. If the monster takes you, your headset plays it to the friends in that round. It is on by default; switch it off in SETTINGS (MONSTER COPIES ME).
 
 **Moving:** push off floors and walls with your hands. Push down hard to jump, pull back with one hand after the other to run, push off walls to climb. The joystick only turns you. On a computer: WASD and mouse.
 
@@ -19,13 +22,20 @@ Open the address it gives you. The game and its multiplayer come from the same p
 On plain web hosting (GitHub Pages) the game works, but solo. To connect it to a server running elsewhere, put that address in `SERVER` at the top of `net.js`.
 
 ## Change things
-Speeds, timers, brightness and difficulty are in `TUNE` at the top of `engine.js`. The 3D art is built by the scripts in `art/`.
+Speeds, timers, brightness and difficulty are in `TUNE` at the top of `engine.js`. The 3D art is built by the scripts in `art/`. The gore is modeled in Blender (`art/gore.py`); `gore.js` gives it physics.
 
 Escape the butcher (get in the FREE CANDY van and get back out) to win the milk carton body in the cosmetics room. Touch its stand to change whose face is missing.
 
+## Secrets
+
+- **Your Turn To Be Dead** (`dead.js`): follow the trail at the edge of the neighborhood through the woods to the open grave. Lie on the slab, hold still while it looks at you, push other bodies off their tables to send it there, and get out of the red door.
+- **The Thing Wearing Steve** (`steve.js`): wave at the man in the window across from yours (Q on a computer). Find out who it is wearing and vote at the board by the fireplace. Its body rots after a while and it takes somebody new.
+
+The rounds of both are refereed by the server in `party.js`.
+
 ## It's a simulation
 
-Six channels, played alone, in `sim.js` and `channels.js`. Losing puts you back at the start of the channel you reached.
+Six channels, in `sim.js` and `channels.js`. Losing puts you back at the start of the channel you reached.
 
 1. **Sitcom**: do what the man in the television says, then pull his plug.
 2. **Missing**: rip down the five posters of you, dressed as you are now. Rip the wrong one and he climbs out of the dead one that follows you.
