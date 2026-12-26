@@ -103,7 +103,10 @@ def ride(P,kind,m,w=.72):
     if kind=='tube':
         for k in range(0,len(L),6):
             d=(L[min(k+1,len(L)-1)]-L[max(k-1,0)]).normalized(); q=d.to_track_quat('Z','Y').to_matrix().to_4x4(); up_=V((0,0,1))-d*d.z; up_=up_.normalized() if up_.length>.2 else V((0,0,0)); lathe([(w,-.05),(w+.07,-.05),(w+.07,.05),(w,.05)],'dark',M.Translation(L[k]+up_*(w-.05))@q,14)
-    for k in range(3,len(L)-2,2): p=L[k]; col(p.x-w*.8,p.x+w*.8,p.y-w*.8,p.y+w*.8,max(0,p.z-.1),p.z+(1.3 if kind=='tube' else .45))
+    for k in range(3,len(L)-2,2):
+        p=L[k]
+        if math.dist(p[:2],L[0][:2])<1.15 and L[0].z-p.z<.8: continue      # leave the way in open
+        col(p.x-w*.8,p.x+w*.8,p.y-w*.8,p.y+w*.8,max(0,p.z-.1),p.z+(1.3 if kind=='tube' else .45))
     for k in range(5,len(L)-5,7):
         p=L[k]; tube([(p.x,p.y,0),(p.x,p.y,p.z-.05)],.05,'metal',6) if p.z>.8 else 0
     SLIDES.append(dict(kind=kind,pts=[[round(p.x,2),round(p.y,2),round(p.z,2)] for p in L])); e=L[-1]; f=(L[-1]-L[-3]).normalized(); c_=e+f*1.0; box(c_.x-1.2,c_.x+1.2,c_.y-1.2,c_.y+1.2,0,.08,'blue2' if m!='blue2' else 'red2',.03); slab(c_.x-1.2,c_.x+1.2,c_.y-1.2,c_.y+1.2,0,.08)

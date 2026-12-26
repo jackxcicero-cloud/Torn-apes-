@@ -2,7 +2,7 @@
 A VR ape horror game that runs in the browser.
 
 **Lobby:** portals, cosmetics room, and a computer for your name, color, settings and server.
-**Modes:** Be the Monster (1 monster hunts 20 grubs for 3 minutes on a two-floor map; it picks grubs up, pulls parts off and throws them; losing ears or eyes makes you deaf or blind), Lock the Doors, Night School (cheat on the test, distract the teacher), Broken Carnival (win three tickets before the clown takes you apart), Stitched (you are sewn to another grub by the hand; one player is the Butcher and walks with the joystick).
+**Modes:** Be the Monster (1 monster hunts 20 grubs for 3 minutes in a huge three-floor play place with nets to rip, foam to punch through, slides, trampolines and a ball pit; it picks grubs up, pulls parts off and throws them; losing ears or eyes makes you deaf or blind), Lock the Doors, Night School (cheat on the test, distract the teacher), Broken Carnival (win three tickets before the clown takes you apart), Stitched (you are sewn to another grub by the hand; one player is the Butcher and walks with the joystick).
 **Hidden in the neighborhood:** a white van, a house that keeps glitching, somebody in a window, and a trail with no sign.
 **Together:** you join the public lobby with the most people. Every mode shows the friends who are in it with you. Be the Monster, Stitched, Your Turn To Be Dead and The Thing Wearing Steve are full multiplayer rounds. Lock the Doors has one shared monster and shared locks, Night School one shared teacher, and in the carnival everybody's tickets count together. In FREE CANDY and the television you can see and hear each other, but each player has their own scares. Computer players fill in when you are alone.
 
@@ -55,4 +55,4 @@ Set these in the host's environment settings (on Render: Environment). Never put
 - `OWNER_CODE`: at least 8 letters and numbers, hard to guess. Press NAME twice on the lobby computer and type it to become the owner. Change it to remove every owner.
 - `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`: a free Upstash Redis database. Without it, accounts, mods and bans are kept in `data/`, which free hosts erase on every restart.
 
-The menu opens with X on the left controller, or M on a computer. Mods can mute, kick and ban for a day. The owner can also ban forever, unban, pick mods and read the log. Nobody can use it on the owner, and mods cannot use it on each other. The server checks every button (`server.js`, `accounts.js`).
+The menu opens with X on the left controller, or M on a computer. Mods can mute, kick and ban for a day. The owner can also ban forever, unban, pick mods, read the log, and use the FUN page (fly, super speed, always be the monster, cannot be grabbed, invisible, big heads, moon jumps, confetti, bring everyone). Nobody can use it on the owner, and mods cannot use it on each other. The server checks every button (`server.js`, `accounts.js`).

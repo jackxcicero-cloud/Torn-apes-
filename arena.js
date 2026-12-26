@@ -5,7 +5,7 @@ class Arena {
   leave(id) { if (!this.in.delete(id)) return; if (this.held?.id === id) this.held = null; if (!this.in.size) { this.phase = 'idle'; this.monster = null; return; } if (this.phase === 'play' && id === this.monster) this.over('left'); else { this.push(); this.check(); } }
   set(phase, t) { this.phase = phase; this.t = t; }
   begin() {
-    const ids = [...this.in.keys()], pick = ids.length > 1 ? ids.filter(i => i !== this.last) : ids; this.monster = this.last = pick[Math.floor(Math.random() * pick.length)];
+    const ids = [...this.in.keys()], pick = ids.length > 1 ? ids.filter(i => i !== this.last) : ids; this.monster = this.last = this.in.has(this.boss) ? this.boss : pick[Math.floor(Math.random() * pick.length)];          // boss: the owner asked to always be it
     this.in.forEach(m => { m.out = false; }); this.held = this.thrown = null; this.broken = new Set(); this.hits = new Map(); this.power = 100; this.rested = this.fist = 1e3; this.cuts = new Map(); this.safe = new Map(); this.gone = new Set(); this.bots = Math.max(0, this.o.runners - (ids.length - 1)); this.result = null; this.set('play', this.o.seconds + this.o.head); this.push();
   }
   get hunting() { return this.phase === 'play' && this.t <= this.o.seconds; }
@@ -14,7 +14,7 @@ class Arena {
   grab(by, what, id, part, v) {
     if (what === 'punch' || what === 'tear') return this.smash(by, what, id, v);
     if (!this.hunting || by !== this.monster || !this.alive(id)) return false; const h = this.held, say = () => this.tell({ t: 'grab', do: what, id, what: part, v }), age = o => o.t - this.t;
-    if (what === 'hold') { if (h || (this.safe.get(id) ?? 1e9) - this.t < 1.2 || this.thrown?.id === id && age(this.thrown) < 1) return false; this.held = { id, t: this.t, last: this.t }; part = part === 'L' ? 'L' : 'R'; say(); return true; }
+    if (what === 'hold') { if (h || this.never?.has(id) || (this.safe.get(id) ?? 1e9) - this.t < 1.2 || this.thrown?.id === id && age(this.thrown) < 1) return false; this.held = { id, t: this.t, last: this.t }; part = part === 'L' ? 'L' : 'R'; say(); return true; }
     if (what === 'wall') { if (this.thrown?.id !== id || age(this.thrown) > 4) return false; this.thrown = null; this.kill(id, 'wall'); return true; }
     if (what === 'land') { if (this.thrown?.id === id) this.thrown = null; this.safe.set(id, this.t); say(); return true; }
     if (h?.id !== id) return false;

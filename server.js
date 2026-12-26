@@ -7,7 +7,7 @@ const BAD = /FUCK|SHIT|NIGG|FAGG|CUNT|BITCH|RAPE|NAZI|HITLER|PORN|PENIS|DICK|SLU
 const code = (v, n) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, n);
 const cleanName = v => { const name = code(v, 12); const plain = name.replace(/1/g, 'I').replace(/0/g, 'O').replace(/3/g, 'E').replace(/4/g, 'A').replace(/5/g, 'S'); return BAD.test(name) || BAD.test(plain) ? '' : name; };
 const looks = d => ({ color: Array.isArray(d.color) && d.color.length === 3 ? d.color.map(v => Math.max(0, Math.min(9, Math.round(Number(v) || 0)))) : null, hats: Object.fromEntries(['body', 'hat', 'face', 'neck'].map(k => [k, typeof d.hats?.[k] === 'string' ? d.hats[k].replace(/[^a-z]/g, '').slice(0, 12) : ''])) });
-const card = ws => ({ id: ws.id, name: ws.acc.name, role: bank.role(ws.acc), quiet: bank.quiet(ws.acc), ...ws.me });
+const card = ws => ({ id: ws.id, name: ws.acc.name, role: bank.role(ws.acc), quiet: bank.quiet(ws.acc), hide: !!ws.fun?.hide && bank.role(ws.acc) === 'owner', ...ws.me });
 const pose = p => Array.isArray(p) && p.length === 21 && p.every(v => Number.isFinite(v) && Math.abs(v) < 500) ? p : null;
 
 const server = http.createServer((req, res) => {
@@ -22,15 +22,25 @@ const send = (ws, d) => ws.readyState === 1 && ws.send(JSON.stringify(d)), all =
 /* Friends in the same mode share it. Whoever got there first runs the monster; everyone gets a different seat. */
 function lead(r, place) { if (!place || place === 'AWAY' || place === 'LOBBY') return; const m = [...r].filter(c => c.place === place).sort((a, b) => a.since - b.since); for (const c of m) send(c, { t: 'lead', p: place, id: m[0].id, seats: m.map(q => [q.id, q.seat]) }); }
 let came = 0; function arrive(ws, place) { const r = rooms.get(ws.room), was = ws.place; if (was === place) return; ws.place = place; ws.since = ++came; const used = new Set([...r].filter(c => c !== ws && c.place === place).map(c => c.seat)); ws.seat = 0; while (used.has(ws.seat)) ws.seat++; lead(r, was); lead(r, place); }
-function leave(ws) { const r = rooms.get(ws.room); if (r) { const at = ws.place; r.delete(ws); ws.place = ''; lead(r, at); r.dead.leave(ws.id); r.thing.leave(ws.id); r.arena.leave(ws.id); r.sew.leave(ws.id); all(ws.room, { t: 'left', id: ws.id }); if (!r.size) rooms.delete(ws.room); } ws.room = null; }
+function leave(ws) { const r = rooms.get(ws.room); if (r) { const at = ws.place; r.delete(ws); ws.place = ''; lead(r, at); r.dead.leave(ws.id); r.thing.leave(ws.id); r.arena.leave(ws.id); r.arena.never.delete(ws.id); if (r.arena.boss === ws.id) r.arena.boss = null; r.sew.leave(ws.id); all(ws.room, { t: 'left', id: ws.id }); if (!r.size) rooms.delete(ws.room); } ws.room = null; }
 /* Voice: passed straight on, never kept. Only to people in the same room and place, and only between players who both have voices switched on for that room. */
 function talk(ws, raw) { if (!ws.room || !ws.hear || bank.quiet(ws.acc) || !ws.place || ws.place === 'AWAY' || raw.length < 1 || raw.length > 1000) return; const m = Buffer.concat([Buffer.from(ws.id), raw]); for (const c of rooms.get(ws.room) || []) if (c !== ws && c.hear && c.place === ws.place && c.readyState === 1 && c.bufferedAmount < 64000) c.send(m); }
 const same = a => [...wss.clients].filter(c => c.acc === a), show = a => { for (const c of same(a)) if (c.room) all(c.room, { t: 'player', ...card(c) }, c); };
 const hello = (ws, more) => { const a = ws.acc, b = bank.banned(a); send(ws, { t: 'account', name: a.name, role: bank.role(a), guest: !!a.guest, save: a.save || null, ban: b ? { until: b.until } : null, quiet: bank.quiet(a), ...more }); };
+/* The owner's toys. Some are only for the owner (always the monster, cannot be grabbed, invisible), some happen to the whole server. */
+function toys(ws, d) {
+  const r = rooms.get(ws.room); if (!r) return; const on = d.on === true, k = d.k, tell = m => all(ws.room, { t: 'fun', ...r.fun, ...m });
+  if (['boss', 'safe', 'hide'].includes(k)) { (ws.fun ||= {})[k] = on; rules(ws, r); if (k === 'hide') all(ws.room, { t: 'player', ...card(ws) }, ws); }
+  else if (['big', 'moon'].includes(k)) { r.fun[k] = on; tell(); }
+  else if (k === 'confetti') tell({ confetti: 1 });
+  else if (k === 'gather' && ws.p) for (const c of r) if (c !== ws && c.place === ws.place && ws.place === 'LOBBY') send(c, { t: 'fun', ...r.fun, gather: ws.p.slice(0, 3) });
+}
+function rules(ws, r) { const f = bank.role(ws.acc) === 'owner' && ws.fun || {}; if (f.boss) r.arena.boss = ws.id; else if (r.arena.boss === ws.id) r.arena.boss = null; r.arena.never[f.safe || f.hide ? 'add' : 'delete'](ws.id); }
 /* The mod menu. Every button is checked here, so a changed copy of the game gets nothing extra. */
 function mod(ws, d) {
   const a = ws.acc, me = bank.role(a), own = me === 'owner', say = text => send(ws, { t: 'did', text }); if (!me) return;
   if (d.do === 'list') { if (!own) return; const A = [...bank.all.values()], rows = d.what === 'bans' ? A.filter(b => bank.banned(b)).map(b => ({ acc: b.id, name: b.name, info: `${b.ban.until ? Math.ceil((b.ban.until - Date.now()) / 36e5) + 'H LEFT' : 'FOREVER'} BY ${b.ban.by}` })) : d.what === 'mods' ? A.filter(b => bank.role(b) === 'mod').map(b => ({ acc: b.id, name: b.name, info: 'MOD' })) : d.what === 'log' ? bank.log.map(l => ({ name: `${l.by} ${l.what} ${l.who}`, ago: Date.now() - l.t })) : []; return send(ws, { t: 'list', what: d.what, rows: rows.slice(0, 100) }); }
+  if (d.do === 'fun') return own ? toys(ws, d) : say('ONLY THE OWNER CAN DO THAT');
   const far = !d.id, seat = far ? null : [...rooms.get(ws.room) || []].find(c => c.id === d.id), b = far ? bank.all.get(String(d.acc)) : seat?.acc; if (!b) return say('THEY ALREADY LEFT');
   if (!bank.can(a, b)) return say(bank.role(b) === 'owner' ? 'YOU CANNOT DO THAT TO THE OWNER' : 'ONLY THE OWNER CAN DO THAT'); if (!own && (far || !['mute', 'kick', 'ban'].includes(d.do))) return say('ONLY THE OWNER CAN DO THAT');
   const n = b.name, done = (what, text) => { bank.touch(b); bank.note(a, what, b); say(text); }, out = (why, until) => { for (const c of why === 'ban' ? same(b) : [seat]) { leave(c); send(c, { t: 'out', why, until }); } };
@@ -59,8 +69,8 @@ wss.on('connection', ws => {
       const k = kicked.get(ws.acc.id), shut = r => k && k.t > Date.now() && k.room === r;
       let room = code(d.room, 12); if (!room || room === 'PUBLIC') { const open = [...rooms].filter(([n, r]) => /^PUBLIC\d+$/.test(n) && r.size < MAX && !shut(n)).sort((a, b) => b[1].size - a[1].size)[0]; let i = 1; while (rooms.has('PUBLIC' + i) || shut('PUBLIC' + i)) i++; room = open ? open[0] : 'PUBLIC' + i; /* always the fullest one with space */ }
       if (room === ws.room) return; if (shut(room)) return send(ws, { t: 'shut', room }); if ((rooms.get(room)?.size || 0) >= MAX) return send(ws, { t: 'full', room });
-      leave(ws); ws.hear = false; ws.place = ''; ws.me = looks(d); if (!rooms.has(room)) { const r = new Set(); r.arena = new Arena(m => all(room, m)); r.sew = new Sewing(m => all(room, m)); const one = (id, m) => { for (const c of r) if (c.id === id) send(c, m); }; r.dead = new DeadParty(m => all(room, m), one); r.thing = new ThingParty(m => all(room, m), one); rooms.set(room, r); }
-      send(ws, { t: 'welcome', id: ws.id, room, name: ws.acc.name, players: [...rooms.get(room)].map(card) }); rooms.get(room).add(ws); ws.room = room; all(room, { t: 'player', ...card(ws) }, ws);
+      leave(ws); ws.hear = false; ws.place = ''; ws.me = looks(d); if (!rooms.has(room)) { const r = new Set(); r.fun = { big: false, moon: false }; r.arena = new Arena(m => all(room, m)); r.arena.never = new Set(); r.sew = new Sewing(m => all(room, m)); const one = (id, m) => { for (const c of r) if (c.id === id) send(c, m); }; r.dead = new DeadParty(m => all(room, m), one); r.thing = new ThingParty(m => all(room, m), one); rooms.set(room, r); }
+      send(ws, { t: 'welcome', id: ws.id, room, name: ws.acc.name, players: [...rooms.get(room)].map(card) }); send(ws, { t: 'fun', ...rooms.get(room).fun }); rooms.get(room).add(ws); ws.room = room; rules(ws, rooms.get(room)); all(room, { t: 'player', ...card(ws) }, ws);
     } else if (d.t === 'profile') { ws.me = looks(d); const want = cleanName(d.name), ok = bank.rename(ws.acc, want); if (ws.room) all(ws.room, { t: 'player', ...card(ws) }, ws); send(ws, { t: 'name', name: ws.acc.name, bad: !want ? 'PICK A DIFFERENT NAME' : ok ? '' : 'THAT NAME IS TAKEN' }); }
     else if (!ws.room) return;
     else if (d.t === 'hear') ws.hear = d.on === true;

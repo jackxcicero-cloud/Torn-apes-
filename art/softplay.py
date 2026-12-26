@@ -19,7 +19,7 @@ def tuft(bm,c,s,seed,mi,sub=1):
     for v in q: k=1+.55*noise.noise(v.co*1.9+V((seed*3.1,seed,0))); v.co=V((v.co.x*k*s[0]+c[0],v.co.y*k*s[1]+c[1],v.co.z*k*s[2]+c[2]))
     for f in {f for v in q for f in v.link_faces}: f.material_index=mi
 # foam panel: quilted on both sides
-bm=bmesh.new(); nx,nz=12,9; S={}
+bm=bmesh.new(); nx,nz=8,6; S={}
 for s in(-1,1):
     for i in range(nx+1):
         for k in range(nz+1):

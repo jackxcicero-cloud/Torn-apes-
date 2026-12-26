@@ -31,8 +31,8 @@ const World = {
     let hit = false;
     if (p.y < r) { p.y = r; hit = true; }
     if (p.y > this.ceiling - r) { p.y = this.ceiling - r; hit = true; }
-    for (const { a, b, step } of this.at(p.x, p.z)) {
-      if ((walk && step) || p.x < a.x - r || p.x > b.x + r || p.y < a.y - r || p.y > b.y + r || p.z < a.z - r || p.z > b.z + r) continue;
+    for (const { a, b, step, small } of this.at(p.x, p.z)) {
+      if ((walk && (step || small)) || p.x < a.x - r || p.x > b.x + r || p.y < a.y - r || p.y > b.y + r || p.z < a.z - r || p.z > b.z + r) continue;
       const c = p.clone().clamp(a, b), d = p.clone().sub(c), l = d.length();
       if (l >= r) continue;
       hit = true;
@@ -45,7 +45,7 @@ const World = {
   },
   floor(p, up = .45) { let y = 0; for (const { a, b, step } of this.at(p.x, p.z)) if (step && b.y > y && b.y <= p.y + up && p.x > a.x && p.x < b.x && p.z > a.z && p.z < b.z) y = b.y; return y; },          // how high the ground is under p
   see(p, q, pad = 0, eyes) {                                  // is there a straight line through the air from p to q?
-    for (const { a, b, net } of this.line(p, q, pad)) { if (eyes && net) continue; let t0 = 0, t1 = 1; for (const k of ['x', 'y', 'z']) { const d = q[k] - p[k], w = k === 'y' ? 0 : pad, lo = a[k] - w, hi = b[k] + w; if (Math.abs(d) < 1e-6) { if (p[k] < lo || p[k] > hi) t1 = -1; continue; } const m = (lo - p[k]) / d, n = (hi - p[k]) / d; t0 = Math.max(t0, Math.min(m, n)); t1 = Math.min(t1, Math.max(m, n)); if (t0 > t1) break; } if (t0 <= t1) return false; }
+    for (const { a, b, net, small } of this.line(p, q, pad)) { if (eyes && (net || small)) continue; let t0 = 0, t1 = 1; for (const k of ['x', 'y', 'z']) { const d = q[k] - p[k], w = k === 'y' ? 0 : pad, lo = a[k] - w, hi = b[k] + w; if (Math.abs(d) < 1e-6) { if (p[k] < lo || p[k] > hi) t1 = -1; continue; } const m = (lo - p[k]) / d, n = (hi - p[k]) / d; t0 = Math.max(t0, Math.min(m, n)); t1 = Math.min(t1, Math.max(m, n)); if (t0 > t1) break; } if (t0 <= t1) return false; }
     return true;
   },
   sweep(from, to, r) {                                  // slide a small ball so it can't skip through walls

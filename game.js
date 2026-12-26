@@ -55,8 +55,8 @@ AFRAME.registerComponent('torn-apes', {
       jobs.push(this.texture(n, true).then(t => { m.map = t; this.tex[n + '_c'] = t; m.needsUpdate = true; }), this.texture(n + '_n').then(t => { m.normalMap = t; m.needsUpdate = true; })); return m;
     })();
     for (const o of [...gltf.scene.children]) { const lit = o.name === name; o.traverse(q => { if (q.isMesh) q.material = make(q.material.name, lit); }); if (lit) group.add(o); else (this.parts ||= {})[o.name] = o; }
-    if (name === 'play') slice(group, 11, [2.42, 4.92]);
-    await Promise.all(jobs); this.bright(A, TUNE.brightness[name]);
+    if (name === 'play') { for (const k in cache) cache[k].userData.name = k.replace(/true$/, ''); melt(group, make('white', true).clone()); }
+    await Promise.all(jobs); if (name === 'play') { const w = make('white', true); group.traverse(o => { if (o.material?.vertexColors) { o.material.map = w.map; o.material.normalMap = w.normalMap; o.material.roughness = .6; o.material.needsUpdate = true; A.lit.push(o.material); } }); slice(group, 14, [2.42, 4.92]); } this.bright(A, TUNE.brightness[name]);
     // light probes: photograph the room from a few spots so characters are lit by the place they stand in
     const tmp = new T.Scene(); tmp.background = new T.Color(0x020304); tmp.add(group); A.probes = probes.map(([x, z]) => { group.position.set(-x, -1.3, -z); group.updateMatrixWorld(true); return { p: V(x, 0, z), t: this.pm.fromScene(tmp, .03, .05, 40).texture }; });
     group.position.set(0, 0, 0); group.updateMatrixWorld(true); group.visible = false; this.scene.add(group);
@@ -180,7 +180,9 @@ AFRAME.registerComponent('torn-apes', {
     const wx = this.vr ? 0 : (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0), wz = this.vr ? 0 : (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0), walk = V().addScaledVector(right, wx).addScaledVector(fwd, wz).clampLength(0, 1).multiplyScalar(TUNE.stickSpeed * this.speed * (k > 1 ? 1.4 : 1));
     const [rx] = stick(R), spin = a => { const h = wpos(this.cam); rig.position.sub(h).applyAxisAngle(UP, a).add(h); rig.rotation.y += a; rig.updateMatrixWorld(true); this.loose(); before.copy(rig.position); };
     if (S.smooth) { if (Math.abs(rx) > .2) spin(-rx * dt * S.turn * .55); } else { if (Math.abs(rx) > .7 && !this.snapped) { this.snapped = true; spin(-Math.sign(rx) * S.turn * Math.PI / 20); } if (Math.abs(rx) < .4) this.snapped = false; }
-    this.vel.y -= TUNE.gravity * dt; rig.position.addScaledVector(this.vel, dt);
+    const F = this.mods.fun, fly = this.mods.has('fly'); if (this.mods.has('fast')) walk.multiplyScalar(2);
+    if (fly) { const L = this.raw.left, lx = this.vr ? L?.axes[2] ?? 0 : wx, lz = this.vr ? -(L?.axes[3] ?? 0) : wz, to = V(); if (Math.hypot(lx, lz) > .15) to.addScaledVector(this.cam.getWorldDirection(V()).negate(), lz).addScaledVector(right, lx); if (!this.vr) to.y += (K.Space ? 1 : 0) - (K.ShiftLeft ? 1 : 0); this.vel.lerp(to.clampLength(0, 1).multiplyScalar(this.mods.has('fast') ? 14 : 7), 1 - Math.exp(-6 * dt)); walk.set(0, 0, 0); }
+    else this.vel.y -= TUNE.gravity * (F.moon ? .3 : 1) * dt; rig.position.addScaledVector(this.vel, dt);
     rig.position.addScaledVector(walk, dt); rig.updateMatrixWorld(true); let push = V(), n = 0, m = 0; const pushed = V();
     if (this.vr) for (const h of this.hands) {
       if (!this.pad[h.side]) { h.last = null; h.touch = false; continue; }
@@ -202,7 +204,7 @@ AFRAME.registerComponent('torn-apes', {
     else if (n || m) {
       const a = this.hist.reduce((p, q) => p.add(q.d), V()).divideScalar(span), quick = Math.sqrt(this.speed);
       const b = this.strokes.reduce((p, q) => p.add(q.d), V()).divideScalar(Math.max(.07, this.strokes.reduce((t, q) => t + q.dt, 0))).multiplyScalar(TUNE.jump * quick / tall); if (b.y > .4 && b.y > .7 * Math.hypot(b.x, b.z)) b.y *= TUNE.hop; a.multiplyScalar(TUNE.keep);
-      const go = !n || b.length() > a.length() ? b : a; if (go.length() > .35 && (n || (go.dot(this.vel) > 0 && go.length() > this.vel.length()))) this.vel.copy(go.clampLength(0, TUNE.maxJump * this.speed * tall));
+      const go = !n || b.length() > a.length() ? b : a; if (go.length() > .35 && (n || (go.dot(this.vel) > 0 && go.length() > this.vel.length()))) this.vel.copy(go.multiplyScalar(this.mods.has('fast') ? 1.6 : 1).clampLength(0, TUNE.maxJump * this.speed * tall * (this.mods.has('fast') ? 1.8 : 1)));
     } else if (ground) { const l = Math.hypot(this.vel.x, this.vel.z), f = l ? Math.max(0, l - TUNE.drag * dt) / l : 0; this.vel.x *= f; this.vel.z *= f; if (K.Space && !this.vr) this.vel.y = 4; }
     for (const h of this.hands) if (h.goal) {
       const now = wpos(h.el.object3D); now.sub(head).clampLength(0, ARM).add(head); h.last = h.touch ? h.stick.clone() : World.sweep(h.last || head, now, HR).p;
