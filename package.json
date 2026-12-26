@@ -2,7 +2,7 @@
   "name": "torn-apes",
   "version": "2.0.0",
   "private": true,
-  "description": "Torn Apes: serves the game and its multiplayer from one address",
+  "description": "Grubby VR: serves the game and its multiplayer from one address",
   "main": "server.js",
   "scripts": { "start": "node server.js" },
   "engines": { "node": ">=18" },

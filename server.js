@@ -5,7 +5,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'applic
 const PUBLIC = /^\/(index\.html|(engine|arena|net|voice|computer|modes|story|school|carnival|sim|game)\.js|assets\/((tex|voice)\/)?[a-z0-9_]+\.(jpg|glb|json|mp3))$/;
 const BAD = /FUCK|SHIT|NIGG|FAGG|CUNT|BITCH|RAPE|NAZI|HITLER|PORN|PENIS|DICK|SLUT|WHORE/;
 const code = (v, n) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, n);
-const profile = d => { let name = code(d.name, 12); const plain = name.replace(/1/g, 'I').replace(/0/g, 'O').replace(/3/g, 'E').replace(/4/g, 'A').replace(/5/g, 'S'); if (!name || BAD.test(name) || BAD.test(plain)) name = 'APE';
+const profile = d => { let name = code(d.name, 12); const plain = name.replace(/1/g, 'I').replace(/0/g, 'O').replace(/3/g, 'E').replace(/4/g, 'A').replace(/5/g, 'S'); if (!name || BAD.test(name) || BAD.test(plain)) name = 'GRUB';
   return { name, color: Array.isArray(d.color) && d.color.length === 3 ? d.color.map(v => Math.max(0, Math.min(9, Math.round(Number(v) || 0)))) : null, hats: Object.fromEntries(['body', 'hat', 'face', 'neck'].map(k => [k, typeof d.hats?.[k] === 'string' ? d.hats[k].replace(/[^a-z]/g, '').slice(0, 12) : ''])) }; };
 const pose = p => Array.isArray(p) && p.length === 21 && p.every(v => Number.isFinite(v) && Math.abs(v) < 500) ? p : null;
 
@@ -45,4 +45,4 @@ wss.on('connection', ws => {
 setInterval(() => { for (const c of wss.clients) c.budget = 60; }, 1000);
 setInterval(() => { for (const r of rooms.values()) r.arena.tick(.25); }, 250);
 setInterval(() => { for (const c of wss.clients) { if (!c.alive) { c.terminate(); continue; } c.alive = false; c.ping(); } }, 20000);
-server.listen(PORT, () => console.log('Torn Apes running on port ' + PORT));
+server.listen(PORT, () => console.log('Grubby VR running on port ' + PORT));

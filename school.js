@@ -1,7 +1,7 @@
 /* Night School: cheat on a test no one could pass, and keep the teacher looking the other way. */
 const QUIZ = [
   ['HOW MANY TEETH DOES|THE PRINCIPAL HAVE?', ['12', '31', 'TOO MANY', 'NONE NOW']], ['WHAT IS UNDER|THE SCHOOL?', ['DIRT', 'MORE SCHOOL', "LAST YEAR'S CLASS", 'A POOL']], ['WHAT TIME DOES|THE BELL RING?', ['3:00', '3:33', 'NEVER', 'WHEN SHE SAYS']], ['WHO ATE THE|CLASS HAMSTER?', ['GARY', 'THE CAT', 'YOU DID', 'IT GOT AWAY']],
-  ['9 APES GO IN.|HOW MANY COME OUT?', ['9', '8', '1', 'DO NOT ASK']], ["WHAT IS THE TEACHER'S|FAVORITE SNACK?", ['APPLES', 'CHALK', 'GUMBALLS', 'TEARS']], ['HOW LONG HAS THE|TEACHER BEEN DEAD?', ['1 YEAR', '66 YEARS', 'SHE IS FINE', 'SINCE LUNCH']], ['WHAT IS IN|LOCKER 13?', ['BOOKS', 'SOUP', 'KEVIN', 'IT IS LOCKED']]];
+  ['9 GRUBS GO IN.|HOW MANY COME OUT?', ['9', '8', '1', 'DO NOT ASK']], ["WHAT IS THE TEACHER'S|FAVORITE SNACK?", ['APPLES', 'CHALK', 'GUMBALLS', 'TEARS']], ['HOW LONG HAS THE|TEACHER BEEN DEAD?', ['1 YEAR', '66 YEARS', 'SHE IS FINE', 'SINCE LUNCH']], ['WHAT IS IN|LOCKER 13?', ['BOOKS', 'SOUP', 'KEVIN', 'IT IS LOCKED']]];
 const PUPILS = ['PIP', 'MOE', 'TATER', 'BEAN', 'GUS', 'DOT', 'OZZY', 'WAFFLES', 'FERN', 'ME', 'CHUNK', 'LULU'], MY_DESK = 9, ABCD = 'ABCD';
 
 class Teacher extends Ape {                             // a see-through woman who floats, long skirt fading into nothing

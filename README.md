@@ -1,8 +1,8 @@
-# Torn Apes
+# Grubby VR
 A VR ape horror game that runs in the browser.
 
 **Lobby:** portals, cosmetics room, and a computer for your name, color, settings and server.
-**Modes:** Be the Monster (multiplayer: 1 monster hunts 20 apes for 3 minutes, computer apes fill empty spots), Lock the Doors, Night School (cheat on the test, distract the teacher), Broken Carnival (win three tickets before the clown takes you apart), Survive. Two more are hidden in the neighborhood: a white van, and a house across the street that keeps glitching (push the door open).
+**Modes:** Be the Monster (multiplayer: 1 monster hunts 20 grubs for 3 minutes, computer grubs fill empty spots), Lock the Doors, Night School (cheat on the test, distract the teacher), Broken Carnival (win three tickets before the clown takes you apart), Survive. Two more are hidden in the neighborhood: a white van, and a house across the street that keeps glitching (push the door open).
 **Outside:** a white van drives around the neighborhood. Do not get in.
 
 **Voice chat:** off until you switch it on at the computer (SETTINGS, VOICE CHAT). It works in private rooms; PUBLIC VOICE lets you talk to strangers too. Press SETTINGS twice to mute someone. Mouths move when people talk.
