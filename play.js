@@ -1,6 +1,7 @@
 /* The play place: nets the monster rips open, foam it punches through, slides, trampolines and a ball pit.
    Which pieces are where comes from art/play.py; what they look like comes from art/softplay.py. */
 const FOAM = [0xb8402f, 0x3d74a8, 0xdcaa36, 0x4f9a45, 0x7a4a9c, 0x2f6f66].map(c => new T.Color(c)), LIMP = new T.Matrix4().makeScale(0, 0, 0);
+const WARM = [0xffffff, 0xf2c9a0, 0xc9d8f2, 0xf5b8a8, 0xd9f0c4, 0xe3c6ee].map(c => new T.Color(c));
 class SoftPlay {
   constructor(g) {
     this.g = g; const A = this.A = g.areas.play, P = this.P = A.data.play, t = g.tpl.soft, by = (b, c) => { const n = 'xyz'; return [V(b[0], b[2], -b[1]), n]; }; this.root = new T.Group(); A.group.add(this.root); this.geo = {}; t.updateMatrixWorld(true);
@@ -23,6 +24,13 @@ class SoftPlay {
   reset() {
     if (!this.fresh) return; this.fresh = false; for (const b of this.list) { b.hits = 0; b.broken = b.open = false; this.put(this.parts[b.part].mesh, b.i, b.m, b.c); } for (const L of [this.holes, ...this.tufts]) L.forEach(m => { m.count = 0; }); this.used = 0; this.webs.forEach(w => w.drop()); this.webs.clear(); this.hurt.forEach(h => h.drop()); this.hurt.clear(); this.bits = []; this.nav.near_ = this.near0.map(l => [...l]);
     const B = this.A.boxes, keep = B.filter(q => !q.id); B.length = 0; B.push(...keep, ...this.list.map(b => b.box)); B.grid = null;
+  }
+  /* The Sleepover: the same building as a blanket fort. Nets become blankets nobody can see through, foam becomes cushions, balls become pillows */
+  fort(on) {
+    if (!!this.cozy === on) return; this.cozy = on; const g = this.g, tex = n => g.tex[n + '_c'], F = g.tpl.fort, geo = n => F.getObjectByName(n).geometry, cloth = n => this.mats[n + '_f'] ||= new T.MeshStandardMaterial({ color: 0xffffff, map: tex(n), roughness: .95, side: T.DoubleSide, envMap: this.mats.foam.envMap, envMapIntensity: 2 });
+    for (const k in this.parts) { const L = this.parts[k], net = k.startsWith('net'); for (const m of L.mesh) { m.userData.was ||= [m.geometry, m.material]; [m.geometry, m.material] = on ? [geo(net ? 'blanket' : 'cushion'), cloth(net ? 'quilt' : 'white')] : m.userData.was; if (net) { if (on) L.forEach((b, i) => m.setColorAt(i, WARM[(i * 5 + (b.k === 'z' ? 2 : 0)) % WARM.length])); else m.instanceColor = null; if (m.instanceColor) m.instanceColor.needsUpdate = true; } m.boundingSphere = null; } }
+    for (const m of this.balls) { m.userData.was ||= [m.geometry, m.material]; [m.geometry, m.material] = on ? [geo('pillow'), cloth('white')] : m.userData.was; } for (const b of this.list) b.box.net = on ? false : b.net; this.shake(0, [], true);
+    const big = this.big ||= (() => { const t = tex('quilt').clone(); t.repeat.setScalar(.42); t.needsUpdate = true; return t; })(), swap = { floor: 'rug', mats: 'rug', ceil: 'wood', '': 'quilt' }; this.A.group.traverse(o => { const m = o.material; if (!o.isMesh || !m?.isMeshStandardMaterial || !(m.vertexColors || swap[m.userData.name])) return; m.userData.map ||= m.map; m.map = on ? m.vertexColors ? big : tex(swap[m.userData.name]) : m.userData.map; });
   }
   /* the breakable piece at this point, if any */
   touch(p, r, kind) { let best = null, bd = r; for (const b of this.list) { if (b.broken || b.open || (kind && b.id[0] !== kind) || Math.abs(b.p.x - p.x) > 2.2 || Math.abs(b.p.z - p.z) > 2.2 || Math.abs(b.p.y - p.y) > 2.2) continue; const d = p.clone().clamp(b.box.a, b.box.b).distanceTo(p); if (d < bd) { bd = d; best = b; } } return best; }
@@ -48,7 +56,7 @@ class SoftPlay {
   mouth(p) { for (const s of this.slides) { const m = s.p[0], e = flat(p).sub(flat(m)), a = e.dot(s.d); if (p.y > m.y + .1 && p.y < m.y + 2.3 && a > -.15 && a < 1.2 && e.addScaledVector(s.d, -a).length() < (s.tube ? .7 : 1.1)) return s; } return null; }
   bouncy(p) { return this.tramp.some(q => p.x > q[0] && p.x < q[1] && p.z > q[2] && p.z < q[3]); }
   shake(dt, who, all) {                                 // balls get out of the way of anybody wading through
-    const P = this.pit, g = this.g; if (!all && (g.head.distanceTo(V(0, 0, (P.z0 + P.z1) / 2)) > 24)) return; const L = who.filter(p => p.x > P.x0 - .5 && p.x < P.x1 + .5 && p.z > P.z0 - .5 && p.z < P.z1 + .5 && p.y < 2.4), M = new T.Matrix4(), q = Q(), s = V(1, 1, 1); let moved = all; this.orb.forEach((o, i) => { for (const p of L) { const d = V(o.p.x - p.x, 0, o.p.z - p.z), l = d.length(); if (l < .42) o.v.addScaledVector(d.divideScalar(l || 1), dt * 14 * (.42 - l) / .42).add(V(0, dt * 3, 0)); } if (all || o.v.lengthSq() > 1e-5 || o.p.distanceToSquared(o.h) > 1e-4) { moved = true; o.v.addScaledVector(o.h.clone().sub(o.p), dt * 5).multiplyScalar(Math.exp(-3 * dt)); o.p.addScaledVector(o.v, dt); this.balls.forEach(m => m.setMatrixAt(i, M.compose(o.p, q, s))); } });
+    const P = this.pit, g = this.g; if (!all && (g.head.distanceTo(V(0, 0, (P.z0 + P.z1) / 2)) > 24)) return; const L = who.filter(p => p.x > P.x0 - .5 && p.x < P.x1 + .5 && p.z > P.z0 - .5 && p.z < P.z1 + .5 && p.y < 2.4), M = new T.Matrix4(), q = Q(), s = V(1, 1, 1); let moved = all; this.orb.forEach((o, i) => { for (const p of L) { const d = V(o.p.x - p.x, 0, o.p.z - p.z), l = d.length(); if (l < .42) o.v.addScaledVector(d.divideScalar(l || 1), dt * 14 * (.42 - l) / .42).add(V(0, dt * 3, 0)); } if (all || o.v.lengthSq() > 1e-5 || o.p.distanceToSquared(o.h) > 1e-4) { moved = true; o.v.addScaledVector(o.h.clone().sub(o.p), dt * 5).multiplyScalar(Math.exp(-3 * dt)); o.p.addScaledVector(o.v, dt); this.balls.forEach(m => m.setMatrixAt(i, M.compose(o.p, this.cozy ? o.r ||= Q().setFromEuler(new T.Euler(1.2 + Math.sin(i * 7) * .5, i * 2.4, Math.sin(i * 3) * .5)) : q, s))); } });
     if (moved) this.balls.forEach(m => { m.instanceMatrix.needsUpdate = true; if (all) m.boundingSphere = null; }); if (L.length && (this.clack = (this.clack || 0) - dt) < 0) { this.clack = .12 + Math.random() * .2; if (this.orb.some(o => o.v.lengthSq() > .3)) g.sound.thud(L[0], .5, 1900, .04, 'bandpass'); }
   }
   tick(dt, who) {

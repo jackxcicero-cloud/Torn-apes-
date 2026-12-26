@@ -1,6 +1,7 @@
 /* Multiplayer. Works by itself when the game is opened from server.js.
    If the game is hosted somewhere else, put your server's address here, e.g. 'https://my-apes.onrender.com' */
 const SERVER = '';
+const kindOf = m => m instanceof YourTurnDead ? 'dead' : m instanceof Sleepover ? 'sleep' : 'thing';
 class Net {
   constructor(g) { this.g = g; this.others = new Map(); this.state = 'OFFLINE'; this.room = ''; this.sent = 0; this.find(); }
   async find() {
@@ -35,7 +36,7 @@ class Net {
     else if (d.t === 'account') this.account(d); else if (d.t === 'did' || d.t === 'list') this.g.mods.got(d); else if (d.t === 'code') this.g.computer.msg = d.text; else if (d.t === 'link') this.link = d.code; else if (d.t === 'role') { this.role = d.role; this.g.say(d.role ? 'YOU ARE A MOD NOW! PRESS X ON YOUR LEFT HAND' : 'YOU ARE NOT A MOD ANYMORE', 5); }
     else if (d.t === 'hush') { this.quiet = d.on; this.g.say(d.on ? 'A MOD MUTED YOU' : 'YOU CAN TALK AGAIN', 4); } else if (d.t === 'shut') this.note = 'YOU WERE KICKED FROM ' + d.room;
     else if (d.t === 'out') { this.drop(); this.room = ''; if (this.g.mode?.heard) this.g.finish(d.why === 'ban' ? 'YOU WERE BANNED' : 'YOU WERE KICKED', ''); if (d.why === 'ban') { this.ban = { until: d.until }; this.role = ''; this.state = 'BANNED'; this.g.say('YOU ARE BANNED ' + this.until(), 6); } else { this.note = 'YOU WERE KICKED. PICK ANOTHER SERVER'; this.g.say('YOU WERE KICKED', 5); } }
-    else if (d.t === 'full') this.note = d.room + ' IS FULL'; else if (d.t === 'player') this.player(d); else if (d.t === 'left') this.left(d.id); else if (d.t === 'name') { this.name(d.name); if (d.bad) this.g.computer.msg = d.bad; } else if (d.t === 'party') { if (this.g.mode?.party && (d.g === 'dead') === (this.g.mode instanceof YourTurnDead)) this.g.mode.party(d); } else if (d.t === 'pups') { if (this.g.mode?.place === (d.g === 'dead' ? 'DEAD' : 'STEVE')) this.g.mode.pups(d.b); }
+    else if (d.t === 'full') this.note = d.room + ' IS FULL'; else if (d.t === 'player') this.player(d); else if (d.t === 'left') this.left(d.id); else if (d.t === 'name') { this.name(d.name); if (d.bad) this.g.computer.msg = d.bad; } else if (d.t === 'party') { if (this.g.mode?.party && d.g === kindOf(this.g.mode)) this.g.mode.party(d); } else if (d.t === 'pups') { if (this.g.mode?.pups && d.g === kindOf(this.g.mode)) this.g.mode.pups(d.b); }
     else if (d.t === 'lead') { this.lead = d; this.g.heardLead = performance.now(); if (d.p === this.g.place_()) this.g.mode?.seats?.(d.seats); } else if (d.t === 'team') { if (d.k === 'NB') this.g.woods.man.start(d.id); else { if (d.id === this.lead?.id) this.g.heardLead = performance.now(); this.g.mode?.team?.(d.k, d.v, d.id); } }
     else if (d.t === 'sew') this.g.mode?.sewn?.(d); else if (d.t === 'sewpos') this.g.mode?.sewpos?.(d); else if (d.t === 'arena' || d.t === 'bots' || d.t === 'grab') this.g.mode?.heard?.(d);
     else if (d.t === 'pose') { const o = this.others.get(d.id); if (o) { o.to = d.p; o.area = d.a; if (!o.now) o.now = d.p.slice(); } }

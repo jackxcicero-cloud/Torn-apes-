@@ -33,6 +33,8 @@ def host(text,true):                              # a game show voice coming out
     hiss=filt(rng.standard_normal(len(a)),'band',[1500,6000]); return norm(room(layer((top*k,.55),(tin*k,.42-.2*true),(filt(under,'low',2400),.08+.55*true),(hiss,.018)),.35,.05,300,4200))
 def nurse(text):                                  # sweet and slow, whispering over herself through a mask
     subprocess.run(['pico2wave','-l','en-US','-w',tmp+'/p.wav',text],check=True); a,r=sf.read(tmp+'/p.wav'); a=norm(resample_poly(a,SR//50,r//50)); a=bend(a,-1.2,1.22); env=np.sqrt(np.maximum(0,filt(np.abs(a),'low',12))); breath=filt(rng.standard_normal(len(a)),'band',[1500,5200])*env*.5; low=bend(a,-6,1.,False); g=layer((filt(filt(a,'high',180),'low',2600),.8),(breath,.5),(filt(np.tanh(3*low),'low',900),.22)); return norm(room(g,.7,.16,250,3200))
+def tucker(text):                                 # a tired whisper with something wet underneath, much too close
+    a=bend(joe(text,1.42,.5),-1.6,1.06); env=np.sqrt(np.maximum(0,filt(np.abs(a),'low',14))); breath=filt(rng.standard_normal(len(a)),'band',[900,5200])*env*.75; low=np.tanh(3*gravel(bend(a,-6.5,1.,False),17,.6)); return norm(room(layer((filt(a,'high',140),.42),(breath,.55),(filt(low,'low',1900),.34)),.6,.06,120,3200))
 def many(text):                                   # the family, all at once
     out=[]
     for semi,sp,late in((5.2,1.02,0),(2.2,1.0,.035),(-1.6,1.05,.02),(7.5,1.0,.06)): out.append((np.pad(bend(joe(text,1.12,.5),semi,sp),(int(SR*late),0)),.4))
@@ -44,6 +46,7 @@ def laugh(n,mean):                                # a studio audience built out 
     t=np.arange(N)/SR; e=np.minimum(1,t/.12)*np.clip((3.3-t)/1.6,0,1); r=filt(norm(room(mix_,.9,.35,250,3800)),'low',4200)[:N]*e; return norm(bend(r,-3.5*mean,1+.12*mean,False))
 LINES=dict(
  host=dict(sim='It is all, a simulation.',hello='Hello there, little viewer.',closer='Come closer. Closer.',stay='Stay tuned!',on='And, we are live!',wave='Wave to the people.',sit='Sit down.',clap='Clap.',smile='Smile!',still='Now. Do not, move.',good='They love you!',bad='The audience did not like that.',arm='I will take that arm!',face='Let me see your face.',again='Oh, you want to play again?',leave='You cannot turn me off.',end='You only changed the channel.',here='I am in every screen.',real='You were never real.',wrong='Wrong!'),
+ tucker=dict(sleep='Go to sleep.',sleep2='Go. To. Sleep.',awake='Who is still awake?',eyes='Close your eyes.',feet='I can see your feet.',pillow='Pillows will not stop me.',tuck='Let me tuck you in.',night='Good night.',hurt='That was not nice.',rise='You woke me up.',sun='No. No! Not the sun.'),
  family=dict(welcome='Welcome home!',dinner='Dinner is ready!',up='You are doing it wrong.',near='Just smile.',no='Do not touch the turkey.'),
  crowd=dict(laugh='x',boo='y'),
  candy=dict(getin='Hey there, friend! Hop in! I have free candy!',hello='Hello, little friend!',welcome='Welcome, to my happy little world!',catch='Catch three candies, and bring them to me!',play='They love to run, and play.',yum='Yum, yum! Thank you!',two='Two more, little helper.',fresh='So sweet. So fresh.',one='Just one more.',all='That is all of them.',wake='Now, wake up.'),
@@ -61,6 +64,6 @@ for who,ls in LINES.items():
     if ONLY and not any(o.split('_')[0]==who for o in ONLY.split(',')): continue      # ONLY=clown_whack remakes one line
     for k,text in ls.items():
         if ONLY and who not in ONLY.split(',') and f'{who}_{k.strip("_")}' not in ONLY.split(','): continue
-        a=masked(text,SLIP[k]) if who=='candy' else butcher(text) if who=='butcher' else monster(text) if who=='monster' else clown(text,float(k in CRUEL)) if who=='clown' else host(text,HTRUE.get(k,.15)) if who=='host' else many(text) if who=='family' else laugh(26 if k=='laugh' else 18,float(k=='boo')) if who=='crowd' else nurse(text) if who=='nurse' else teacher(text,float(k in MAD))
+        a=masked(text,SLIP[k]) if who=='candy' else butcher(text) if who=='butcher' else monster(text) if who=='monster' else clown(text,float(k in CRUEL)) if who=='clown' else host(text,HTRUE.get(k,.15)) if who=='host' else tucker(text) if who=='tucker' else many(text) if who=='family' else laugh(26 if k=='laugh' else 18,float(k=='boo')) if who=='crowd' else nurse(text) if who=='nurse' else teacher(text,float(k in MAD))
         on=np.nonzero(np.abs(a)>.02)[0]; a=a[max(0,on[0]-300):on[-1]+1500]; a[-1500:]*=np.linspace(1,0,1500); sf.write(tmp+'/f.wav',a,SR); subprocess.run(['ffmpeg','-y','-loglevel','error','-i',tmp+'/f.wav','-b:a','64k',f'{OUT}/{who}_{k.strip("_")}.mp3'],check=True); DUR[f'{who}_{k.strip("_")}']=round(len(a)/SR,2)
 json.dump(DUR,open(OUT+'/list.json','w'))

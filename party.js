@@ -11,7 +11,7 @@ class Party {
   get on() { return this.phase === 'play' && this.t <= this.o.seconds; }
   over(r) { if (this.phase !== 'play') return; this.result = r; this.phase = 'end'; this.t = this.o.end; this.push(); }
   tick(dt) { if (this.phase === 'idle') return; this.t -= dt; if (this.phase === 'play') this.step(dt); if (this.t > 0) return; if (this.phase === 'play') this.time(); else if (this.phase === 'end') { this.phase = 'wait'; this.t = this.o.wait; this.push(); } else this.begin(); }
-  push(hit) { const on = this.phase === 'play' || this.phase === 'end'; this.tell({ t: 'party', g: this.g, phase: this.phase, time: Math.round(this.t * 10) / 10, seconds: this.o.seconds, in: this.in.size, host: on ? this.host : '', p: on ? [...this.p].map(([id, a]) => [id, a.st, a.n]) : [], hit: hit || null, result: this.result, ...(on ? this.more() : {}) }); }
+  push(hit) { const on = this.phase === 'play' || this.phase === 'end'; this.tell({ t: 'party', g: this.g, phase: this.phase, time: Math.round(this.t * 10) / 10, seconds: this.o.seconds, in: this.in.size, host: on ? this.host : '', p: on ? [...this.p].map(([id, a]) => [id, a.st, a.n]) : [], hit: hit || null, result: this.result, ...(on || this.g === 'sleep' ? this.more() : {}) }); }
 }
 /* Everyone lies in a morgue among real bodies while the nurse checks them. in, held (she has them), out (got away), dead. c0..c15 are bodies that were never alive. */
 class DeadParty extends Party {
@@ -47,4 +47,30 @@ class ThingParty extends Party {
   time() { this.over('time'); }
   check() { if (this.phase !== 'play') return; const l = this.alive.filter(id => id !== this.wearer); if (!l.length || !l.some(id => !this.bot(id))) this.over('lost'); }
 }
-if (typeof module !== 'undefined') module.exports = { DeadParty, ThingParty };
+/* The Sleepover. Somebody touches the board, everybody wakes up in the fort, and Tucker comes when the head start is over. in, held (he is tucking them in), dead.
+   n is how many pillows somebody carries. walls: corridors stuffed shut. cuts: blankets he has sliced open. hp: darts he still takes before he runs. */
+class SleepParty extends Party {
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 6, seconds: 180, head: 30, end: 9, tuck: 4.5 }, o)); this.g = 'sleep'; this.level = 1; this.clean(); }
+  clean() { this.walls = new Set(); this.cuts = new Set(); this.seen = new Set(); this.armed = false; this.hp = this.max = 1; }
+  more() { return { level: this.level, armed: this.armed, walls: [...this.walls], cuts: [...this.cuts], hp: this.hp, max: this.max }; }
+  add(id) { this.seen.add(id); this.p.set(id, { st: 'in', n: 3, c: 0 }); }
+  join(id) { if (this.in.has(id)) return; if (this.phase === 'play' && !this.seen.has(id)) this.add(id); super.join(id); }
+  tick(dt) { if (this.phase === 'wait' && !this.armed) return; const was = this.phase; super.tick(dt); if (was === 'end' && this.phase === 'wait') { this.clean(); this.p.clear(); this.push(); } }
+  leave(id) { super.leave(id); if (!this.in.size) { this.clean(); this.p.clear(); } }
+  setup(ids) { this.walls.clear(); this.cuts.clear(); this.seen.clear(); ids.forEach(id => this.add(id)); this.hp = this.max = 4 + 3 * Math.min(5, ids.length) + 2 * this.level; }
+  step(dt) { for (const [id, a] of this.p) { if (a.st === 'held' && (a.t -= dt) < 0) { a.st = 'dead'; this.push({ what: 'dead', id }); this.check(); return; } if (a.st === 'in' && a.n < 3 && (a.c += dt) > 15) { a.c = 0; a.n++; this.push(); } } }
+  act(by, what, id) {
+    if (what === 'summon') { const l = +id; if (this.phase !== 'wait' || this.armed || !this.in.has(by) || ![1, 2, 3].includes(l)) return false; this.level = l; this.armed = true; this.t = this.o.wait; this.push({ what, id: by }); return true; }
+    if (this.phase !== 'play') return false; const a = this.p.get(by), slot = /^\d{1,3}$/.test(id) ? +id : -1;
+    if (by === this.host && what === 'tear') { if (!this.walls.delete(slot)) return false; this.push({ what, id }); return true; }
+    if (by === this.host && what === 'slash') { if (this.level < 3 || !/^[nf]\d{1,3}$/.test(id) || this.cuts.has(id)) return false; this.cuts.add(id); this.push({ what, id }); return true; }
+    if (by === this.host && what === 'catch') { const v = this.p.get(id); if (!this.on || v?.st !== 'in' || [...this.p.values()].some(q => q.st === 'held')) return false; v.st = 'held'; v.t = this.o.tuck; this.hp = Math.min(this.hp, 3); /* three darts save a friend */ this.push({ what, id }); return true; }
+    if (a?.st !== 'in' && !(what === 'hit' && a?.st === 'held' && this.in.size === 1)) return false;          // alone, you can shoot yourself free
+    if (what === 'block') { if (slot < 0 || a.n < 1 || this.walls.has(slot) || this.walls.size >= 40) return false; a.n--; this.walls.add(slot); this.push({ what, id }); return true; }
+    if (what === 'pull') { if (!this.walls.delete(slot)) return false; a.n = Math.min(3, a.n + 1); this.push({ what, id }); return true; }
+    if (what === 'hit') { if (!this.on) return false; if (--this.hp > 0) this.push({ what, id: by }); else { this.hp = this.max; for (const v of this.p.values()) if (v.st === 'held') v.st = 'in'; this.push({ what: 'flee', id: by }); } return true; } return false;
+  }
+  time() { this.over('dawn'); }
+  check() { if (this.phase === 'play' && ![...this.p.values()].some(a => a.st === 'in' || a.st === 'held')) this.over('lost'); }
+}
+if (typeof module !== 'undefined') module.exports = { DeadParty, ThingParty, SleepParty };
