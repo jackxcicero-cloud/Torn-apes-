@@ -5,6 +5,8 @@ A VR ape horror game that runs in the browser.
 **Modes:** Be the Monster (multiplayer: 1 monster hunts 20 apes for 3 minutes, computer apes fill empty spots), Lock the Doors, Night School (cheat on the test, distract the teacher), Broken Carnival (win three tickets before the clown takes you apart), Survive.
 **Outside:** a white van drives around the neighborhood. Do not get in.
 
+**Voice chat:** off until you switch it on at the computer (SETTINGS, VOICE CHAT). It works in private rooms; PUBLIC VOICE lets you talk to strangers too. Press SETTINGS twice to mute someone. Mouths move when people talk.
+
 **Moving:** push off floors and walls with your hands. Push down hard to jump, pull back with one hand after the other to run, push off walls to climb. The joystick only turns you. On a computer: WASD and mouse.
 
 ## Run it with multiplayer

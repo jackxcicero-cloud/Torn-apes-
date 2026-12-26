@@ -15,7 +15,7 @@ AFRAME.registerComponent('torn-apes', {
     this.hands = ['left', 'right'].map((side, i) => ({ side, S: i ? 'R' : 'L', el: document.getElementById(side), pos: V(), last: null, touch: false }));
     this.handPose = [0, 1].map(() => ({ p: V(), q: Q() })); this.vel = V(); this.hist = []; this.sound = new Sound(); this.keys = {}; this.head = V(); this.k = 1; this.speed = 1; this.flicker = 0; this.boost = 1; this.motion = 0; this.things = new Set(); this.parts2 = []; this.pad = {};
     try { this.store = JSON.parse(localStorage.tornApes || '{}'); } catch (e) { this.store = {}; }
-    this.profile = this.store.profile || { name: 'APE' + Math.floor(1000 + Math.random() * 9000), color: null, hats: {} }; this.settings = Object.assign({ smooth: false, turn: 5, volume: 8, mic: false }, this.store.settings); this.settings.mic = false; this.sound.vol = this.settings.volume / 9;
+    this.profile = this.store.profile || { name: 'APE' + Math.floor(1000 + Math.random() * 9000), color: null, hats: {} }; this.settings = Object.assign({ smooth: false, turn: 5, volume: 8, mic: false, publicVoice: false }, this.store.settings); this.settings.mic = false; this.sound.vol = this.settings.volume / 9;
     addEventListener('keydown', e => { this.keys[e.code] = true; this.sound.start(); if (e.code === 'KeyL' && this.mode) this.finish('LEFT THE GAME', ''); if (e.code === 'KeyE') this.use(0, 0); if ((e.code === 'Space' || e.code === 'KeyE') && !e.repeat) this.mode?.push?.(); }); addEventListener('keyup', e => { this.keys[e.code] = false; }); addEventListener('blur', () => { this.keys = {}; });
     let down = null; addEventListener('pointerdown', e => { this.sound.start(); down = [e.clientX, e.clientY]; }); addEventListener('pointerup', e => { if (down && !this.vr && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) this.use(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); down = null; });
     this.el.addEventListener('enter-vr', () => { this.sound.start(); this.settle = 20; });
@@ -42,7 +42,7 @@ AFRAME.registerComponent('torn-apes', {
     this.half = new T.Mesh(new T.PlaneGeometry(2, 4), new T.MeshBasicMaterial({ color: 0, transparent: true, depthTest: false, depthWrite: false })); this.half.position.set(1, 0, -.2); this.half.renderOrder = 97; this.half.visible = false; this.cam.add(this.half);
     const hud = this.hudP = panel(1.1, .12, 1024), msg = this.msgP = panel(1.3, .2, 1024); for (const [p, y] of [[hud, .36], [msg, .12]]) { p.mesh.position.set(0, y, -1.2); p.mesh.renderOrder = 98; p.mesh.material.depthTest = false; this.cam.add(p.mesh); }
     this.pop = new T.InstancedMesh(new T.IcosahedronGeometry(.03, 1), new T.MeshStandardMaterial({ roughness: .5 }), 220); this.pop.frustumCulled = false; this.pop.count = 0; this.pop.renderOrder = 3; this.scene.add(this.pop);
-    this.town = new TownVan(this); this.net = new Net(this); this.changed(true); this.goLobby(); this.ready = true;
+    this.town = new TownVan(this); this.voice = new Voice(this); this.net = new Net(this); this.changed(true); this.goLobby(); this.ready = true;
     this.info.textContent = 'VR: push off the floor with your hands to move, right stick turns, hold B or Y to go back to the lobby. Computer: W A S D, Space to hop, drag to look, click to use things, L for the lobby.';
   },
   texture(n, srgb) { return this.tex[n] ||= this.tl.loadAsync(`assets/tex/${n}.jpg`).then(t => { t.wrapS = t.wrapT = T.RepeatWrapping; t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; }); },
@@ -156,7 +156,7 @@ AFRAME.registerComponent('torn-apes', {
     if (!this.freeze) this.move(dt); this.head.copy(wpos(this.cam)); this.pose(dt); this.touchThings();
     if (this.mode) { this.mode.tick(dt); const back = ['left', 'right'].some(k => this.pad[k]?.buttons[5]?.pressed); this.hold = back ? (this.hold || 0) + dt : 0; if (this.hold > .8 && this.mode) { this.hold = 0; this.finish('LEFT THE GAME', ''); } }
     else { this.time.value += dt; this.computer.tick(dt); for (const q of this.stands) q.spin.rotation.y += dt * .7; for (const q of this.gates) if (Math.abs(this.head.x - q.p.x) < 1.15 && this.head.z < q.p.z + .35 && this.head.y < 3.2) { this.sound.tone(null, 180, .3, .7, 'sine', 0, 700); this.launch(q.P.mode); break; } if (!this.mode) this.town.tick(dt); }
-    this.net.tick(dt); this.effects(dt);
+    this.net.tick(dt); this.voice.tick(dt); this.effects(dt);
   },
   effects(dt) {
     const T0 = performance.now() / 1000, f = 1 - this.flicker * .55 * (Math.sin(T0 * 31) * Math.sin(T0 * 13.7) > .25 ? 1 : 0); this.bright(this.area, TUNE.brightness[this.areaName] * f * this.boost * (this.night ? .16 : 1));

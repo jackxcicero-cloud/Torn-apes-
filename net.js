@@ -9,8 +9,8 @@ class Net {
     this.want = 'PUBLIC'; this.open();
   }
   open() {
-    this.state = 'CONNECTING'; const ws = this.ws = new WebSocket(this.url);
-    ws.onopen = () => this.join(this.want); ws.onmessage = e => { try { this.got(JSON.parse(e.data)); } catch (x) { console.error(x); } };
+    this.state = 'CONNECTING'; const ws = this.ws = new WebSocket(this.url); ws.binaryType = 'arraybuffer';
+    ws.onopen = () => this.join(this.want); ws.onmessage = e => { try { if (typeof e.data !== 'string') return this.g.voice.got(e.data); this.got(JSON.parse(e.data)); } catch (x) { console.error(x); } };
     ws.onclose = () => { this.drop(); if (this.g.mode?.heard) this.g.finish('LOST CONNECTION', 'TRY AGAIN'); this.state = 'RECONNECTING'; this.want = this.room || 'PUBLIC'; this.room = ''; setTimeout(() => this.open(), 4000); };
   }
   get on() { return this.ws && this.ws.readyState === 1; }
@@ -19,9 +19,9 @@ class Net {
   join(room) { this.want = room; if (!this.on) return false; this.note = 'JOINING...'; this.say({ t: 'join', room, ...this.g.profile }); return true; }
   update() { this.say({ t: 'profile', ...this.g.profile }); }
   drop() { for (const id of [...this.others.keys()]) this.left(id); }
-  left(id) { const o = this.others.get(id); if (o) { o.giant?.root.removeFromParent(); o.ape.root.removeFromParent(); o.tag.mesh.removeFromParent(); o.ape.mats.forEach(m => m.dispose()); o.tag.mesh.material.map.dispose(); this.others.delete(id); } }
+  left(id) { const o = this.others.get(id); if (o) { this.g.voice.drop(o); o.giant?.root.removeFromParent(); o.ape.root.removeFromParent(); o.tag.mesh.removeFromParent(); o.ape.mats.forEach(m => m.dispose()); o.tag.mesh.material.map.dispose(); this.others.delete(id); } }
   got(d) {
-    if (d.t === 'welcome') { this.drop(); this.id = d.id; this.room = d.room; this.state = 'ONLINE'; this.note = ''; this.name(d.name); d.players.forEach(p => this.player(p)); }
+    if (d.t === 'welcome') { this.drop(); this.id = d.id; this.room = d.room; this.state = 'ONLINE'; this.note = ''; this.name(d.name); d.players.forEach(p => this.player(p)); this.g.voice.hear(); }
     else if (d.t === 'full') this.note = d.room + ' IS FULL'; else if (d.t === 'player') this.player(d); else if (d.t === 'left') this.left(d.id); else if (d.t === 'name') this.name(d.name); else if (d.t === 'arena' || d.t === 'bots') this.g.mode?.heard?.(d);
     else if (d.t === 'pose') { const o = this.others.get(d.id); if (o) { o.to = d.p; o.area = d.a; if (!o.now) o.now = d.p.slice(); } }
   }

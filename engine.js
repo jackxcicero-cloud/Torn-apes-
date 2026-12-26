@@ -235,11 +235,11 @@ class Sound {
     f.connect(g).connect(pan);
   }
   listener(p, f) { if (!this.c) return; const l = this.c.listener; if (l.positionX) { l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, 0, 1, 0); } }
-  /* Microphone: only the loudness is read, on this device. Nothing is recorded, played back or sent. */
+  /* Microphone: its loudness moves your mouth and lets monsters hear you. Voice chat (voice.js) sends it only when switched on. */
   async mic(on) {
     if (!on) { this.micStream?.getTracks().forEach(t => t.stop()); this.micStream = this.an = null; return false; }
     if (this.an) return true; this.start();
-    try { this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true }); this.an = this.c.createAnalyser(); this.an.fftSize = 1024; this.buf = new Float32Array(1024); this.c.createMediaStreamSource(this.micStream).connect(this.an); this.floor = .02; return true; } catch (e) { return false; }
+    try { this.micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); this.an = this.c.createAnalyser(); this.an.fftSize = 1024; this.buf = new Float32Array(1024); this.c.createMediaStreamSource(this.micStream).connect(this.an); this.floor = .02; return true; } catch (e) { return false; }
   }
   talking() {                                           // 0 = quiet, 1 = normal speech or louder
     if (!this.an) return 0; this.an.getFloatTimeDomainData(this.buf); let s = 0; for (const v of this.buf) s += v * v; const r = Math.sqrt(s / this.buf.length);
