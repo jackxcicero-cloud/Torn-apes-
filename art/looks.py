@@ -218,4 +218,23 @@ class Fused(Look):                                      # the orange ape and the
             for i in range(14):
                 a=i/14*math.tau; n=V((0,math.cos(a),math.sin(a))); h=E.ray(V((xx,.05,-.25))+n*.2,-n)
                 if h: h.x=xx-(.012*math.sin(h.z*60) if xx<.5 else .01*math.sin(h.y*70)); E.stitch(h,n,(1,0,0),n,.013,b)
-LOOKS=dict(fused=Fused,tank=Tank,bones=Bones,stuffy=Stuffy,gloop=Gloop,bolt=Bolt)
+class Cast(Look):                                       # the TV family: plastic, delighted, no eyelids
+    fur=.0012; rough=.38; tris=9000; lump=.3
+    def shape(s,E):
+        U,D,ell,cap=E.U,E.D,E.ell,E.cap
+        f=ell((0,.05,-.33),(.150,.120,.14)); f=U(f,ell((0,.03,-.52),(.165,.140,.165)),.12); f=U(f,cap((.02,.05,-.15),(.16,.045,-.235),.070,.062),.08); f=U(f,cap((0,.04,-.22),(0,.02,-.06),.062,.060),.05)
+        g=ell((0,.025,.040),(.158,.148,.150)); g=U(g,ell((.080,-.058,-.055),(.070,.062,.056)),.05); g=U(g,ell((0,-.108,-.062),(.092,.056,.052)),.04); g=U(g,ell((0,-.080,-.108),(.060,.058,.030)),.03); g=U(g,ell((.166,.030,.025),(.024,.044,.048)),.012); g=D(g,ell((.190,.012,.025),(.016,.028,.032)),.01)
+        g=U(g,cap((0,.03,.180),(.10,-.02,.165),.030,.020),.03); g=D(g,ell((.056,-.132,.034),(.042,.032,.044)),.010); g=U(g,ell((0,-.160,-.022),(.014,.012,.011)),.008)
+        Z=E.Z-6.5*E.X*E.X; g=D(g,(np.sqrt((E.X/.098)**2+((E.Y+.135)/.070)**2+((Z+.088)/.026)**2)-1)*.026,.005); f=U(f,g,.03)
+        f=U(f,cap(E.SH,E.EL,.050,.044),.05); f=U(f,cap(E.EL,E.WR,.045,.040),.03); return hand(E,f,1.,1.)
+    def jaw(s,P): return (P[:,2]<-.088+6.5*P[:,0]**2)&(np.abs(P[:,0])<.10)&(P[:,2]>-.16)&(P[:,1]<-.02)
+    def paint(s,E,x,y,z):
+        ax=np.abs(x); c=base(x,'a9713c'); c=mix(c,'c08a50',wob(x,y,z)*.35); SK='f2c9a4'; face=sm(1.05,.98,np.minimum(ring(ax,z,.056,.036,.074,.074),ring(x,z,0,-.060,.130,.090)))*sm(-.01,-.05,y); bare=sm(.715,.725,ax)
+        c=mix(c,SK,np.maximum(face,bare)); c=mix(c,'2a1a12',sm(.145,.160,z+.4*np.maximum(0,-y-.06))); shirt=(z<-.205)&(ax<.70); c=mix(c,'f2ead8',shirt*1.); c=mix(c,'c9402f',shirt*(np.abs(((z*13)%1)-.5)<.16)); c=mix(c,'ef8a86',face*sm(.034,.026,np.sqrt((ax-.108)**2+(z+.020)**2))*.8)
+        mouth=sm(1.10,.98,np.sqrt((x/.098)**2+((z+.088-6.5*x*x)/.026)**2))*sm(-.04,-.06,y); c=mix(c,'2a0a10',mouth); lip=face*sm(1.32,1.16,np.sqrt((x/.098)**2+((z+.088-6.5*x*x)/.026)**2))*(1-mouth); c=mix(c,'b8323a',lip*.8); seam=sm(.004,.002,np.abs(ax-.052))*(z<-.09)*(z>-.17)*(y<-.02); c=mix(c,'5a2a1c',seam); return c,np.zeros(len(x))
+    def parts(s,E):
+        V=E.V; W,IR,TT=E.smat('eye','ffffff',.05),E.smat('iris','3a78b8',.12),E.smat('tooth','ffffff',.15)
+        for q in(1,-1): e=V((q*.056,-.104,.034)); E.sph(e,.046,W,'head'); E.sph(e+V((0,-.0265,0)),.0225,IR,'head'); E.sph(e+V((0,-.0385,0)),.0115,E.PU,'head')
+        for k in range(-6,7):
+            u=k*.0132; t=6.5*u*u; yy=-.146+u*u*7.5; E.box((u,yy,-.0755+t),(.0060,.0045,.0115),TT,'head'); E.box((u,yy+.002,-.1010+t),(.0060,.0045,.0115),TT,'jaw')
+LOOKS=dict(cast=Cast,fused=Fused,tank=Tank,bones=Bones,stuffy=Stuffy,gloop=Gloop,bolt=Bolt)

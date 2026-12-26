@@ -74,12 +74,16 @@ def picket(x0,y0,x1,y1):
 picket(-9.8,-9.4,-9.8,-15.6); picket(-9.8,-15.6,-1.5,-15.6); picket(.3,-15.6,9.8,-15.6); picket(9.8,-15.6,9.8,-9.4)
 [box(.27,.31,-17.05+i*.2,-16.93+i*.2,.06,.85+.25*math.sin(math.pi*(i+.5)/7),'white',.004) for i in range(7)]; [box(.23,.27,-17.1,-15.66,z,z+.08,'white',.004) for z in(.25,.7)]; col(.2,.34,-17.1,-15.6,0,1.1)       # the gate stands open
 p=place(1.0,-15.1); box(-.05,.05,-.05,.05,0,.95,'wood',.01,p); box(-.12,.12,-.25,.25,.95,1.2,'blue2',.05,p); box(.12,.135,.05,.09,1.1,1.36,'red2',0,p); pcol(p,-.12,.12,-.25,.25,0,1.2)
-def home(x,y,r,side,roof='shingle',door='red2',s=1):
-    p=place(x,y,r); B=bx(p); B(-5,5,-4,4,0,3.4,m=side,b=0); pcol(p,-5,5,-4,4,0,6)
+def home(x,y,r,side,roof='shingle',door='red2',s=1,hollow=False):
+    p=place(x,y,r); B=bx(p); shell=[(-5,5,-4,4,0,3.4)] if not hollow else [(-5,-4.9,-4,4,0,3.4),(4.9,5,-4,4,0,3.4),(-5,5,3.9,4,0,3.4),(-5,-.5,-4,-3.9,0,3.4),(.5,5,-4,-3.9,0,3.4),(-.5,.5,-4,-3.9,2.2,3.4)]      # hollow: you can go inside (den.py)
+    for w in shell: B(*w,m=side,b=0); pcol(p,*w[:4],w[4],6 if w[5]==3.4 else w[5])
     bm=bmesh.new(); v=[bm.verts.new(q) for q in((-5,-4,3.4),(-5,4,3.4),(-5,0,6),(5,-4,3.4),(5,4,3.4),(5,0,6))]; bm.faces.new((v[0],v[2],v[1])); bm.faces.new((v[3],v[4],v[5])); finish(bm,side,p)
     for t in(-1,1): box(-5.4,5.4,-2.6,2.55,0,.14,roof,0,p@M.Translation((0,t*2.05,4.72))@M.Rotation(-t*.576,4,'X'))
-    B(1.9,2.6,.6,1.3,4.5,6.9,m='brick',b=0); B(-.6,.6,-4.08,-4,0,2.3,m='white',b=0); B(-.48,.48,-4.12,-4.06,.05,2.2,m=door,b=0); B(-1.1,1.1,-5.3,-4,0,.2,m='walk',b=0); pcol(p,-1.1,1.1,-5.3,-4,0,.2); B(-1.4,1.4,-5.4,-4,2.7,2.85,m=roof,b=0)
-    for t in(-1,1): B(*sorted((t*1.2,t*1.05)),-5.3,-5.15,.2,2.7,m='white',b=0)
+    B(1.9,2.6,.6,1.3,4.5,6.9,m='brick',b=0); ph=.02 if hollow else .2
+    if hollow: [B(*sorted((t*.5,t*.6)),-4.08,-3.88,0,2.3,m='white',b=0) for t in(-1,1)]; B(-.6,.6,-4.08,-3.88,2.2,2.3,m='white',b=0)
+    else: B(-.6,.6,-4.08,-4,0,2.3,m='white',b=0); B(-.48,.48,-4.12,-4.06,.05,2.2,m=door,b=0)
+    B(-1.1,1.1,-5.3,-4,0,ph,m='walk',b=0); pcol(p,-1.1,1.1,-5.3,-4,0,ph); B(-1.4,1.4,-5.4,-4,2.7,2.85,m=roof,b=0)
+    for t in(-1,1): B(*sorted((t*1.2,t*1.05)),-5.3,-5.15,ph,2.7,m='white',b=0)
     for u in(-3.2,3.2):
         B(u-.95,u+.95,-4.07,-4,.95,2.45,m='white',b=0); B(u-.82,u+.82,-4.09,-4.05,1.05,2.35,m='slate',b=0); B(u-.03,u+.03,-4.11,-4.05,1.05,2.35,m='white',b=0); B(u-.82,u+.82,-4.11,-4.05,1.67,1.73,m='white',b=0)
     for k in range(4): q=p@V(((-4.2,-2.2,2.2,4.2)[k],-4.7,.35)); blob(q,(.75,.6,.6),'leaf',.2,1,k+x)
@@ -87,7 +91,7 @@ def oaktree(x,y,s,sd):
     col(x-.25*s,x+.25*s,y-.25*s,y+.25*s,0,3*s)
     tube([(x,y,-.1),(x+.1,y,1.4*s),(x,y+.1,2.8*s)],lambda t:(.26-.1*t)*s,'bark',10)
     for j in range(4): blob((x+math.cos(j*1.9+sd)*.9*s,y+math.sin(j*1.9+sd)*.9*s,(3.1+.45*j)*s),(1.35*s,1.35*s,1.0*s),'leaf',.3,2,sd+j)
-n0=len(objs); home(-15,-33,math.pi,'sidb'); home(0,-33.5,math.pi,'sidy',door='blue2'); home(15.5,-33,math.pi,'sidr',door='white'); home(-31,-33.5,math.pi,'siding',door='moss'); home(33,-33.5,math.pi,'sidy',door='red2'); home(-24,2,R,'sidy'); home(26,8,-R,'sidb',door='red2')
+n0=len(objs); home(-15,-33,math.pi,'sidb'); home(0,-33.5,math.pi,'sidy',hollow=True); home(15.5,-33,math.pi,'sidr',door='white'); home(-31,-33.5,math.pi,'siding',door='moss'); home(33,-33.5,math.pi,'sidy',door='red2'); home(-24,2,R,'sidy'); home(26,8,-R,'sidb',door='red2')
 home(-49,-12,R,'sidr',door='white'); home(-49,8,R,'sidb'); home(49,-10,-R,'siding',door='blue2'); home(49,12,-R,'sidr',door='white'); home(-18,39,0,'siding'); home(2,39,0,'sidb',door='white'); home(22,39,0,'sidy',door='blue2')
 # the cellar hatch you climb out of
 p=place(24.2,-31.5,math.pi); B=bx(p)
@@ -174,6 +178,7 @@ for i,x in enumerate((11.5,13.0,14.5,16.0)):
         p=place(x,s*2.95); lathe([(.3,0),(.3,.06),(.22,.1),(.2,.45),(.27,.52),(.27,.56)],'white',p,24); pcol(p,-.22,.22,-.22,.22,0,.56); anchor(f'stand{i*2+(s>0)}',place(x,s*2.95,0 if s>0 else math.pi)@M.Translation((0,0,.56)))
         l=bpy.data.lights.new('s','SPOT'); l.energy=45; l.spot_size=.75; l.color=(1,.88,.7); l.shadow_soft_size=.06; o=bpy.data.objects.new('s',l); o.location=(x,s*2.5,3.2); o.rotation_euler=(s*.18,0,0); sc.collection.objects.link(o); lathe([(.07,3.18),(.05,3.3)],'dark',place(x,s*2.5),14)
 p=place(16.2,1.62); lathe([(.36,0),(.36,.06),(.28,.1),(.26,.45),(.34,.52),(.34,.56)],'white',p,28); pcol(p,-.27,.27,-.27,.27,0,.56); anchor('stand8',place(16.2,1.62,-R)@M.Translation((0,0,.56))); point(15.4,1.4,2.2,10,(1,.88,.7),.1)       # the milk carton
+p=place(16.2,-1.62); lathe([(.36,0),(.36,.06),(.28,.1),(.26,.45),(.34,.52),(.34,.56)],'white',p,28); pcol(p,-.27,.27,-.27,.27,0,.56); anchor('stand9',place(16.2,-1.62,-R)@M.Translation((0,0,.56))); point(15.4,-1.4,2.2,10,(1,.88,.7),.1)      # the computer head
 point(13.6,0,2.7,120,(1,.8,.55),.3); anchor('mirror',M.Translation((16.97,0,0)))
 # daylight
 def skylight(x,y,z,w,h,r,power):                          # soft light coming in through a window

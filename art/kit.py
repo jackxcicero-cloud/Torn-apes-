@@ -10,7 +10,7 @@ def setup(h,rooms,main,rails=None):
     H=h; ROOMS[:]=rooms; MAIN=main
     if rails: RAILS=rails
 ALIAS={}                                          # swap one material for another across all furniture
-SCALE=dict(white=1.6,vanw=2,vanr=1.4,schw=3.2,tentr=1.2,tentg=1.2,tentp=1.2,mud=3.4,plush=.6,glass2=1,frost=2.4,cookie=1.6,cane=.5,choc=1.6,gump=1.2,gumb=1.2,gumy=1.2,gumg=1.2,lolly=1,wafer=.8,blood=1,grime=1.6,flesh=1,sage=1.6,butter=1.6,slate=1.2,moss=1.4,walk=2,red2=1.4,blue2=1.4,yellow2=1.4,honey=.6,oak=1.8,siding=1.6,sidb=1.6,sidy=1.6,sidr=1.6,brick=1.1,shingle=2,road=3,lawn=3,navy=1.0,wall=3,floor=2,ceil=3,stone=2.4,bark=1.6,leaf=.9,plank=1.5,paper=1.5,teal=1.6,cream=1.6,check=1.6,sofa=1.0,rug=1.6,pic1=1,pic2=1,grass=3,quilt=1.2,metal=1.6,dark=1.2,blue=1.4,yellow=1.4,red=1.4,green=1.4,hazard=.8,wood=.55,card=1)
+SCALE=dict(crust=.5,sky=2.6,corkb=1.2,atomic=2.0,velvet=3.0,shag=1.2,white=1.6,vanw=2,vanr=1.4,schw=3.2,tentr=1.2,tentg=1.2,tentp=1.2,mud=3.4,plush=.6,glass2=1,frost=2.4,cookie=1.6,cane=.5,choc=1.6,gump=1.2,gumb=1.2,gumy=1.2,gumg=1.2,lolly=1,wafer=.8,blood=1,grime=1.6,flesh=1,sage=1.6,butter=1.6,slate=1.2,moss=1.4,walk=2,red2=1.4,blue2=1.4,yellow2=1.4,honey=.6,oak=1.8,siding=1.6,sidb=1.6,sidy=1.6,sidr=1.6,brick=1.1,shingle=2,road=3,lawn=3,navy=1.0,wall=3,floor=2,ceil=3,stone=2.4,bark=1.6,leaf=.9,plank=1.5,paper=1.5,teal=1.6,cream=1.6,check=1.6,sofa=1.0,rug=1.6,pic1=1,pic2=1,grass=3,quilt=1.2,metal=1.6,dark=1.2,blue=1.4,yellow=1.4,red=1.4,green=1.4,hazard=.8,wood=.55,card=1)
 mats={}
 def mat(n):
     if n in mats: return mats[n]

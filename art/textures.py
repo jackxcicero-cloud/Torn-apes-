@@ -127,3 +127,12 @@ _s=lambda a,b,n: mix(full(a),col(b),sm(0,.03,(X*n)%1)*(1-sm(.5,.53,(X*n)%1)))
 for _n,_a,_b in(('tentr','d8ccb0','9a1d1a'),('tentg','d8ccb0','1f6a5a'),('tentp','d2c4a8','5a2a6a')): save(_n,grime(_s(_a,_b,4),1.15,'2a2015'),noise(1.6,6)*.25+noise(1,120)*.06,.7)
 save('mud',mix(mix(full('4a3a2a'),col('2a2019'),sm(-.6,1.2,noise(1.8,3))),col('5f6a3a'),sm(1.0,1.9,noise(1.4,8))*.6),noise(1.7,4)*.7+noise(1,40)*.25,1.3)
 save('plush',grime(full('b0673a')*(1+.12*noise(1,60)[...,None]),.7,'2a1a10'),noise(1,50)*.5,1.)
+# the simulation: cork boards, a fifties living room, stage curtains
+c=mix(full('b07f4a'),col('6f4622'),sm(.4,1.5,noise(.6,60))); c=mix(c,col('d8ad76'),sm(1.0,1.9,noise(.7,50))); save('corkb',grime(c,.5),noise(.6,60)*.35,1.)
+c=full('e9c874')*(1+.02*noise(1,40)[...,None]); _q=np.random.default_rng(12)
+for k in range(26):
+    cx,cy,rr_=(k%5+.5+.25*((k//5)%2))/5,(k//5+.5)/5,_q.uniform(.045,.065); dx,dy=(X-cx+.5)%1-.5,(Y-cy+.5)%1-.5; d=np.hypot(dx,dy); a=np.arctan2(dy,dx); ray=np.abs(np.sin(a*4+k))<.10; c=mix(c,col(['2f7f7a','d9622f','8a4a2a'][k%3]),(ray&(d<rr_))*1.); c=mix(c,col(['d9622f','2f7f7a','fff3d0'][k%3]),(d<.012)*1.+((d>rr_-.004)&(d<rr_+.006)&(np.abs(np.sin(a*4+k))<.25)))
+save('atomic',grime(c,.12),noise(1,60)*.05,.4)
+_f=.5+.5*np.sin(X*6.2832*8+.6*np.sin(X*6.2832*3)); save('velvet',full('8f1418')*(.35+.75*_f)[...,None]*(1+.05*noise(1,100)[...,None]),_f*6,1.); save('shag',mix(full('2f8a86'),col('4fb0a4'),sm(-.8,1.6,noise(.6,90))),noise(.5,90)*.8,1.2)
+save('crust',mix(mix(full('b8662a'),col('6e3212'),sm(-.4,1.6,noise(1.6,5))),col('d9924a'),sm(.8,2.0,noise(1.2,12))),noise(1.4,14)*.5+noise(1,80)*.15,1.1)
+c=mix(full('8fc9ea'),col('d8edf7'),Y); c=mix(c,col('ffffff'),sm(.5,1.4,noise(2.2,3))*.8); save('sky',c,noise(1,60)*.03,.2)

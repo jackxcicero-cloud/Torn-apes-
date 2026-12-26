@@ -44,7 +44,14 @@ def milk(low):                                     # a whole body: carton from t
     for f in((0,1,5,4),(2,3,7,6),(4,5,6,7)): bm.faces.new([v[i] for i in f])
     for a,b,c_,e_,m in((0,3,4,7,8),(2,1,6,5,9)): bm.faces.new((v[b],v[a],v[m])); bm.faces.new((v[a],v[c_],v[m])); bm.faces.new((v[e_],v[b],v[m]))
     bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:]); finish(bm,blue); box(-w+.005,w-.005,cy-.016,cy+.016,.385,.475,paper,.006); box(-w+.004,w-.004,cy-.017,cy+.017,.40,.42,blue,.004)
-for n,f in dict(milk=lambda:milk(False),milklow=lambda:milk(True),beanie=beanie,crown=crown,tophat=tophat,party=party,banana=banana,headphones=phones,shades=shades,bowtie=bowtie).items(): solo(n,f)
+def computer():                                    # an old monitor jammed over your head; the game draws the face on the screen
+    b1,b2,dk=M_('pcbeige','cfc5a5',.55),M_('pcbeige2','a89c7a',.6),M_('blk','17171b',.45); xf=M.Translation((0,-.05,.03))
+    for x0,x1,z0,z1 in((-.235,-.165,-.205,.225),(.165,.235,-.205,.225),(-.235,.235,.165,.225),(-.235,.235,-.205,-.125)): box(x0,x1,-.235,-.15,z0,z1,b1,.012,xf)
+    box(-.225,.225,-.16,.05,-.195,.215,b1,.02,xf); box(-.18,.18,.04,.21,-.15,.165,b2,.035,xf); box(-.172,.172,-.178,-.158,-.132,.172,dk,0,xf)
+    [box(-.12+i*.034,-.10+i*.034,.205,.214,-.08,.10,dk,.002,xf) for i in range(8)]; [lathe([(.010,0),(.010,.012),(.007,.014)],b2,xf@M.Translation((.13+.03*i,-.235,-.168))@M.Rotation(R,4,'X'),14) for i in range(3)]; box(-.205,-.12,-.2385,-.234,-.178,-.158,M_('neon','39e6c4',.3,0,1.6),0,xf)
+    tube([(-.15,.10,.20),(-.17,.13,.34),(-.26,.12,.47)],.006,M_('steel','a0a4a8',.25,.9),6); tube([(.11,.10,.20),(.14,.12,.36),(.10,.16,.42)],.006,'steel',6); blob((-.26,.12,.475),(.012,.012,.012),'steel',0,1); blob((.10,.16,.425),(.012,.012,.012),'steel',0,1)
+    tube([(.12,.20,-.10),(.17,.30,-.16),(.10,.33,-.28),(.13,.30,-.42)],.010,dk,8); box(.105,.155,.275,.325,-.47,-.41,dk,.006)
+for n,f in dict(computer=computer,milk=lambda:milk(False),milklow=lambda:milk(True),beanie=beanie,crown=crown,tophat=tophat,party=party,banana=banana,headphones=phones,shades=shades,bowtie=bowtie).items(): solo(n,f)
 bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in solos]
 print({o.name:len(o.data.polygons) for o in solos})
 bpy.ops.export_scene.gltf(filepath=f'{OUTD}/cosmetics.glb',export_format='GLB',use_selection=True,export_yup=True)
