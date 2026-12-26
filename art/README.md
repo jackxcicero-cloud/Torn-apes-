@@ -2,7 +2,7 @@
 Blender runs from Python: `pip install bpy numpy scipy scikit-image opencv-python-headless`
 
     python art/textures.py assets/tex
-    python art/lobby.py assets/tex assets 24     # also house.py, room.py (the warehouse), school.py, carnival.py, candy.py, basement.py, den.py (the string room) and sitcom.py. host.py makes the man in the television, and `python art/ape.py OUT preview.png cast` the TV family (saved as assets/cast.glb)
+    python art/lobby.py assets/tex assets 24     # also house.py, room.py (the warehouse), school.py, carnival.py, candy.py, basement.py, den.py (the string room), sitcom.py, street.py, bedroom.py and station.py. `python art/ape.py OUT preview.png faceless` makes the dead one (saved as assets/faceless.glb) and `python art/halves.py assets/faceless.glb assets` tears it in two. host.py makes the man in the television, and `python art/ape.py OUT preview.png cast` the TV family (saved as assets/cast.glb)
     python art/cosmetics.py assets               # hats and accessories
     python art/ape.py assets preview.png         # player ape
     python art/monster.py out preview.png        # writes out/ape.glb; copy it to assets/monster.glb

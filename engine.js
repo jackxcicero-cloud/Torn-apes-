@@ -4,7 +4,7 @@ const wpos = o => o.getWorldPosition(V());
 
 /* ---------- tweak these ---------- */
 const TUNE = {
-  brightness: { lobby: 1.3, warehouse: 2.4, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3, den: 2.6, sitcom: 1.5 },
+  brightness: { lobby: 1.3, warehouse: 2.4, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3, den: 2.6, sitcom: 1.5, street: 2.6, bedroom: 2.4, station: 2.2 },
   jump: 1.9, keep: 1.2, maxJump: 8.5, hop: 1, gravity: 9.8,        // how hard a push throws you, the top speed, extra lift off the ground
   arm: 1.5, unstick: 1, memory: .1, drag: 5, stickSpeed: 3.2,
   handRoll: 0.9,                                        // how far palms turn inward, in radians
@@ -14,6 +14,7 @@ const TUNE = {
   freeCandy: { van: 4.5, sprint: 1.2, walk: 1.9, rush: 2.5, town: 2.5, door: 6 },
   nightSchool: { seconds: 360, walk: .85, check: 2.4, fooled: 6, notice: .8 },
   carnival: { gate: 11, chase: 2.2, top: 2.9 },
+  missing: { chase: 2.5, top: 3.2, walk: 1.5 }, bedtime: { length: 66, lamp: 19, closet: .13 }, cameras: { battery: 15, walk: .95, run: 2.5 }, dead: { pull: .34, tug: .36, back: .08, twin: 1.9 },      // channels 2 to 6
   sim: { order: 7.5, still: 6, rush: 3.4, walk: .8, chase: 2.6, top: 3.2, arm: 6, pry: 13 },      // seconds for the first order, holding still, his speeds, seconds to rip your arm off or pry his fingers
   lockDoors: { prep: 25, hour: 25, pick: 7, inside: 26, roam: 1.25, chase: 2.9 }
 };

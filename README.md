@@ -22,3 +22,16 @@ On plain web hosting (GitHub Pages) the game works, but solo. To connect it to a
 Speeds, timers, brightness and difficulty are in `TUNE` at the top of `engine.js`. The 3D art is built by the scripts in `art/`.
 
 Escape the butcher (get in the FREE CANDY van and get back out) to win the milk carton body in the cosmetics room. Touch its stand to change whose face is missing.
+
+## It's a simulation
+
+Six channels, played alone, in `sim.js` and `channels.js`. Losing puts you back at the start of the channel you reached.
+
+1. **Sitcom**: do what the man in the television says, then pull his plug.
+2. **Missing**: rip down the five posters of you, dressed as you are now. Rip the wrong one and he climbs out of the dead one that follows you.
+3. **Bedtime**: hold the closet shut, wind the lamp, and reach under the bed only while the eyes are closed.
+4. **Security Cameras**: he only shows up on the TV you carry. Hit it when the picture goes. Pull three levers.
+5. **No Signal**: pull the cable out hand over hand. Let go when he yanks.
+6. **The lobby**: smash the mirror three times.
+
+Beating all six wins the TV head.
