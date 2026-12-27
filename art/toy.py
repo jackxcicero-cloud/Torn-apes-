@@ -1,6 +1,6 @@
 """The toy factory: one big hall with a conveyor belt running round it through four machines, shelves of finished grubs in the middle, and a loading door that only opens when everything has stopped.
 usage: python toy.py TEXDIR OUTDIR SAMPLES"""
-import kit; from kit import *
+import kit, plush as sculpt; from kit import *
 kit.SEG=1
 random.seed(77); HH=4.2; setup(HH,[(-11.5,11.5,-7.3,7.3)],0,[(0,.16,'dark',.02)]); DX0,DX1,DH=-8.8,-6.4,2.6
 def W(a,b,c,d,z0=0,z1=HH,lo='green',hi='brick'):
@@ -42,13 +42,8 @@ box(-1.25,1.25,-1.26,1.26,2.2,2.7,'brick',.01,p); [box(q-.08,q+.08,-1.24,1.24,2.
 for n,x,y,r in(('l_stamp',2.7,-7.02,math.pi),('l_fit',11.22,1.9,-R),('l_paint',-2.5,2.45,0),('l_oven',-6.35,-1.7,R)):
     p=place(x,y,r); box(-.30,.30,-.18,.24,0,1.42,'metal',.02,p); box(-.24,.24,-.20,-.17,.72,1.36,'hazard',.004,p); [box(*sorted((s*.045,s*.10)),-.235,-.17,.82,1.28,'dark',.006,p) for s in(-1,1)]; box(-.26,.26,-.19,.10,1.42,1.80,'dark',.015,p); pcol(p,-.30,.30,-.18,.24,0,1.8); anchor(n,p@M.Translation((0,-.17,1.05))); anchor('p_'+n[2:],p@M.Translation((0,-.196,1.61)))
 # ---- finished grubs. Somebody made a great many of the same few
-def plush(p,s,c,m='cream',e='dark'):
-    q=p@M.Scale(s,4); B=lambda c_,r,mm,sd=0:blob((0,0,0),r,mm,.05,2,sd) and None
-    def b(c_,r,mm):
-        u,v=(14,9) if max(r)>.16 and r[1]>.1 else (6,4) if max(r)<.05 else (9,6); bm=bmesh.new(); bmesh.ops.create_uvsphere(bm,u_segments=u,v_segments=v,radius=1); bm.transform(M.Translation(c_)@M.Diagonal((*r,1))); finish(bm,mm,q,0,True)
-    b((0,0,.30),(.19,.15,.22),c); b((0,-.05,.28),(.13,.11,.15),m); b((0,-.02,.62),(.19,.17,.17),c); b((0,-.12,.57),(.12,.09,.09),m)
-    for s_ in(-1,1): b((s_*.20,0,.64),(.06,.03,.07),m); b((s_*.23,-.06,.28),(.07,.08,.18),c); b((s_*.11,-.14,.07),(.08,.13,.07),c); b((s_*.07,-.165,.66),(.040,.02,.045),'white'); b((s_*.07,-.183,.66),(.018,.01,.022),e)
-COL=('wood','red2','blue2','green','yellow2','crust')
+def plush(p,s,c): sculpt.toy(kit,p@M.Scale(s,4),c,0)
+COL=('plushn','plushr','plushb','plushg','plushy','plush')
 def boxed(p,c):                         # a toy in its box, with a window
     B=lambda *a,m='card',b=0:box(*a,m,b,p); B(-.24,.24,.14,.17,0,.80,m='yellow2'); [B(*sorted((s*.24,s*.215)),-.20,.15,0,.80,m='red2') for s in(-1,1)]; B(-.24,.24,-.20,.17,-.0,.025,m='red2'); B(-.24,.24,-.20,.17,.78,.80,m='red2'); B(-.24,.24,-.21,-.195,.62+.10,.80,m='red2'); plush(p@M.Translation((0,.0,.03)),.86,c)
 def shelf(x,y,w,rows=3):
@@ -65,7 +60,7 @@ for k,(x,y) in enumerate(((-5.2,-3.7),(-3.2,-3.7),(3.2,-3.7),(5.2,-3.7),(-5,3.7)
 for y in(-3.7,3.7): pipe((-6.9,y,3.7),(-1.1,y,3.7),.035); pipe((1.1,y,3.7),(6.9,y,3.7),.035)
 # a bin of leftovers
 def part(p,k,c,k_=0):
-    if k==0: blob(p@V((0,0,0)),(.15,.14,.14),c,.05,3 if k_<14 else 2,1); [blob(p@V((s*.06,-.12,.03)),(.035,.03,.04),'white',0,2) for s in(-1,1)]
+    if k==0: blob(p@V((0,0,0)),(.15,.14,.14),c,.05,2,1); [blob(p@V((s*.06,-.12,.03)),(.035,.03,.04),'white',0,2) for s in(-1,1)]
     else: tube([p@V((0,0,-.18)),p@V((.02,0,0)),p@V((0,.02,.18))],lambda t:.06-.02*t,c,7); blob(p@V((0,.02,.2)),(.06,.06,.07),'cream',.05,2,2)
 for bx_,by_ in((9.9,-6.2),(-10.4,5.9)):
     p=place(bx_,by_); [box(*q,0,.85,'wood',.01,p) for q in((-.9,.9,-.6,-.55),(-.9,.9,.55,.6),(-.9,-.85,-.6,.6),(.85,.9,-.6,.6))]; pcol(p,-.9,.9,-.6,.6,0,.95)
@@ -81,9 +76,8 @@ def gear(x,y,z,r,s,m,w=.12):
     for k in range(n): a=k*math.tau/n; box(s*.82,s,-w/2,w/2,-.055,.055,m,.012,p@M.Rotation(a,4,'Y'))
     lathe([(.09,-.12),(.09,.12)],'dark',p@M.Rotation(R,4,'X'),16)
 gear(-1.0,7.2,2.6,0,.95,'metal'); gear(.62,7.2,3.05,0,.70,'yellow2'); gear(-2.5,7.2,3.15,0,.62,'red2'); gear(11.4,-1.2,2.7,R,.9,'metal'); gear(11.4,.15,3.25,R,.55,'yellow2')
-p=place(10.45,6.3,-.75); 
-for c_,r_,m_ in(((0,0,.95),(1.0,.9,.92),'wood'),((0,-.62,.70),(.62,.48,.46),'cream'),((.98,.1,1.1),(.30,.16,.34),'cream'),((-.98,.1,1.1),(.30,.16,.34),'cream'),((.36,-.80,1.28),(.20,.12,.23),'white'),((-.36,-.80,1.28),(.20,.12,.23),'white'),((.36,-.90,1.26),(.08,.05,.10),'dark'),((-.36,-.90,1.26),(.08,.05,.10),'dark')): bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=4 if max(r_)>.4 else 3,radius=1); bm.transform(M.Translation(c_)@M.Diagonal((*r_,1))); finish(bm,m_,p,0,True)
-pcol(p,-.72,.72,-.72,.72,0,1.8); box(-.45,.45,-1.10,-1.02,.52,.56,'dark',.01,p)
+p=place(10.45,6.3,-.75); sculpt.head(kit,p@M.Translation((0,.05,.92))@M.Scale(5.4,4),'plushn',2)
+pcol(p,-.72,.72,-.72,.72,0,1.8); splat(9.9,5.6,.5)
 # light: hanging lamps, most of them warm, one gone red
 for x,y,pw in((-8,-5.7,75),(-2.7,-5.6,85),(3.0,-5.6,85),(9,-5,70),(-4.6,1.9,60),(.3,1.9,60),(5,1.9,60),(-4.6,-1.9,60),(.3,-1.9,60),(5,-1.9,60),(-9.8,3.5,70),(-3.5,5.8,80),(3,5.8,80),(9.4,3.3,70)): lamp(x,y,pw,0,1.5)
 alarm(-7.6,-7.28,3.2,0,1,18)
@@ -92,21 +86,18 @@ pipe((-11.3,6.9,3.7),(11.3,6.9,3.7),.05,'red')
 anchor('board',place(-9.9,-7.225,math.pi,2.4)); box(-10.75,-9.05,-7.3,-7.24,1.9,2.9,'dark',.02); anchor('door',place((DX0+DX1)/2,-7.42))
 # ---- moving parts
 S_=M(); T3=lambda *a:M.Translation(a)
-def head_(c='wood',s=1.,z=0): 
-    for c_,r_,m_ in(((0,0,0),(.13,.12,.12),c),((0,-.09,-.035),(.08,.06,.06),'cream'),((.135,0,.02),(.04,.02,.045),'cream'),((-.135,0,.02),(.04,.02,.045),'cream'),((.048,-.115,.03),(.028,.016,.032),'white'),((-.048,-.115,.03),(.028,.016,.032),'white'),((.048,-.128,.03),(.012,.008,.015),'dark'),((-.048,-.128,.03),(.012,.008,.015),'dark')): bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=3 if max(r_)>.1 else 2,radius=1); bm.transform(T3(0,0,z)@M.Scale(s,4)@T3(*c_)@M.Diagonal((*r_,1))); finish(bm,m_,None,0,True)
 def stamp():
     box(-.86,.86,-.86,.86,.0,.34,'metal',.03); box(-.80,.80,-.80,.80,-.05,.01,'dark',.01); lathe([(.20,.3),(.20,3.2)],'metal',S_,20); lathe([(.30,.3),(.30,.5),(.22,.56)],'red2',S_,20); [lathe([(.06,.3),(.06,3.2)],'yellow2',T3(x,y,0),12) for x in(-.6,.6) for y in(-.6,.6)]
     lathe([(.42,-.09),(.50,-.09),(.50,-.04)],'red2',S_,30); [lathe([(.02,-.09),(.09,-.09),(.09,-.04)],'red2',T3(s*.18,-.14,0),16) for s in(-1,1)]; box(-.24,.24,.16,.24,-.09,-.04,'red2',.01); [blob((x,y,-.06),(.16,.10,.03),'blood',.4,2,k) for k,(x,y) in enumerate(((.5,.4),(-.45,-.5),(-.1,.55)))]
 def arm():                                         # hangs from the gantry; the claw holds a doll's arm
-    lathe([(.10,-.10),(.11,0),(.10,.10)],'yellow2',M.Rotation(R,4,'Y'),16); tube([(0,0,0),(0,-.05,-.45),(0,-.02,-.80)],.055,'yellow2',10); lathe([(.08,-.09),(.085,0),(.08,.09)],'dark',T3(0,-.02,-.80)@M.Rotation(R,4,'Y'),16); tube([(0,-.02,-.80),(0,.10,-1.10)],.045,'yellow2',10); [tube([(s*.03,.10,-1.08),(s*.10,.13,-1.18),(s*.05,.17,-1.30)],lambda t:.022-.010*t,'metal',8) for s in(-1,1)]; tube([(0,.14,-1.14),(0,.17,-1.28),(.01,.20,-1.40)],lambda t:.05-.012*t,'wood',10); blob((.01,.205,-1.43),(.05,.05,.055),'cream',.05,2)
+    lathe([(.10,-.10),(.11,0),(.10,.10)],'yellow2',M.Rotation(R,4,'Y'),16); tube([(0,0,0),(0,-.05,-.45),(0,-.02,-.80)],.055,'yellow2',10); lathe([(.08,-.09),(.085,0),(.08,.09)],'dark',T3(0,-.02,-.80)@M.Rotation(R,4,'Y'),16); tube([(0,-.02,-.80),(0,.10,-1.10)],.045,'yellow2',10); [tube([(s*.03,.10,-1.08),(s*.10,.13,-1.18),(s*.05,.17,-1.30)],lambda t:.022-.010*t,'metal',8) for s in(-1,1)]; tube([(0,.14,-1.14),(0,.17,-1.28),(.01,.20,-1.40)],lambda t:.055-.010*t,'plushn',12); blob((.01,.205,-1.43),(.054,.054,.058),'plushc',.05,2)
 def lever(): tube([(0,0,0),(0,-.36,0)],.024,'metal',12); lathe([(.045,-.06),(.055,0),(.045,.06)],'dark',M.Rotation(R,4,'Y'),16); blob((0,-.40,0),(.075,.075,.075),'red2',0,3)
 def slat(): box(-.76,.76,-.035,.035,0,.022,'metal',.006)
 def windkey(): lathe([(.020,0),(.020,.16)],'yellow2',M.Rotation(-R,4,'X'),12); [lathe([(.045,-.014),(.085,-.014),(.085,.014),(.045,.014)],'yellow2',T3(s*.085,.20,0)@M.Rotation(R,4,'X'),20) for s in(-1,1)]; box(-.05,.05,.15,.21,-.03,.03,'yellow2',.01)
-def dollhead(): head_('crust')
-def dollarm(): tube([(0,0,-.16),(.01,-.02,0),(0,0,.14)],lambda t:.052-.014*t,'wood',12); blob((0,0,.17),(.05,.045,.055),'cream',.05,2); lathe([(.056,0),(.060,.02),(.056,.04)],'dark',T3(0,0,-.17),14)
-def doll():                                        # half finished, no head yet
-    for c_,r_,m_ in(((0,0,.24),(.17,.14,.20),'wood'),((0,-.05,.22),(.12,.10,.14),'cream'),((.12,-.14,.06),(.08,.14,.07),'wood'),((-.12,-.14,.06),(.08,.14,.07),'wood'),((.21,-.04,.22),(.06,.07,.16),'wood')): bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=3 if max(r_)>.1 else 2,radius=1); bm.transform(T3(*c_)@M.Diagonal((*r_,1))); finish(bm,m_,None,0,True)
-    lathe([(.055,.40),(.055,.45),(.03,.46)],'flesh',S_,14); lathe([(.02,.46),(.02,.50)],'white',S_,8); blob((-.17,-.02,.33),(.045,.04,.05),'blood',.3,2)
+def dollhead(): sculpt.head(kit,M.Scale(.86,4),'plushn',1)
+def dollarm(): tube([(0,0,-.16),(.01,-.02,0),(0,0,.14)],lambda t:.056-.010*t,'plushn',14); blob((0,0,.17),(.054,.05,.058),'plushc',.05,2); lathe([(.056,0),(.060,.02),(.056,.04)],'dark',T3(0,0,-.17),14)
+def doll():                                        # finished except for the head, which only rests there
+    sculpt.body(kit,M(),'plushn',1); lathe([(.060,.46),(.058,.50),(.03,.515)],'flesh',S_,14); lathe([(.02,.51),(.02,.55)],'white',S_,8); blob((-.17,-.02,.36),(.045,.04,.05),'blood',.3,2); blob((.05,-.03,.485),(.05,.05,.03),'blood',.4,2,3)
 def flame():
     for k in range(9):
         a=k*2.4; r=.05+.045*k; x,y=r*math.cos(a)*1.2,r*math.sin(a)*.6; h=.58-.036*k; w=.115-.004*k; pr=[(w*math.sin(math.pi*min(1,t*1.02)**.55)**.9*(1-.25*t)+.002,h*t) for t in[q/11 for q in range(12)]]
@@ -118,7 +109,6 @@ def front():                                       # the outside of the factory,
         x=-3.6+k*2.4; bm=bmesh.new(); v=[bm.verts.new(q) for q in((x,0,3.7),(x+2.4,0,3.7),(x,0,4.7),(x,4.6,3.7),(x+2.4,4.6,3.7),(x,4.6,4.7))]; [bm.faces.new([v[i] for i in f]) for f in((0,1,2),(3,5,4),(1,4,5,2),(0,2,5,3))]; bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:]); finish(bm,'shingle'); box(x-.02,x+.0,.3,4.3,3.85,4.55,'glass2',0)
     for a in(-2.35,2.35):
         box(a-.75,a+.75,-.04,.02,1.0,2.5,'glass2',.01); [box(q-.03,q+.03,-.08,0,1.0,2.5,'white') for q in(a-.75,a-.25,a+.25,a+.75)]; [box(a-.8,a+.8,-.09,0,z-.03,z+.03,'white') for z in(1.0,1.75,2.5)]
-    plush(place(-2.35,-.10,0,1.03),.95,'wood') if 0 else None
     box(-.75,.75,-.05,.02,0,2.25,'dark',0); [box(*sorted((s*.75,s*.86)),-.14,0,0,2.3,'red2',.01) for s in(-1,1)]; box(-.86,.86,-.14,0,2.25,2.4,'red2',.01)
     lathe([(.42,3.6),(.34,6.4),(.40,6.45),(.40,6.6),(.30,6.6)],'brick',place(2.6,3.4),20)
     for s in(-1,1):                                 # two painted soldiers on guard

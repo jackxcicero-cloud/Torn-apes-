@@ -4,7 +4,7 @@ const wpos = o => o.getWorldPosition(V());
 
 /* ---------- tweak these ---------- */
 const TUNE = {
-  brightness: { lobby: 1.3, play: 1.6, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3, den: 2.6, sitcom: 1.5, street: 2.6, bedroom: 2.4, station: 2.2, plant: 2.2, forest: 3.6, morgue: 1.7, steve: 2.2, attic: 2.4, grub: 2.6, toy: 2.0 },
+  brightness: { lobby: 1.3, play: 1.6, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3, den: 2.6, sitcom: 1.5, street: 2.6, bedroom: 2.4, station: 2.2, plant: 2.2, forest: 3.6, morgue: 1.7, steve: 2.2, attic: 2.4, grub: 2.6, toy: 2.0, dock: 2.8 },
   jump: 1.9, keep: 1.2, maxJump: 8.5, hop: 1, gravity: 9.8,        // how hard a push throws you, the top speed, extra lift off the ground
   arm: 1.5, unstick: 1, memory: .1, drag: 5, stickSpeed: 3.2,
   handRoll: 0.9,                                        // how far palms turn inward, in radians
@@ -124,12 +124,13 @@ class Ape {
   color(c) { if (!c) { this.tintOn.value = 0; return; } this.tintOn.value = 1; this.tint.value.setRGB(...c.map(v => .03 + .97 * v / 9), T.SRGBColorSpace); }
   cull() { this.root.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = true; o.boundingSphere = new T.Sphere(this.root.position.clone(), 1.4); o.computeBoundingSphere = () => {}; this.culls = true; } }); }
   order(n) { this.ord = n; this.root.traverse(o => { if (o.isMesh) o.renderOrder = n; }); }
-  env(tex, k = .8) { for (const m of this.mats) { m.envMapIntensity = k; if (m.envMap !== tex) { const had = !!m.envMap; m.envMap = tex; if (!had) m.needsUpdate = true; } } }
+  env(at, k = .8) { for (const m of this.mats) { const tex = at; m.envMapIntensity = m.userData.wet ? k * 1.1 : k; if (m.envMap !== tex) { const had = !!m.envMap; m.envMap = tex; if (!had) m.needsUpdate = true; } } }
   wear(slot, src) {
     if (this.worn[slot]) { this.worn[slot].removeFromParent(); this.mats = this.mats.filter(m => !this.worn[slot].mats.includes(m)); delete this.worn[slot]; }
     const shell = slot === 'body', worn = this.worn.body && !shell; if (shell && !this.own) this.b.head.scale.setScalar(src ? .001 : 1);      // inside a carton there is no head to see
-    if (!src) return; const bone = shell || slot === 'neck' || (worn && !this.own) ? 'spine' : 'head', o = src.clone(true); o.mats = []; if (worn) o.position.set(0, slot === 'hat' ? .17 : 0, slot === 'hat' ? 0 : .065); else o.position.set(0, 0, 0); o.quaternion.identity();
-    o.traverse(q => { if (q.isMesh) { q.material = q.material.clone(); o.mats.push(q.material); q.renderOrder = this.ord || 0; } }); this.mats.push(...o.mats);
+    if (!src) return; const bone = shell || !['hat', 'face'].includes(slot) || (worn && !this.own) ? 'spine' : 'head', o = src.clone(true); o.mats = []; if (worn) o.position.set(0, slot === 'hat' ? .17 : 0, slot === 'hat' ? 0 : .065); else o.position.set(0, 0, 0); o.quaternion.identity();
+    o.traverse(q => { if (q.isMesh) { q.material = q.material.clone(); if (q.material.userData.wet) rubber(q.material); o.mats.push(q.material); q.renderOrder = this.ord || 0; } }); this.mats.push(...o.mats);
+    if (src.userData.move) { const w = o.children[0], y = w.position.y, k = src.userData.move; let first = 0; w.traverse(q => { if (q.isMesh && !first) { first = 1; q.onBeforeRender = () => { const t = performance.now() / 1000; if (k === 1) w.rotation.z = t * 1.6; else { w.position.y = y + .035 * Math.sin(t * 1.7); w.rotation.y = .5 * Math.sin(t * .8); } }; } }); }
     const g = new T.Group(); this.rest[bone].inv.decompose(g.position, g.quaternion, g.scale); g.add(o); g.mats = o.mats; this.b[bone].add(g); this.worn[slot] = g;
   }
   turn(name, axis, ang) {                               // rotate a joint, axis given in the ape's own space
@@ -271,3 +272,18 @@ function panel(w, h, px = 512) {
   const mesh = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: t, transparent: true })); let was = null;
   return { mesh, c, draw(key, fn) { if (key === was) return; was = key; const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'middle'; fn(g, c.width, c.height); t.needsUpdate = true; } };
 }
+/* fire: the modelled flames get a hot heart, a red tip that fades out, and never hold still */
+/* Wet rubber: a bright window, a strip light and a shiny rim mirrored in it, as strong as the light where you stand */
+const rubber = m => {
+  m.customProgramCacheKey = () => 'rubber'; m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 vd=normalize(vViewPosition), r=inverseTransformDirection(reflect(-vd,normal),viewMatrix); float a=atan(r.x,r.z), lit=dot(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse,vec3(.45,.45,.1))*2.2+.02;
+    #define PANE(c,w,y0,y1) smoothstep(w,w*.72,abs(mod(a-(c)+3.1416,6.2832)-3.1416))*smoothstep(y0,y0+.10,r.y)*smoothstep(y1,y1-.10,r.y)
+    float g=PANE(.8,.20,.42,.86)*1.5+PANE(-1.1,.07,.05,.92)*1.1+PANE(2.7,.20,.38,.80)*1.3+PANE(-2.4,.07,.10,.9); outgoingLight=outgoingLight*.95+lit*g*vec3(1.,.98,.92)*(.55+.45*pow(1.-max(dot(vd,normal),0.),3.))+lit*.12*pow(1.-max(dot(vd,normal),0.),4.); }
+    #include <opaque_fragment>`); }; m.needsUpdate = true; return m;
+};
+const FIRE = { value: 0 }; setInterval(() => { FIRE.value = performance.now() / 1000 % 1000; }, 33);
+const fiery = (m, high = .6) => {
+  m.userData.fire = true; m.transparent = true; m.depthWrite = false; m.side = T.DoubleSide; m.blending = T.AdditiveBlending; m.color.setHex(0xffffff); m.customProgramCacheKey = () => 'fire' + high;
+  m.onBeforeCompile = s => { s.uniforms.uT = FIRE; s.vertexShader = 'uniform float uT; varying float vH; varying vec3 vN2; varying vec3 vE2;\n' + s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position; vH = clamp(position.y / ${high.toFixed(2)}, 0., 1.); float w = vH * vH; transformed.x += w * (.055 * sin(uT * 9. + position.x * 21. + position.y * 7.) + .03 * sin(uT * 17. + position.z * 30.)); transformed.z += w * .05 * sin(uT * 11. + position.x * 17. + 2.); transformed.y *= 1. + .16 * sin(uT * 13. + position.x * 26. + position.z * 19.); vN2 = normalize(normalMatrix * normal); vE2 = normalize(-(modelViewMatrix * vec4(position, 1.)).xyz);`);
+    s.fragmentShader = 'varying float vH; varying vec3 vN2; varying vec3 vE2;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'float rim = pow(abs(dot(normalize(vN2), normalize(vE2))), 1.4); vec3 fc = mix(vec3(1., .78, .34), vec3(1., .30, .05), smoothstep(.05, .5, vH)); fc = mix(fc, vec3(.62, .05, .01), smoothstep(.5, 1., vH)); gl_FragColor = vec4(fc, (1. - smoothstep(.45, 1., vH)) * rim * .85 * smoothstep(-.02, .06, vH));'); };
+  m.needsUpdate = true; return m;
+};

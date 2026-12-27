@@ -179,4 +179,61 @@ class ToyParty extends Party {
   time() { this.over([...this.p.values()].some(a => a.st === 'out') ? 'out' : this.run ? 'shut' : 'time'); }
   check() { if (this.phase === 'play' && ![...this.p.values()].some(a => a.st === 'in' || a.st === 'held' || a.st === 'toy' && a.w > 0 && this.run)) this.over([...this.p.values()].some(a => a.st === 'out') ? 'out' : 'lost'); }
 }
-if (typeof module !== 'undefined') module.exports = { DeadParty, ThingParty, SleepParty, GrubParty, ToyParty };
+/* The Fishing Dock. Ten hand reels along a pier. Fill the board, and the last thing on the line is the key to the boat.
+   The Angler hangs his light beside whoever is fishing, or climbs up and walks. Whoever he drags under can be fished back out. */
+const REELS = 10, FISHEV = [[.18, 'frenzy'], [.38, 'dark'], [.58, 'frenzy'], [.78, 'dark']], FISHLEN = { frenzy: 18, dark: 26 }, TURNS = { fish: 5, can: 4, boot: 5, cap: 5, doll: 6, tape: 6, hand: 7, friend: 9, key: 13 };
+class FishParty extends Party {
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 8, seconds: 480, head: 6, end: 10, tuck: 7, rise: 4.6, up: 26, open: 70, boat: 14 }, o)); this.g = 'fish'; this.clean(); }
+  clean() { this.r = Array.from({ length: REELS }, () => this.slack()); this.got = 0; this.bag = []; this.ang = null; this.next = 30; this.still = 0; this.ev = null; this.did = 0; this.run = false; this.cord = 0; this.boat = 0; this.cordT = 0; this.seen = new Set(); this.ups = 0; }
+  slack() { return { s: 0, by: '', t: 0, p: 0, it: '', run: false, rt: 0, st: 0, idle: 0 }; }          // s: 0 empty, 1 in the water, 2 a bite, 3 being reeled in
+  get need() { return Math.min(24, 6 + 2 * Math.max(1, this.crew || this.in.size)); }
+  get pulls() { return 3 + Math.min(3, Math.floor(this.in.size / 3)); }
+  more() { const r = v => Math.round(v * 100) / 100; return { r: this.r.map(q => q.s ? [q.s, q.by, q.it, r(q.p), q.run ? 1 : 0] : 0), got: this.got, need: this.need, bag: this.bag.slice(-14), ang: this.ang ? { k: this.ang.k, i: this.ang.i, t: r(this.ang.t) } : null, still: r(this.still), ev: this.ev ? [this.ev.k, r(this.ev.t)] : null, run: this.run, cord: this.cord, pulls: this.pulls, boat: r(this.boat) }; }
+  add(id) { this.seen.add(id); this.p.set(id, { st: 'in', n: 0 }); }
+  join(id) { if (this.in.has(id)) return; if (this.phase === 'play' && !this.run && !this.seen.has(id)) this.add(id); super.join(id); }
+  setup(ids) { this.crew = ids.length; this.clean(); ids.forEach(id => this.add(id)); }
+  gone(id) { if (this.is(id, 'held')) this.away(16); for (const q of this.r) if (q.by === id) Object.assign(q, this.slack()); }
+  get far() { return this.got / this.need; }
+  away(t) { this.ang = null; this.next = t; }
+  pick() {
+    if (this.got >= this.need - 1 && !this.r.some(q => q.it === 'key')) return 'key'; const down = [...this.p.values()].filter(a => a.st === 'under').length - this.r.filter(q => q.it === 'friend').length; if (down > 0 && Math.random() < .75) return 'friend';
+    const f = this.far, L = f < .28 ? ['fish', 'fish', 'fish', 'can'] : f < .5 ? ['fish', 'can', 'boot', 'boot'] : f < .75 ? ['boot', 'cap', 'cap', 'tape', 'doll'] : ['cap', 'doll', 'hand', 'hand', 'tape']; return L[Math.floor(Math.random() * L.length)];
+  }
+  under(id) { this.p.get(id).st = 'under'; for (const q of this.r) if (q.by === id && q.s < 3) Object.assign(q, this.slack()); this.away(this.run ? 4 : 18); this.push({ what: 'under', id }); this.check(); }
+  step(dt) {
+    if (!this.on) return; this.still = Math.max(0, this.still - dt); this.cordT = Math.max(0, this.cordT - dt);
+    for (const [id, a] of this.p) if (a.st === 'held' && !this.still && (a.t -= dt) < 0) return this.under(id);
+    this.r.forEach((q, i) => {
+      if (!q.s) return; q.t -= dt; if (this.run) return Object.assign(q, this.slack());
+      if (q.s === 1 && q.t <= 0) { q.s = 2; q.t = 3.6; q.it = this.pick(); return this.push({ what: 'bite', i, id: q.by }); } if (q.s === 2 && q.t <= 0) { Object.assign(q, this.slack()); return this.push({ what: 'gone', i }); } if (q.s < 3) return;
+      q.st = Math.max(0, q.st - dt * .25); if ((q.idle += dt) > 7) { Object.assign(q, this.slack()); return this.push({ what: 'gone', i }); }
+      if ((q.rt -= dt) <= 0) { q.run = !q.run; q.for = 0; q.rt = q.run ? 1.3 + Math.random() * (q.it === 'key' ? 1.3 : .8) : 2.4 + Math.random() * 2; if (!q.run) q.st = 0; this.push({ what: q.run ? 'fight' : 'tired', i }); } else if (q.run) { q.for += dt; q.p = Math.max(0, q.p - dt * .025); }
+    });
+    if (this.run && this.boat > 0 && (this.boat -= dt) <= 0) return this.over([...this.p.values()].some(a => a.st === 'out') ? 'out' : 'left');
+    if (this.ev) { if ((this.ev.t -= dt) < 0) { this.ev = null; this.push({ what: 'evend' }); } } else { const e = FISHEV[this.did]; if (e && !this.run && 1 - this.t / this.o.seconds > e[0]) { this.did++; this.ev = { k: e[1], t: FISHLEN[e[1]] }; if (e[1] === 'frenzy') for (const q of this.r) if (q.s === 1) q.t = Math.min(q.t, .3 + Math.random() * 2); this.push({ what: 'event', id: e[1] }); } }
+    if ([...this.p.values()].some(a => a.st === 'held')) return; if (this.ang) { if (this.ang.k === 'up' && this.run) return; if ((this.ang.t -= dt) > 0) return; if (this.ang.k === 'rise') { this.ang.k = 'lunge'; this.ang.t = 1.1; return this.push({ what: 'lunge', i: this.ang.i }); } const k = this.ang.k; this.away(Math.max(13, 30 - 14 * this.far - 1.2 * this.in.size) + Math.random() * 8); return this.push({ what: k === 'up' ? 'down' : 'miss' }); }
+    if ((this.next -= dt) > 0) return; if (this.run) { this.ang = { k: 'up', i: 0, t: 999 }; return this.push({ what: 'up' }); }
+    if (this.far >= .4 && this.ups < 1 || this.far > .5 && Math.random() < .35) { this.ups++; this.ang = { k: 'up', i: 0, t: this.o.up }; return this.push({ what: 'up' }); }
+    const busy = this.r.map((q, i) => q.s ? i : -1).filter(i => i >= 0), i = busy.length ? busy[Math.floor(Math.random() * busy.length)] : Math.floor(Math.random() * REELS); this.ang = { k: 'rise', i, t: this.o.rise }; this.push({ what: 'rise', i });
+  }
+  act(by, what, id) {
+    const a = this.p.get(by), held = [...this.p.values()].some(q => q.st === 'held'); if (!this.on || !a) return false;
+    if (what === 'catch') { const v = this.p.get(id); if (by !== this.host || this.still || held || !this.ang || this.ang.k === 'rise' || v?.st !== 'in') return false; v.st = 'held'; v.t = this.o.tuck; if (this.ang.k !== 'up') this.ang = { k: 'lunge', i: this.ang.i, t: 1 }; this.push({ what, id }); return true; }
+    if (what === 'free') { if (a.st !== 'held' || this.in.size > 1 || a.f > 2) return false; a.f = (a.f || 0) + 1; a.st = 'in'; this.still = 5; if (!this.run) this.away(20); this.push({ what: 'free', id: by }); return true; }
+    if (what === 'out') { if (!this.run || !(this.boat > 0) || a.st !== 'in') return false; a.st = 'out'; this.push({ what, id: by }); this.check(); return true; }
+    if (a.st !== 'in') return false;
+    if (what === 'slap') { if (!this.ang || this.still) return false; let v = ''; for (const [i, q] of this.p) if (q.st === 'held') { q.st = 'in'; v = i; } if (this.run) this.still = 6; else this.away(20); this.push({ what, id: by, v }); return true; }
+    if (what === 'cord') { if (!this.run || this.boat > 0 || this.cordT) return false; this.cordT = .7; if (++this.cord >= this.pulls) { this.boat = this.o.boat; this.push({ what: 'engine', id: by }); } else this.push({ what, id: by }); return true; }
+    const [n, x] = String(id).split(':'), i = Number(n), q = this.r[i]; if (!Number.isInteger(i) || !q || this.run) return false;
+    if (what === 'cast') { if (q.s) return false; for (const o of this.r) if (o.by === by && o.s < 3) Object.assign(o, this.slack()); Object.assign(q, this.slack(), { s: 1, by, t: this.ev?.k === 'frenzy' ? .8 + Math.random() * 1.6 : 2.6 + Math.random() * 4.4 }); this.push({ what, i, id: by }); return true; }
+    if (what === 'hook') { if (q.s !== 2) return false; Object.assign(q, { s: 3, by, p: 0, run: false, rt: 1.8 + Math.random() * 1.6, st: 0, idle: 0 }); this.push({ what, i, id: by }); return true; }
+    if (what === 'crank') {
+      const v = Math.min(.75, Math.max(0, Number(x) || 0)); if (q.s !== 3 || !v) return false; q.idle = 0; if (q.run) { if (q.for > .55 && (q.st += v) > .9) { Object.assign(q, this.slack()); this.push({ what: 'snap', i, id: by }); } return true; } q.p += v / (TURNS[q.it] || 5); if (q.p < 1) return true;
+      const it = q.it; Object.assign(q, this.slack()); if (it === 'friend') { const v = [...this.p].find(([, b]) => b.st === 'under'); if (v) { v[1].st = 'in'; this.push({ what: 'saved', i, id: v[0], by }); } return true; } this.got = Math.min(this.need, this.got + 1); this.bag.push(it); a.n++;
+      if (it === 'key') { this.run = true; this.ev = null; this.t = Math.min(this.o.seconds, this.o.open); if (this.ang?.k !== 'up') this.ang = null; else this.ang.t = 999; this.next = 5; this.push({ what: 'boatkey', i, id: by }); } else this.push({ what: 'land', i, id: by, it }); return true;
+    } return false;
+  }
+  time() { this.over([...this.p.values()].some(a => a.st === 'out') ? 'out' : this.run ? 'left' : 'time'); }
+  check() { if (this.phase === 'play' && ![...this.p.values()].some(a => a.st === 'in' || a.st === 'held')) this.over([...this.p.values()].some(a => a.st === 'out') ? 'out' : 'lost'); }
+}
+if (typeof module !== 'undefined') module.exports = { DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty };

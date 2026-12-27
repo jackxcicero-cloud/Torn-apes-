@@ -1,6 +1,6 @@
 """Makes the seamless surface textures (colour + normal map) used by the level."""
 import numpy as np, cv2, os, sys
-OUT=sys.argv[1]; os.makedirs(OUT,exist_ok=True); N=1024
+ONLY=set(filter(None,os.environ.get('ONLY','').split(','))); OUT=sys.argv[1]; os.makedirs(OUT,exist_ok=True); N=1024
 rng=np.random.default_rng(7)
 def noise(beta=2.,lo=1,hi=400,ax=1.,ay=1.):          # tileable: shaped in frequency space
     f=np.fft.fftfreq(N)*N; X,Y=np.meshgrid(f*ax,f*ay); r=np.hypot(X,Y); r[0,0]=1
@@ -11,6 +11,7 @@ sm=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 def col(h): return np.array([int(h[i:i+2],16)/255 for i in (0,2,4)])
 def mix(a,b,m): return a*(1-m[...,None])+b*m[...,None]
 def save(name,c,h,strength):
+    if ONLY and name not in ONLY: return
     dx=(np.roll(h,-1,1)-np.roll(h,1,1))*strength; dy=(np.roll(h,-1,0)-np.roll(h,1,0))*strength
     n=np.dstack([-dx,dy,np.ones_like(h)]); n/=np.linalg.norm(n,axis=2,keepdims=True)
     for s,im in (('',c),('_n',n*.5+.5)):
@@ -150,3 +151,10 @@ c=full('15110f'); _h=np.zeros((N,N)); _r=.043
 for k in range(620):
     cx,cy=_q.random(),_q.random(); dx,dy=(X-cx+.5)%1-.5,(Y-cy+.5)%1-.5; d=np.hypot(dx,dy); z=k/620*.05+np.sqrt(np.maximum(0,1-(d/_r)**2)); m=(d<_r)&(z>_h); _h[m]=z[m]; s=(.45+.55*np.sqrt(np.maximum(0,1-(d/_r)**2)))[...,None]; c=np.where(m[...,None],col(['c23a2e','2f74b4','e0b23a','49964a','8a4fa8'][k%5])*s,c)
 save('balls',grime(c,.5,'1a120c'),_h*5,1.)
+# toy fur in more colours: short pile lying in clumps, worn thin and dirty in places
+for _n,_c in(('plushr','a92f26'),('plushb','2f5f9c'),('plushg','3f7a45'),('plushy','cf9a2c'),('plushn','6b4527'),('plushc','d9c6a0')):
+    _p=noise(.7,60,260); _k=noise(1.1,14,60); _w=sm(1.1,2.2,noise(1.9,2,30)); c=full(_c)*(1+.13*_p[...,None]+.09*_k[...,None]); c=mix(c,col('8a7a62'),_w*.45); save(_n,grime(c,.75,'1e140c'),(_p*.22+_k*.45)*(1-.6*_w),1.6)
+# the lake: only the ripples matter
+save('lake',full('0b1412'),noise(2.6,2,60,1,1.9)*1.5+noise(1.6,20,120)*.16,1.5)
+c=full('8a5a34')*(1+.05*noise(1,40)[...,None]); _f=noise(1.7,3,200,1,.12); c=mix(c,col('2c1c12'),sm(.2,1.8,_f)*.7); c=mix(c,col('54603a'),sm(1.1,2.1,noise(1.8,3))*.55); save('drift',c,_f*.5+noise(1,60)*.1,1.3)
+_s=np.maximum(np.abs(((X*22+.5*(np.floor(Y*30)%2))%1)-.5),0); _v=(Y*30)%1; _sc=np.sqrt(np.clip(1-(2*_s)**2-(_v-.1)**2*.9,0,1)); c=mix(full('3c5a5c'),col('b9c4b0'),_sc*.6); c=mix(c,col('7a4a3a'),sm(.6,1.7,noise(1.9,2))*.5); save('scale',c,_sc*2.4,1.)
