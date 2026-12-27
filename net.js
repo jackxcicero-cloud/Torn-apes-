@@ -44,7 +44,7 @@ class Net {
   name(n) { if (n && n !== this.g.profile.name) { this.g.profile.name = n; this.g.save(); } }
   player(p) {
     let o = this.others.get(p.id);
-    if (!o) { o = { ape: new Ape(this.g.tpl.ape), tag: panel(.7, .16, 512) }; o.ape.order(3); o.ape.root.visible = o.tag.mesh.visible = false; this.g.scene.add(o.ape.root, o.tag.mesh); this.others.set(p.id, o); }
+    if (!o) { o = { ape: new Ape(this.g.tpl.ape), tag: panel(.7, .16, 512) }; o.ape.friend(this.g.tpl.lite); o.ape.order(3); o.ape.root.visible = o.tag.mesh.visible = false; this.g.scene.add(o.ape.root, o.tag.mesh); this.others.set(p.id, o); }
     o.name = p.name; o.role = p.role; o.quiet = p.quiet; o.hide = p.hide; this.g.dress(o.ape, p); o.tag.draw(p.name + p.role, (c, w, h) => { c.font = '900 84px "Courier New",monospace'; c.lineWidth = 14; c.strokeStyle = '#000a'; c.strokeText(p.name, w / 2, h / 2); c.fillStyle = p.role === 'owner' ? '#ffd24a' : p.role === 'mod' ? '#8dffb5' : '#fff'; c.fillText(p.name, w / 2, h / 2); });
   }
   tick(dt) {

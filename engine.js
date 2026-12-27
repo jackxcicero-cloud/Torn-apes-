@@ -112,7 +112,7 @@ class Ape {
     const L = {};
     this.root.traverse(o => {
       if (o.isBone) { this.b[o.name] = o; this.rest[o.name] = { q: o.quaternion.clone(), p: o.position.clone(), m: o.getWorldQuaternion(Q()), pm: o.parent.getWorldQuaternion(Q()), inv: o.matrixWorld.clone().invert() }; }
-      if (o.isMesh) { o.frustumCulled = false; if (!L[o.material.uuid]) { L[o.material.uuid] = o.material.clone(); this.mats.push(L[o.material.uuid]); this.dye(L[o.material.uuid], true); } o.material = L[o.material.uuid]; }
+      if (o.isMesh) { o.frustumCulled = false; if (!L[o.material.uuid]) { L[o.material.uuid] = o.material.clone(); if (L[o.material.uuid].transparent) L[o.material.uuid].forceSinglePass = true; this.mats.push(L[o.material.uuid]); this.dye(L[o.material.uuid], true); } o.material = L[o.material.uuid]; }
     });
     this.root.scale.setScalar(scale); this.root.updateMatrixWorld(true);
     this.L1 = wpos(this.b.upperL).distanceTo(wpos(this.b.foreL)); this.L2 = wpos(this.b.foreL).distanceTo(wpos(this.b.handL));
@@ -125,7 +125,13 @@ class Ape {
   color(c) { if (!c) { this.tintOn.value = 0; return; } this.tintOn.value = 1; this.tint.value.setRGB(...c.map(v => .03 + .97 * v / 9), T.SRGBColorSpace); }
   cull() { this.root.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = true; o.boundingSphere = new T.Sphere(this.root.position.clone(), 1.4); o.computeBoundingSphere = () => {}; this.culls = true; } }); }
   order(n) { this.ord = n; this.root.traverse(o => { if (o.isMesh) o.renderOrder = n; }); }
-  env(at, k = .8) { for (const m of this.mats) { const tex = at; m.envMapIntensity = m.userData.wet ? k * 1.1 : k; if (m.envMap !== tex) { const had = !!m.envMap; m.envMap = tex; if (!had) m.needsUpdate = true; } } }
+  /* Friends and students further away are drawn simpler: small parts nobody can see from there are left out */
+  lod() {
+    if (this.own || !Ape.eye) return; const d = this.root.position.distanceToSquared(Ape.eye), near = d < (this.near ? 18 : 14), close = d < (this.close ? 8 : 6); if (near !== this.near) { this.near = near; for (const m of this.mats) if (m.name === 'claw' || m.name === 'thread' || m.name === 'tooth') m.visible = near; }
+    if (this.swap && close !== this.close) { this.close = close; for (const q of this.swap) q.o.geometry = close ? q.full : q.low; }
+  }
+  friend(lite) { const L = {}; lite.traverse(o => { if (o.isSkinnedMesh) L[o.material.name] = o.geometry; }); this.swap = []; this.root.traverse(o => { if (o.isSkinnedMesh && L[o.material.name]) this.swap.push({ o, full: o.geometry, low: L[o.material.name] }); }); this.cull(); this.swap.forEach(q => { q.o.boundingSphere.radius = 2; }); }
+  env(at, k = .8) { if (this.simple ??= this.mats.some(m => m.name === 'ape')) this.lod(); for (const m of this.mats) { const tex = at; m.envMapIntensity = m.userData.wet ? k * 1.1 : k; if (m.envMap !== tex) { const had = !!m.envMap; m.envMap = tex; if (!had) m.needsUpdate = true; } } }
   wear(slot, src) {
     if (this.worn[slot]) { this.worn[slot].removeFromParent(); this.mats = this.mats.filter(m => !this.worn[slot].mats.includes(m)); delete this.worn[slot]; }
     const shell = slot === 'body', worn = this.worn.body && !shell; if (shell && !this.own) this.b.head.scale.setScalar(src ? .001 : 1);      // inside a carton there is no head to see
@@ -283,7 +289,7 @@ const rubber = m => {
 };
 const FIRE = { value: 0 }; setInterval(() => { FIRE.value = performance.now() / 1000 % 1000; }, 33);
 const fiery = (m, high = .6) => {
-  m.userData.fire = true; m.transparent = true; m.depthWrite = false; m.side = T.DoubleSide; m.blending = T.AdditiveBlending; m.color.setHex(0xffffff); m.customProgramCacheKey = () => 'fire' + high;
+  m.userData.fire = true; m.transparent = true; m.forceSinglePass = true; m.depthWrite = false; m.side = T.DoubleSide; m.blending = T.AdditiveBlending; m.color.setHex(0xffffff); m.customProgramCacheKey = () => 'fire' + high;
   m.onBeforeCompile = s => { s.uniforms.uT = FIRE; s.vertexShader = 'uniform float uT; varying float vH; varying vec3 vN2; varying vec3 vE2;\n' + s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position; vH = clamp(position.y / ${high.toFixed(2)}, 0., 1.); float w = vH * vH; transformed.x += w * (.055 * sin(uT * 9. + position.x * 21. + position.y * 7.) + .03 * sin(uT * 17. + position.z * 30.)); transformed.z += w * .05 * sin(uT * 11. + position.x * 17. + 2.); transformed.y *= 1. + .16 * sin(uT * 13. + position.x * 26. + position.z * 19.); vN2 = normalize(normalMatrix * normal); vE2 = normalize(-(modelViewMatrix * vec4(position, 1.)).xyz);`);
     s.fragmentShader = 'varying float vH; varying vec3 vN2; varying vec3 vE2;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'float rim = pow(abs(dot(normalize(vN2), normalize(vE2))), 1.4); vec3 fc = mix(vec3(1., .78, .34), vec3(1., .30, .05), smoothstep(.05, .5, vH)); fc = mix(fc, vec3(.62, .05, .01), smoothstep(.5, 1., vH)); gl_FragColor = vec4(fc, (1. - smoothstep(.45, 1., vH)) * rim * .85 * smoothstep(-.02, .06, vH));'); };
   m.needsUpdate = true; return m;
