@@ -11,15 +11,6 @@ const beltDir = (p, s = 1) => {
   const x = Math.abs(p.x), z = Math.abs(p.z); if (x > 8.55 || z > 4.55 || (x < 6.85 && z < 2.85)) return null; const line = x > 6.85 && z > 2.85 ? null : z >= 2.85 ? V(Math.sign(p.z), 0, (3.7 * Math.sign(p.z) - p.z) * .25 * s) : V((7.7 * Math.sign(p.x) - p.x) * .25 * s, 0, -Math.sign(p.x)); if (line) return line.normalize();
   const a = Math.sign(p.x), b = Math.sign(p.z), c = V(a * 6.9, 0, b * 2.9), q = V(p.x - c.x, 0, p.z - c.z); return V(q.z, 0, -q.x).normalize();          // a corner: round the inside edge
 };
-class ToyFront {
-  constructor(g) {
-    this.g = g; const L = g.areas.lobby, o = g.parts.toyfront.clone(true), P = this.at = V(-24, 0, 14.4), own = {}; o.position.copy(P); o.traverse(m => { if (m.isMesh) { const k = m.material.uuid; if (!own[k]) { own[k] = m.material.clone(); if (own[k].isMeshStandardMaterial) { own[k].envMap = L.probes[5].t; own[k].envMapIntensity = 1; L.lit.push(own[k]); } } m.material = own[k]; } }); L.group.add(o);
-    L.boxes.push({ a: V(P.x - 3.65, 0, P.z - 4.65), b: V(P.x + 3.65, 4.4, P.z), step: false }, ...[-1, 1].map(s => ({ a: V(P.x + s * 1.45 - .22, 0, P.z + .33), b: V(P.x + s * 1.45 + .22, 1.8, P.z + .77), step: false }))); L.boxes.grid = null;
-    const s = panel(4.4, .7, 1024), d = panel(1.2, .4, 512); s.draw('x', (c, w, h) => { c.fillStyle = '#7c1712'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffd23c'; c.lineWidth = 10; c.strokeRect(10, 10, w - 20, h - 20); c.font = '900 120px Impact,"Arial Black",sans-serif'; c.fillStyle = '#ffd23c'; c.fillText('TOY FACTORY', w / 2, h / 2 + 4, w - 60); }); s.mesh.position.set(P.x, 3.02, P.z + .10);
-    d.draw('x', (c, w, h) => { c.fillStyle = '#f3e6c8'; c.fillRect(0, 0, w, h); c.fillStyle = '#7c1712'; c.font = '900 60px Impact,"Arial Black",sans-serif'; c.fillText('FREE TOURS', w / 2, h * .34, w - 30); c.font = '700 34px "Courier New",monospace'; c.fillText('COME AND SEE HOW', w / 2, h * .64, w - 30); c.fillText('OUR FRIENDS ARE MADE', w / 2, h * .85, w - 30); }); d.mesh.position.set(P.x, 1.4, P.z + .07); L.group.add(s.mesh, d.mesh);
-  }
-  tick() { const g = this.g, h = g.head, P = this.at; if (Math.abs(h.x - P.x) < .95 && h.z > P.z - .3 && h.z < P.z + .75 && h.y < 2.4) { [523, 659, 784, 659].forEach((f, i) => g.sound.tone(null, f, .25, .3, 'triangle', i * .12)); g.launch(ToyFactory); } }
-}
 class Cracker extends Man {
   constructor(g) { super(g, g.tpl.cracker, 'cracker'); this.happy = false; this.tall = 2.26; this.grip = .9; this.skin.map = g.crackerTex.paint; this.skin.normalMap = g.crackerTex.normal; this.skin.roughness = .55; this.skin.needsUpdate = true; }
   outfit() { this.happy = false; }

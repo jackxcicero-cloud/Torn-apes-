@@ -57,14 +57,6 @@ class Lake {
   drop() { this.mesh.geometry.dispose(); this.mat.dispose(); this.im.geometry.dispose(); this.im.dispose(); this.dm.dispose(); this.cg.dispose(); this.crowns.forEach(c => c.material.dispose()); this.group.removeFromParent(); }
 }
 
-class DockFront {
-  constructor(g) {
-    this.g = g; const L = g.areas.lobby, o = g.parts.dockfront.clone(true), P = this.at = V(31, 0, 15.6), own = {}; o.position.copy(P); o.traverse(m => { if (m.isMesh) { if (m.material.map === undefined && !m.material.isMeshBasicMaterial) return; const k = m.material.uuid; if (!own[k]) { own[k] = m.material.clone(); if (own[k].isMeshStandardMaterial) { own[k].envMap = L.probes[5].t; own[k].envMapIntensity = 1; L.lit.push(own[k]); if (m.material.name === 'lake' || m.material.map === g.tex.lake_c) { own[k] = this.pond = new T.MeshPhysicalMaterial({ color: 0x1d5a63, roughness: .06, metalness: .2, normalMap: g.tex.lake_n && m.material.normalMap, envMap: L.probes[5].t, envMapIntensity: .6 }); own[k].roughness = .16; own[k].normalScale.set(.16, .16); } } } m.material = own[k]; } }); L.group.add(o);
-    L.boxes.push(...[-1, 1].flatMap(s => [{ a: V(P.x + s * 1.05 - .09, 0, P.z + .53), b: V(P.x + s * 1.05 + .09, 2.9, P.z + .71), step: false }]), { a: V(P.x - .75, 0, P.z - 2.9), b: V(P.x + .75, .15, P.z + .6), step: true }); L.boxes.grid = null;
-    const s = panel(2.86, .56, 1024); s.draw('x', (c, w, h) => { c.fillStyle = '#12262a'; c.fillRect(0, 0, w, h); c.font = '900 122px Impact,"Arial Black",sans-serif'; c.fillStyle = '#ffd76a'; c.fillText('THE FISHING DOCK', w / 2, h * .42, w - 50); c.font = '700 40px "Courier New",monospace'; c.fillStyle = '#d8efe6'; c.fillText('THEY ARE BITING TONIGHT', w / 2, h * .84, w - 60); }); s.mesh.position.set(P.x, 2.565, P.z + .715); L.group.add(s.mesh);
-  }
-  tick() { const g = this.g, h = g.head, P = this.at; if (Math.abs(h.x - P.x) < .95 && h.z > P.z - 2.6 && h.z < P.z + .15 && h.y < 2.6) { g.sound.thud(h, 2, 900, .4); g.sound.tone(null, 300, .2, .5, 'sine', 0, 700); g.launch(FishingDock); } }
-}
 /* bright shapes to mirror in anything wet: a warm lantern, a moon, a pale sky. One small picture, made once */
 const wetEnv = g => g.wetEnv_ ||= (() => { const s = new T.Scene(), add = (x, y, z, w, h, c, k) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(k), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); }; s.background = new T.Color(0x0b1218); add(3, 1.6, 2, 1, 1.5, 0xffb060, 16); add(-3, 2.6, 1.4, 1.5, 1.5, 0xaec8ff, 10); add(-1, .8, -4, .8, 2.2, 0xffa050, 10); add(0, 5, 0, 5, 2, 0x5a7088, 2.2); add(2.4, .2, -3, .5, 2.4, 0x88a8c8, 5); add(0, -4, 0, 8, 8, 0x0a1a1a, 1); const t = g.pm.fromScene(s, .012, .05, 20).texture; s.traverse(o => o.isMesh && (o.geometry.dispose(), o.material.dispose())); return t; })();
 /* raindrops sitting on rubber */

@@ -54,12 +54,12 @@ class GlitchHouse {
     const g = this.g; this.on = .16 + Math.random() * .22; this.next = this.on + .7 + Math.random() * 3.2; this.slabs.forEach((s, i) => { s.visible = Math.random() < .7; const h = .08 + Math.random() * .5; s.scale.y = h; s.position.set((Math.random() - .5) * .9, .3 + Math.random() * 2.8, 29.49 - Math.random() * .1); s.material.color.setHex([0xffffff, 0xff6a7a, 0x6affff, 0xffffff, 0xb0ff9a][i]); }); this.glow.material.opacity = .30; const p = V(0, 1.6, 29.5); g.sound.tone(p, 1900 + Math.random() * 900, .16, .06, 'square'); g.sound.tone(p, 70, .5, .18, 'sawtooth'); g.sound.thud(p, .8, 3800, .12, 'bandpass');
   }
   soft(p) { return this.a < 1.5 && Math.abs(p.x) < .6 && p.y > .25 && p.y < 2.2 && p.z > 29.2 && p.z < 30.6; }      // the door gives way instead of pushing you back
-  reset() { this.a = this.w = 0; this.door.rotation.y = 0; if (!this.shut) { this.shut = true; this.g.areas.lobby.boxes.push(this.block); } }
+  reset() { this.a = this.w = 0; this.door.rotation.y = 0; if (!this.shut) { this.shut = true; this.g.areas.lobby.boxes.push(this.block); this.g.areas.lobby.boxes.grid = null; } }
   tick(dt) {
     const g = this.g, h = g.head, d = Math.hypot(h.x, h.z - 29.5); this.D.group.visible = d < 24; if ((this.on -= dt) < 0) { for (const s of this.slabs) s.visible = false; this.glow.material.opacity = 0; } if (d < 30 && (this.next -= dt) < 0) this.glitch();
     if (d < 11 && h.z > 14 && !this.told) { this.told = true; g.say('WHAT IS WRONG WITH THAT HOUSE?', 4); } if (d > 20) { this.told = false; if (this.a) this.reset(); }
     if (d < 3) { for (const k of g.vr ? g.hands : []) if (g.pad[k.side] && Math.abs(k.pos.x) < .62 && k.pos.y < 2.2 && k.pos.z > 29.3 && k.pos.z < 30.1) this.push(1 + Math.min(1, k.speed || 0)); if (h.z > 29.05 && Math.abs(h.x) < .6) this.push(1.1); }
-    this.w *= Math.max(0, 1 - 1.1 * dt); this.a = Math.min(1.62, this.a + this.w * dt); this.door.rotation.y = -this.a; if (this.shut && this.a > .35) { this.shut = false; const b = g.areas.lobby.boxes; b.splice(b.indexOf(this.block), 1); }
+    this.w *= Math.max(0, 1 - 1.1 * dt); this.a = Math.min(1.62, this.a + this.w * dt); this.door.rotation.y = -this.a; if (this.shut && this.a > .35) { this.shut = false; const b = g.areas.lobby.boxes; b.splice(b.indexOf(this.block), 1); b.grid = null; }
     if (h.z > 30.25 && Math.abs(h.x) < 3.3 && h.y < 2.9) { this.reset(); g.launch(Simulation); }
   }
 }

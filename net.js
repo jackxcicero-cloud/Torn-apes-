@@ -1,7 +1,7 @@
 /* Multiplayer. Works by itself when the game is opened from server.js.
    If the game is hosted somewhere else, put your server's address here, e.g. 'https://my-apes.onrender.com' */
 const SERVER = '';
-const kindOf = m => m instanceof YourTurnDead ? 'dead' : m instanceof Sleepover ? 'sleep' : m instanceof Grubbies ? 'grub' : m instanceof ToyFactory ? 'toy' : m instanceof FishingDock ? 'fish' : 'thing';
+const kindOf = m => m instanceof YourTurnDead ? 'dead' : m instanceof Sleepover ? 'sleep' : m instanceof Grubbies ? 'grub' : m instanceof ToyFactory ? 'toy' : m instanceof FishingDock ? 'fish' : m instanceof NightTrain ? 'train' : 'thing';
 class Net {
   constructor(g) { this.g = g; this.others = new Map(); this.state = 'OFFLINE'; this.room = ''; this.sent = 0; this.find(); }
   async find() {

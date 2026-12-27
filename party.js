@@ -240,4 +240,69 @@ class FishParty extends Party {
   time() { this.over([...this.p.values()].some(a => a.st === 'out') ? 'out' : this.run ? 'left' : 'time'); }
   check() { if (this.phase === 'play' && ![...this.p.values()].some(a => a.st === 'in' || a.st === 'held')) this.over([...this.p.values()].some(a => a.st === 'out') ? 'out' : 'lost'); }
 }
-if (typeof module !== 'undefined') module.exports = { DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty };
+/* The Night Train. Four locked doors and an engine, and the Conductor walking up and down in between. in, held (he is about to punch a hole in them), off (thrown out, back when the next door opens), out (it stopped in time).
+   n is how many holes somebody has. car: doors opened so far. w: things to hit him with, [0 at home 1 in somebody's hand 2 gone, who, uses left, hand]. con: where the Conductor is in his evening. */
+const TRAINW = ['case', 'ext', 'case', 'case', 'ext', 'bottle', 'pan', 'bottle', 'case', 'pan', 'ext', 'shovel', 'shovel'], WUSE = { case: 6, ext: 9, pan: 10, bottle: 1, shovel: 16 }, WDMG = { case: 2, ext: 3, pan: 2, bottle: 2, shovel: 3 };
+/* The Conductor's moves: how long he winds up, how long he is wide open afterwards, and what it costs you */
+const CWIND = { quick: .48, jab: .72, slam: 1.15, grab: .95, dash: .85 }, COPEN = { quick: .1, jab: .75, slam: 1.8, grab: 1.2, dash: 1.4 }, CHURT = { quick: 1, jab: 1, slam: 2, dash: 1 }, HEALTH = 4;
+class TrainParty extends Party {
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 8, seconds: 780, head: 5, end: 11, tuck: 4.6, down: 24, lever: 14, first: 24 }, o)); this.g = 'train'; this.clean(); }
+  clean() { this.car = 0; this.key = ''; this.tk = new Set(); this.pk = new Set(); this.w = TRAINW.map(k => ({ s: 0, by: '', u: WUSE[k], t: 0, h: 1 })); this.con = { st: 'away', t: this.o.first, hp: 60, max: 60, mad: 0, open: 0, atk: null, calm: 0 }; this.chain = this.links = 5; this.lev = [0, 0]; this.fire = this.burnt = false; this.beds = []; this.open = 0; this.did = 0; this.ev = null; this.still = 0; this.tapeT = 0; this.seen = new Set(); }
+  more() { const r = v => Math.round(v * 10) / 10, c = this.con; return { car: this.car, key: this.key, tk: [...this.tk], w: this.w.map(q => q.s ? [q.s, q.by, q.u, q.h] : 0), con: [c.st, r(c.t), c.hp, c.max, c.mad, r(c.open), c.atk ? c.atk.k : '', c.atk ? c.atk.id : ''], hp: [...this.p].map(([id, a]) => [id, a.hp]), chain: this.chain, links: this.links, lev: this.lev.map(r), fire: this.fire, burnt: this.burnt, open: this.open, snore: this.beds.map((b, i) => b === 'him' && !(this.open & 1 << i) ? i : -1).filter(i => i >= 0), ev: this.ev ? [this.ev.k, r(this.ev.t)] : null, still: r(this.still) }; }
+  add(id) { this.seen.add(id); this.p.set(id, { st: 'in', n: 0, hp: HEALTH }); }
+  join(id) { if (this.in.has(id)) return; if (this.phase === 'play' && this.car < 4 && !this.seen.has(id)) this.add(id); super.join(id); }
+  setup(ids) { this.clean(); ids.forEach(id => this.add(id)); this.beds = ['key', 'ticket', 'ticket', 'him', 'him', 'none', 'none', 'none'].sort(() => Math.random() - .5); this.links = this.chain = 5 + Math.min(6, ids.length); this.tough(); }
+  tough() { const c = this.con; c.max = 60 + 28 * Math.min(7, this.in.size - 1) + 10 * Math.min(3, c.mad); c.hp = Math.ceil(c.max * (this.car === 4 && c.fell ? .35 : 1)); c.open = 0; c.atk = null; c.calm = 0; }
+  freed(id, safe = 3) { const v = this.p.get(id); v.st = 'in'; v.hp = HEALTH; v.safe = safe; }
+  /* he has hold of somebody: a ticket gets punched instead of you, once */
+  /* and he sews a piece of you onto himself, which mends him a little */
+  seize(id) { const v = this.p.get(id), c = this.con; c.atk = null; if (this.tk.delete(id)) { v.hp = HEALTH; v.safe = 3; c.open = 1.6; this.push({ what: 'paid', id }); return; } v.st = 'held'; v.t = this.o.tuck; c.open = 0; c.hp = Math.min(c.max, c.hp + Math.ceil(c.max * .12)); this.push({ what: 'catch', id }); }
+  lose(id) { this.w.forEach(q => { if (q.s === 1 && q.by === id) Object.assign(q, { s: 2, by: '', t: 4 }); }); if (this.key === id) this.key = 'floor'; }
+  gone(id) { if (this.is(id, 'held')) this.away(12); this.lose(id); this.tk.delete(id); }
+  away(t) { Object.assign(this.con, { st: 'away', t }); }
+  unlock(by) { this.car++; this.key = ''; this.lev = [0, 0]; const back = []; if (this.con.st !== 'here') this.away(this.con.st === 'down' ? 9 : 5); for (const a of this.p.values()) a.hp = HEALTH; for (const [id, a] of this.p) if (a.st === 'off') { a.st = 'in'; a.n = 1; a.hp = HEALTH; a.safe = 6; back.push(id); } this.push({ what: 'open', i: this.car - 1, id: by, back }); return true; }
+  step(dt) {
+    if (!this.on) return; const c = this.con; this.still = Math.max(0, this.still - dt); this.tapeT = Math.max(0, this.tapeT - dt);
+    for (const [id, a] of this.p) {
+      a.safe = Math.max(0, (a.safe || 0) - dt); a.hit = Math.max(0, (a.hit || 0) - dt); if (a.st !== 'held' || (a.t -= dt) > 0) continue; a.n++; a.hp = HEALTH; a.safe = 4; this.still = 1.6; c.open = 0; if (a.n >= 3) { a.st = 'off'; this.lose(id); this.push({ what: 'off', id }); this.check(); } else { a.st = 'in'; this.push({ what: 'hole', id, n: a.n }); } return;
+    }
+    c.open = Math.max(0, c.open - dt); if (c.atk) { c.atk.t -= dt; if (c.atk.t < 0 && !c.atk.over) { c.atk.over = true; c.open = Math.max(c.open, c.atk.got ? .05 : COPEN[c.atk.k] * (c.mad > 1 ? .8 : 1)); c.run = 0; c.wide = c.atk.k === 'slam' || c.atk.k === 'dash' || c.atk.k === 'grab'; this.push({ what: 'spent', k: c.atk.k, got: !!c.atk.got }); } if (c.atk.t < -.7) c.atk = null; }
+    if (c.st === 'here' && c.hp < c.max && (c.calm += dt) > 9) { c.calm = 8; c.hp += 2; if (c.hp > c.max) c.hp = c.max; this.push({ what: 'mend' }); }          // leave him alone and he sews himself up again
+    for (const q of this.w) if (q.s === 2 && (q.t -= dt) <= 0) { Object.assign(q, { s: 0, by: '' }); if (q.u <= 0) q.u = WUSE[TRAINW[this.w.indexOf(q)]]; this.push(); }
+    this.lev.forEach((t, i) => { if (t > 0 && (this.lev[i] = Math.max(0, t - dt)) === 0) this.push({ what: 'spring', i }); });
+    if (this.ev) { if ((this.ev.t -= dt) < 0) { this.ev = null; this.push({ what: 'light' }); } } else if (this.did < 4 && 1 - this.t / this.o.seconds > [.17, .4, .62, .82][this.did]) { this.did++; this.ev = { k: 'dark', t: 15 }; this.push({ what: 'tunnel' }); }
+    if (c.st === 'gone' || c.st === 'here') return; if ((c.t -= dt) > 0) return; const down = c.st === 'down'; c.st = 'here'; if (down) c.mad++; this.tough(); this.push({ what: down ? 'up' : 'comes' });
+  }
+  act(by, what, id) {
+    const a = this.p.get(by), c = this.con; if (!this.on || !a) return false;
+    if (what === 'wind') { const [k0, to] = String(id).split('|'), k = Object.keys(CWIND).find(q => q[0] === k0?.[0]), v = this.p.get(to); if (by !== this.host || !CWIND[k] || c.st !== 'here' || this.still || c.atk && c.atk.t > -.1 || c.open > 0 || v?.st !== 'in' || [...this.p.values()].some(q => q.st === 'held')) return false; c.atk = { k, id: to, t: CWIND[k] * (c.mad > 1 ? .86 : 1), done: new Set() }; this.push({ what, k, id: to, t: c.atk.t }); return true; }
+    if (what === 'ouch' || what === 'block' || what === 'parry') { const A = c.atk; if (!A || A.t > .25 || A.done.has(by) || a.st !== 'in') return false; A.done.add(by); if (a.safe > 0) return false;
+      if (what === 'parry' && A.k !== 'slam' && A.k !== 'grab') { c.open = 2.5; c.run = 0; c.wide = true; A.over = true; this.push({ what, id: by, k: A.k }); return true; }
+      if (what !== 'ouch' && A.k !== 'grab') { const q = this.w.find(q => q.s === 1 && q.by === by); if (!q) return false; q.u -= A.k === 'slam' ? 2 : 1; const i = this.w.indexOf(q), end = q.u <= 0; if (end) Object.assign(q, { s: 2, t: 26 }); if (A.k === 'slam') a.hp--; this.push({ what: 'block', i, id: by, k: A.k, end }); if (a.hp <= 0) this.seize(by); return true; }
+      if (A.k === 'grab') { if (A.over && A.cut || [...this.p.values()].some(q => q.st === 'held')) return false; this.seize(by); return true; } a.hp -= CHURT[A.k]; a.safe = .5; A.got = true; if (A.over) c.open = 0;          // he got you, so there is no opening for anybody
+      this.push({ what: 'ouch', id: by, k: A.k }); if (a.hp <= 0 && ![...this.p.values()].some(q => q.st === 'held')) this.seize(by); else if (a.hp <= 0) a.hp = 1; return true; }
+    if (what === 'free') { if (a.st !== 'held' || this.in.size > 1 || a.f > 2) return false; a.f = (a.f || 0) + 1; this.freed(by); this.still = 1.4; c.open = .8; c.wide = false; c.run = 1; this.push({ what, id: by }); return true; }
+    if (what === 'tape') { if (this.car < 3 || this.tapeT) return false; this.tapeT = 14; this.push({ what, id: by }); return true; }
+    if (a.st !== 'in') return false; const [n, x] = String(id).split(':'), i = Number(n), q = this.w[i];
+    if (what === 'pocket') { if (this.pk.has(by)) return false; this.pk.add(by); this.tk.add(by); this.push({ what, id: by }); return true; }
+    if (what === 'curtain') { if (!/^[0-7]$/.test(id) || this.open & 1 << i) return false; this.open |= 1 << i; const it = this.beds[i]; if (it === 'key') this.key = by; else if (it === 'ticket') { if (this.tk.has(by)) for (const o of this.in) { if (this.is(o) && !this.tk.has(o)) { this.tk.add(o); break; } } else this.tk.add(by); } else if (it === 'him' && c.st === 'away') c.t = Math.min(c.t, 2.5); this.push({ what, i, id: by, it }); return true; }
+    if (what === 'keyup') { if (this.key && this.key !== 'floor' || !(this.key === 'floor' || this.car === 1 && c.st === 'down')) return false; this.key = by; this.push({ what, id: by }); return true; }
+    if (what === 'door') { if (this.car > 1 || i !== this.car || this.key !== by) return false; return this.unlock(by); }
+    if (what === 'lever') { if (this.car !== 3 || c.st === 'here' || !/^[01]$/.test(id) || this.lev[i]) return false; this.lev[i] = this.o.lever; if (this.lev[1 - i]) return this.unlock(by); this.push({ what, i, id: by }); return true; }
+    if (what === 'fire') { if (this.car < 4 || this.fire) return false; this.fire = true; this.push({ what, id: by }); return true; }
+    if (what === 'brake') { if (this.car < 4 || !this.burnt) return false; for (const v of this.p.values()) if (v.st === 'in') v.st = 'out'; this.push({ what, id: by }); this.over('stopped'); return true; }
+    if (!Number.isInteger(i) || !q) return false;
+    if (what === 'take') { if (q.s || this.w.filter(o => o.s === 1 && o.by === by).length > 1) return false; Object.assign(q, { s: 1, by, h: x === 'L' ? 0 : 1 }); this.push({ what, i, id: by }); return true; }
+    if (what === 'drop') { if (q.s !== 1 || q.by !== by) return false; Object.assign(q, { s: 2, t: 9, thrown: 2.5 }); this.push({ what, i, id: by }); return true; }
+    if (what !== 'hit' && what !== 'bash') return false; if (q.by !== by || !q.s || q.u <= 0 || a.hit > 0) return false; let d = WDMG[TRAINW[i]]; const F = String(x || '');
+    if (what === 'hit' && c.st !== 'here' || what === 'bash' && (this.car !== 2 || this.chain <= 0 || c.st === 'here')) return false; a.hit = .42; const busy = [...this.p.values()].some(q => q.st === 'held'), big = F.includes('h') && !(a.big && a.big - this.t < 1.1), wind = c.atk && c.atk.t > 0, lands = what === 'bash' || busy || c.open > 0 || wind && c.atk.k !== 'quick' && c.atk.k !== 'jab' || F.includes('b') || big;
+    if (big) a.big = this.t; if (!lands) { c.calm = 0; this.push({ what: 'guard', i, id: by }); return true; } if (--q.u <= 0) Object.assign(q, { s: 2, t: 26 }); const end = q.u <= 0;
+    if (what === 'bash') { this.chain = Math.max(0, this.chain - d); if (c.st === 'away') c.t = Math.min(c.t, 6); this.push({ what, i, id: by, end }); return this.chain ? true : this.unlock(by); }
+    if (wind && !c.open && c.atk.k !== 'grab') d = 1; if (c.open > 0 && c.wide) d *= 2; if (big) d++; if (c.open > 0 && !busy && ++c.run >= 3 + Math.floor(this.in.size / 2)) { c.open = 0; c.run = 0; }          // three good ones, then his guard is back up
+    c.calm = 0; const cut = wind && (c.atk.k === 'grab' || big); if (cut) { c.atk.over = c.atk.cut = true; c.atk.t = -.5; c.open = 1.3; c.run = 0; c.wide = false; } let v = ''; for (const [o, b] of this.p) if (b.st === 'held') { this.freed(o); v = o; c.open = Math.max(c.open, 1.2); c.wide = false; c.run = 0; } c.hp = Math.max(0, c.hp - d); if (c.hp > 0) { this.push({ what, i, id: by, v, end, d, big, cut }); return true; } c.atk = null; c.open = 0;
+    if (F.includes('f') && this.fire && this.car === 4) { c.st = 'gone'; this.burnt = true; this.push({ what: 'burn', i, id: by, v, end }); return true; } if (this.fire && this.car === 4) c.fell = true; Object.assign(c, { st: 'down', t: Math.max(13, this.o.down - 3 * c.mad) }); this.push({ what: 'down', i, id: by, v, end }); return true;
+  }
+  time() { this.over('late'); }
+  check() { if (this.phase === 'play' && ![...this.p.values()].some(a => a.st === 'in' || a.st === 'held')) this.over('lost'); }
+}
+if (typeof module !== 'undefined') module.exports = { DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty, TrainParty };
