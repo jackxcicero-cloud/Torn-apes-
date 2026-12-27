@@ -12,7 +12,7 @@ const TUNE = {
   stitched: { seconds: 240, head: 12, big: 1.4, butcher: 2.7, reach: .55, rest: 3, chase: 2.0, more: .5, walk: 1.3, pull: 1.5, together: 1.25, alone: .85, bleeding: .7 },      // big: how much larger the Butcher's reach is
   beMonster: { runners: 20, seconds: 180, head: 10, apeSpeed: 3.0, reach: .8, hold: 15, wall: 4.5, punches: 5, rip: 2.6, tired: 40, rest: 5 },
   freeCandy: { van: 4.5, sprint: 1.2, walk: 1.9, rush: 2.5, town: 2.5, door: 6 },
-  nightSchool: { seconds: 360, walk: .85, check: 2.4, fooled: 6, notice: .8 },
+  nightSchool: { seconds: 420, walk: .85, check: 2.4, fooled: 6, notice: .8 },
   carnival: { gate: 11, chase: 2.2, top: 2.9 },
   missing: { chase: 2.5, top: 3.2, walk: 1.5 }, bedtime: { length: 66, lamp: 19, closet: .13 }, cameras: { battery: 15, walk: .95, run: 2.5 }, dead: { pull: .34, tug: .36, back: .08, twin: 1.9 },      // channels 2 to 6
   sim: { order: 7.5, still: 6, rush: 3.4, walk: .8, chase: 2.6, top: 3.2, arm: 6, pry: 13 },      // seconds for the first order, holding still, his speeds, seconds to rip your arm off or pry his fingers
