@@ -184,14 +184,15 @@ class ToyParty extends Party {
 const REELS = 10, FISHEV = [[.18, 'frenzy'], [.38, 'dark'], [.58, 'frenzy'], [.78, 'dark']], FISHLEN = { frenzy: 18, dark: 26 }, TURNS = { fish: 5, can: 4, boot: 5, cap: 5, doll: 6, tape: 6, hand: 7, friend: 9, key: 13 };
 class FishParty extends Party {
   constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 8, seconds: 480, head: 6, end: 10, tuck: 7, rise: 4.6, up: 26, open: 70, boat: 14 }, o)); this.g = 'fish'; this.clean(); }
-  clean() { this.r = Array.from({ length: REELS }, () => this.slack()); this.got = 0; this.bag = []; this.ang = null; this.next = 30; this.still = 0; this.ev = null; this.did = 0; this.run = false; this.cord = 0; this.boat = 0; this.cordT = 0; this.seen = new Set(); this.ups = 0; }
+  clean() { this.r = Array.from({ length: REELS }, () => this.slack()); this.got = 0; this.bag = []; this.ang = null; this.next = 30; this.still = 0; this.ev = null; this.did = 0; this.run = false; this.cord = 0; this.boat = 0; this.cordT = 0; this.seen = new Set(); this.ups = 0; this.sunk = 0; }
   slack() { return { s: 0, by: '', t: 0, p: 0, it: '', run: false, rt: 0, st: 0, idle: 0 }; }          // s: 0 empty, 1 in the water, 2 a bite, 3 being reeled in
   get need() { return Math.min(24, 6 + 2 * Math.max(1, this.crew || this.in.size)); }
+  get wet() { return [...this.p.values()].filter(a => a.wet && a.st === 'in'); }
   get pulls() { return 3 + Math.min(3, Math.floor(this.in.size / 3)); }
-  more() { const r = v => Math.round(v * 100) / 100; return { r: this.r.map(q => q.s ? [q.s, q.by, q.it, r(q.p), q.run ? 1 : 0] : 0), got: this.got, need: this.need, bag: this.bag.slice(-14), ang: this.ang ? { k: this.ang.k, i: this.ang.i, t: r(this.ang.t) } : null, still: r(this.still), ev: this.ev ? [this.ev.k, r(this.ev.t)] : null, run: this.run, cord: this.cord, pulls: this.pulls, boat: r(this.boat) }; }
+  more() { const r = v => Math.round(v * 100) / 100; return { r: this.r.map(q => q.s ? [q.s, q.by, q.it, r(q.p), q.run ? 1 : 0] : 0), got: this.got, need: this.need, bag: this.bag.slice(-14), ang: this.ang ? { k: this.ang.k, i: this.ang.i, t: r(this.ang.t) } : null, still: r(this.still), ev: this.ev ? [this.ev.k, r(this.ev.t)] : null, run: this.run, cord: this.cord, pulls: this.pulls, boat: r(this.boat), sunk: this.sunk }; }
   add(id) { this.seen.add(id); this.p.set(id, { st: 'in', n: 0 }); }
   join(id) { if (this.in.has(id)) return; if (this.phase === 'play' && !this.run && !this.seen.has(id)) this.add(id); super.join(id); }
-  setup(ids) { this.crew = ids.length; this.clean(); ids.forEach(id => this.add(id)); }
+  setup(ids) { this.crew = ids.length; this.clean(); ids.forEach(id => this.add(id)); for (let n = Math.min(6, 3 + Math.floor(ids.length / 2)); n;) { const b = 1 << Math.floor(Math.random() * 6); if (!(this.sunk & b)) { this.sunk |= b; n--; } } }          // things lying on the bottom of the lake
   gone(id) { if (this.is(id, 'held')) this.away(16); for (const q of this.r) if (q.by === id) Object.assign(q, this.slack()); }
   get far() { return this.got / this.need; }
   away(t) { this.ang = null; this.next = t; }
@@ -211,17 +212,20 @@ class FishParty extends Party {
     });
     if (this.run && this.boat > 0 && (this.boat -= dt) <= 0) return this.over([...this.p.values()].some(a => a.st === 'out') ? 'out' : 'left');
     if (this.ev) { if ((this.ev.t -= dt) < 0) { this.ev = null; this.push({ what: 'evend' }); } } else { const e = FISHEV[this.did]; if (e && !this.run && 1 - this.t / this.o.seconds > e[0]) { this.did++; this.ev = { k: e[1], t: FISHLEN[e[1]] }; if (e[1] === 'frenzy') for (const q of this.r) if (q.s === 1) q.t = Math.min(q.t, .3 + Math.random() * 2); this.push({ what: 'event', id: e[1] }); } }
-    if ([...this.p.values()].some(a => a.st === 'held')) return; if (this.ang) { if (this.ang.k === 'up' && this.run) return; if ((this.ang.t -= dt) > 0) return; if (this.ang.k === 'rise') { this.ang.k = 'lunge'; this.ang.t = 1.1; return this.push({ what: 'lunge', i: this.ang.i }); } const k = this.ang.k; this.away(Math.max(13, 30 - 14 * this.far - 1.2 * this.in.size) + Math.random() * 8); return this.push({ what: k === 'up' ? 'down' : 'miss' }); }
-    if ((this.next -= dt) > 0) return; if (this.run) { this.ang = { k: 'up', i: 0, t: 999 }; return this.push({ what: 'up' }); }
+    if ([...this.p.values()].some(a => a.st === 'held')) return; if (this.ang) { if (this.ang.k === 'up' && this.run) return; if (this.ang.k === 'swim' && !this.wet.length) this.ang.t = Math.min(this.ang.t, 2.5); if ((this.ang.t -= dt) > 0) return; if (this.ang.k === 'rise') { this.ang.k = 'lunge'; this.ang.t = 1.1; return this.push({ what: 'lunge', i: this.ang.i }); } const k = this.ang.k; this.away(Math.max(13, 30 - 14 * this.far - 1.2 * this.in.size) + Math.random() * 8); return this.push({ what: k === 'up' || k === 'swim' ? 'down' : 'miss' }); }
+    const wet = this.wet.length; if (!wet) this.wade = 0; else if ((this.wade = (this.wade || 0) + dt) > 7 && !this.run) this.next = Math.min(this.next, 2);
+    if ((this.next -= dt) > 0) return; if (wet && !this.run) { this.wade = 0; this.ang = { k: 'swim', i: 0, t: 24 }; return this.push({ what: 'swim' }); } if (this.run) { this.ang = { k: 'up', i: 0, t: 999 }; return this.push({ what: 'up' }); }
     if (this.far >= .4 && this.ups < 1 || this.far > .5 && Math.random() < .35) { this.ups++; this.ang = { k: 'up', i: 0, t: this.o.up }; return this.push({ what: 'up' }); }
     const busy = this.r.map((q, i) => q.s ? i : -1).filter(i => i >= 0), i = busy.length ? busy[Math.floor(Math.random() * busy.length)] : Math.floor(Math.random() * REELS); this.ang = { k: 'rise', i, t: this.o.rise }; this.push({ what: 'rise', i });
   }
   act(by, what, id) {
     const a = this.p.get(by), held = [...this.p.values()].some(q => q.st === 'held'); if (!this.on || !a) return false;
-    if (what === 'catch') { const v = this.p.get(id); if (by !== this.host || this.still || held || !this.ang || this.ang.k === 'rise' || v?.st !== 'in') return false; v.st = 'held'; v.t = this.o.tuck; if (this.ang.k !== 'up') this.ang = { k: 'lunge', i: this.ang.i, t: 1 }; this.push({ what, id }); return true; }
+    if (what === 'catch') { const v = this.p.get(id); if (by !== this.host || this.still || held || !this.ang || this.ang.k === 'rise' || v?.st !== 'in') return false; v.st = 'held'; v.t = this.o.tuck; if (this.ang.k === 'swim') this.ang.t = 1; else if (this.ang.k !== 'up') this.ang = { k: 'lunge', i: this.ang.i, t: 1 }; this.push({ what, id }); return true; }
     if (what === 'free') { if (a.st !== 'held' || this.in.size > 1 || a.f > 2) return false; a.f = (a.f || 0) + 1; a.st = 'in'; this.still = 5; if (!this.run) this.away(20); this.push({ what: 'free', id: by }); return true; }
     if (what === 'out') { if (!this.run || !(this.boat > 0) || a.st !== 'in') return false; a.st = 'out'; this.push({ what, id: by }); this.check(); return true; }
+    if (what === 'wade') { a.wet = id === '1'; return true; }
     if (a.st !== 'in') return false;
+    if (what === 'dive') { const b = 1 << Number(id); if (!a.wet || this.run || !(this.sunk & b) || !/^[0-5]$/.test(id)) return false; this.sunk &= ~b; const it = ['tape', 'doll', 'hand', 'cap'][Math.floor(Math.random() * 4)]; if (this.got < this.need - 1) { this.got++; this.bag.push(it); a.n++; } this.push({ what, id: by, it, n: Number(id) }); return true; }
     if (what === 'slap') { if (!this.ang || this.still) return false; let v = ''; for (const [i, q] of this.p) if (q.st === 'held') { q.st = 'in'; v = i; } if (this.run) this.still = 6; else this.away(20); this.push({ what, id: by, v }); return true; }
     if (what === 'cord') { if (!this.run || this.boat > 0 || this.cordT) return false; this.cordT = .7; if (++this.cord >= this.pulls) { this.boat = this.o.boat; this.push({ what: 'engine', id: by }); } else this.push({ what, id: by }); return true; }
     const [n, x] = String(id).split(':'), i = Number(n), q = this.r[i]; if (!Number.isInteger(i) || !q || this.run) return false;

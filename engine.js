@@ -27,9 +27,10 @@ const World = {
   /* big maps: only look at the boxes in the same square */
   at(x, z) { const B = this.boxes; if (B.length < 500) return B; if (!B.grid) { B.grid = new Map(); for (const o of B) for (let i = Math.floor((o.a.x - .9) / 3); i <= Math.floor((o.b.x + .9) / 3); i++) for (let j = Math.floor((o.a.z - .9) / 3); j <= Math.floor((o.b.z + .9) / 3); j++) { const k = i * 1000 + j; let l = B.grid.get(k); if (!l) B.grid.set(k, l = []); l.push(o); } } return B.grid.get(Math.floor(x / 3) * 1000 + Math.floor(z / 3)) || []; },
   line(p, q, pad) { const B = this.boxes; if (B.length < 500 || pad > .8) return B; const out = new Set(), n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / .8) || 1; for (let i = 0; i <= n; i++) for (const o of this.at(p.x + (q.x - p.x) * i / n, p.z + (q.z - p.z) * i / n)) out.add(o); return out; },
+  deep: null,                                           // a place with a lake: how high the ground is at p, which can be far below 0
   pushOut(p, r, walk) {                                       // moves p out of anything solid; true if it touched
     let hit = false;
-    if (p.y < r) { p.y = r; hit = true; }
+    const f = this.deep ? this.deep(p) : 0; if (p.y < f + r) { p.y = f + r; hit = true; }
     if (p.y > this.ceiling - r) { p.y = this.ceiling - r; hit = true; }
     for (const { a, b, step } of this.at(p.x, p.z)) {
       if ((walk && step) || p.x < a.x - r || p.x > b.x + r || p.y < a.y - r || p.y > b.y + r || p.z < a.z - r || p.z > b.z + r) continue;
@@ -38,7 +39,7 @@ const World = {
       hit = true;
       if (l > 1e-5) { p.copy(c).addScaledVector(d, r / l); continue; }
       const out = [[p.x - a.x, 'x', a.x - r], [b.x - p.x, 'x', b.x + r], [p.y - a.y, 'y', a.y - r], [b.y - p.y, 'y', b.y + r], [p.z - a.z, 'z', a.z - r], [b.z - p.z, 'z', b.z + r]]
-        .filter(o => o[2] > 0 || o[1] !== 'y').sort((m, n) => m[0] - n[0])[0];
+        .filter(o => o[2] > 0 || this.deep || o[1] !== 'y').sort((m, n) => m[0] - n[0])[0];
       p[out[1]] = out[2];
     }
     return hit;

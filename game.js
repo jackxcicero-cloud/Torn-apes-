@@ -131,7 +131,7 @@ AFRAME.registerComponent('torn-apes', {
 
   /* ---------- places ---------- */
   enter(name, at, yaw, asMonster) {
-    for (const k in this.areas) { this.areas[k].group.visible = k === name; } const A = this.area = this.areas[name]; this.areaName = name; World.boxes = A.boxes; World.ceiling = A.ceiling; this.limit = name === 'lobby' ? 58 : name === 'candy' ? 40 : name === 'forest' ? 80 : name === 'morgue' ? 25 : name === 'play' ? 37 : name === 'plant' || name === 'dock' ? 24 : 21; this.scene.fog = name === 'forest' ? new T.Fog(0x0c1420, 2.5, 21) : name === 'dock' ? this.mode?.fog || null : null; this.speed = 1; this.scene.background = name === 'lobby' ? this.sky(this.night ? 'night' : 'day') : name === 'candy' ? this.sky('candy') : name === 'school' || name === 'carnival' || name === 'street' || name === 'grub' ? this.sky('night') : new T.Color(name === 'dock' ? 0x0b1318 : name === 'forest' ? 0x0c1420 : name === 'house' ? 0x0a1226 : 0x05070a);
+    for (const k in this.areas) { this.areas[k].group.visible = k === name; } const A = this.area = this.areas[name]; this.areaName = name; World.boxes = A.boxes; World.ceiling = A.ceiling; World.deep = name === 'dock' ? lakeBed : null; this.limit = name === 'lobby' ? 58 : name === 'candy' ? 40 : name === 'forest' ? 80 : name === 'morgue' ? 25 : name === 'play' ? 37 : name === 'plant' || name === 'dock' ? 24 : 21; this.scene.fog = name === 'forest' ? new T.Fog(0x0c1420, 2.5, 21) : name === 'dock' ? this.mode?.fog || null : null; this.speed = 1; this.scene.background = name === 'lobby' ? this.sky(this.night ? 'night' : 'day') : name === 'candy' ? this.sky('candy') : name === 'school' || name === 'carnival' || name === 'street' || name === 'grub' ? this.sky('night') : new T.Color(name === 'dock' ? 0x0b1318 : name === 'forest' ? 0x0c1420 : name === 'house' ? 0x0a1226 : 0x05070a);
     this.k = asMonster ? TUNE.monsterSize : 1; this.rig.scale.setScalar(this.k); const w = asMonster ? 'monster' : 'ape'; for (const k in this.bodies) { this.bodies[k].root.visible = k === w; this.twins[k].root.visible = k === w; } this.me = this.bodies[w]; this.twin = this.twins[w]; this.me.yaw = undefined;
     this.spawn = { at, yaw }; this.freeze = false; this.flicker = 0; this.black(0); this.place();
   },
@@ -197,7 +197,7 @@ AFRAME.registerComponent('torn-apes', {
     if (S.smooth) { if (Math.abs(rx) > .2) spin(-rx * dt * S.turn * .55); } else { if (Math.abs(rx) > .7 && !this.snapped) { this.snapped = true; spin(-Math.sign(rx) * S.turn * Math.PI / 20); } if (Math.abs(rx) < .4) this.snapped = false; }
     const F = this.mods.fun, fly = this.mods.has('fly'); if (this.mods.has('fast')) walk.multiplyScalar(2);
     if (fly) { const L = this.raw.left, lx = this.vr ? L?.axes[2] ?? 0 : wx, lz = this.vr ? -(L?.axes[3] ?? 0) : wz, to = V(); if (Math.hypot(lx, lz) > .15) to.addScaledVector(this.cam.getWorldDirection(V()).negate(), lz).addScaledVector(right, lx); if (!this.vr) to.y += (K.Space ? 1 : 0) - (K.ShiftLeft ? 1 : 0); this.vel.lerp(to.clampLength(0, 1).multiplyScalar(this.mods.has('fast') ? 14 : 7), 1 - Math.exp(-6 * dt)); walk.set(0, 0, 0); }
-    else this.vel.y -= TUNE.gravity * (F.moon ? .3 : 1) * dt; rig.position.addScaledVector(this.vel, dt);
+    else if (this.mode?.swim?.(dt, walk, wx, wz, right)) { /* the water carries you */ } else this.vel.y -= TUNE.gravity * (F.moon ? .3 : 1) * dt; rig.position.addScaledVector(this.vel, dt);
     rig.position.addScaledVector(walk, dt); rig.updateMatrixWorld(true); let push = V(), n = 0, m = 0; const pushed = V();
     if (this.vr) for (const h of this.hands) {
       if (!this.pad[h.side]) { h.last = null; h.touch = false; continue; }
@@ -205,13 +205,13 @@ AFRAME.registerComponent('torn-apes', {
       if (!h.last) h.last = World.sweep(head.clone().add(V(0, -.25 * k, 0)), goal, HR).p;
       const probe = goal.clone(); probe.y -= 2 * TUNE.gravity * dt * dt; const s = World.sweep(h.last, probe, HR), was = h.touch; h.touch = s.end && !(this.mode ? this.mode.soft?.(s.p) : this.areaName === 'lobby' && this.house.soft(s.p));          // soft: a hand can rest here without moving the body
       if (h.touch) { if (was) s.p.lerpVectors(h.last, s.p, .03); push.add(s.p).sub(goal); n++; if (!was) { const v = goal.distanceTo(h.last) / dt; this.sound.thud(s.p, Math.min(1, .15 + v * .15), k > 1 ? 200 : 500); this.buzz(h, Math.min(1, .2 + v * .1), 30); } }
-      h.since = h.touch ? 0 : (h.since ?? 9) + dt; const rel = goal.clone().sub(rig.position); h.move = h.rel ? h.rel.clone().sub(rel).clampLength(0, 5 * k * dt) : null; h.rel = rel;
+      h.since = h.touch ? 0 : (h.since ?? 9) + dt; const rel = goal.clone().sub(rig.position); if (h.rel) (h.flow ||= V()).copy(rel).sub(h.rel).divideScalar(dt); else h.flow = V(); h.move = h.rel ? h.rel.clone().sub(rel).clampLength(0, 5 * k * dt) : null; h.rel = rel;
       h.goal = goal; h.stick = s.p;
     }
     if (n) { rig.position.addScaledVector(push, 1 / n); this.vel.set(0, 0, 0); } rig.updateMatrixWorld(true); const head = wpos(this.cam); let ground = false;
     if (this.lastHead && this.lastHead.distanceTo(head) > .08 * k) { const s = World.sweep(this.lastHead, head, BODY[0][1] * k); if (s.hit) { rig.position.add(s.p).sub(head); head.copy(s.p); } }          // never fast enough to skip through a wall
     for (let i = 0; i < 3; i++) for (const [o, r] of BODY) { const p = head.clone(); p.y += o * k; const q = p.clone(); if (World.pushOut(q, r * k)) { const d = q.sub(p); if (d.y > 1e-4) ground = true; if (d.y < -1e-4 && this.vel.y > 0) this.vel.y = 0; head.add(d); rig.position.add(d); const m = d.clone().normalize(), into = this.vel.dot(m); if (into < 0) this.vel.addScaledVector(m, -into); } }
-    if (Math.abs(head.x) > this.limit || Math.abs(head.z) > this.limit || head.y < -1) return this.place();
+    if (Math.abs(head.x) > this.limit || Math.abs(head.z) > this.limit || head.y < (World.deep ? -7 : -1)) return this.place();
     rig.updateMatrixWorld(true); this.lastHead = head.clone(); const moved = rig.position.clone().sub(before), v = moved.clone().divideScalar(dt); this.hist.push({ d: moved.addScaledVector(walk, -dt), dt }); let span = this.hist.reduce((a, q) => a + q.dt, 0); while (this.hist.length > 2 && span - this.hist[0].dt > TUNE.memory) span -= this.hist.shift().dt;
     const live = this.hands.filter(h => h.move && h.goal && h.since < (n ? .001 : .05)); live.forEach(h => { pushed.add(h.move); m++; });          // the hands doing the pushing, for a moment after they leave the ground too
     if (m) { this.strokes.push({ d: pushed.divideScalar(m), dt }); let t = this.strokes.reduce((a, q) => a + q.dt, 0); while (this.strokes.length > 2 && t - this.strokes[0].dt > TUNE.memory) t -= this.strokes.shift().dt; } else this.strokes = [];

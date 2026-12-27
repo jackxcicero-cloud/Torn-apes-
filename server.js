@@ -87,7 +87,7 @@ wss.on('connection', ws => {
       else if (d.t === 'party' || d.t === 'do' || d.t === 'pups') {
         const P = d.g === 'dead' ? r.dead : d.g === 'thing' ? r.thing : d.g === 'sleep' ? r.sleep : d.g === 'grub' ? r.grub : d.g === 'toy' ? r.toy : d.g === 'fish' ? r.fish : null; if (!P) return; if (d.t === 'party') return d.on ? P.join(ws.id) : P.leave(ws.id);
         if (d.t === 'pups') { if (ws.id === P.host && Array.isArray(d.b) && d.b.length <= 200 && d.b.every(v => Number.isFinite(v) && Math.abs(v) < 500)) all(ws.room, { t: 'pups', g: d.g, b: d.b }, ws); return; }
-        if (d.do === 'out' && !(d.g === 'fish' ? ws.p?.[0] < -6.9 : d.g === 'toy' ? ws.p?.[2] > 7.8 : ws.p?.[2] < -18.5)) return; P.act(ws.id, String(d.do), String(d.id ?? '').slice(0, 12));
+        if (d.do === 'out' && !(d.g === 'fish' ? ws.p?.[0] < -6.9 && ws.p[1] > .2 : d.g === 'toy' ? ws.p?.[2] > 7.8 : ws.p?.[2] < -18.5)) return; P.act(ws.id, String(d.do), String(d.id ?? '').slice(0, 12));
       } else if (d.t === 'sew') d.on ? r.sew.join(ws.id) : r.sew.leave(ws.id);
       else if (d.t === 'sewdo') {                       // the host speaks for the computer grubs, everyone else only for themselves
         const by = /^b\d+$/.test(d.as) && ws.id === r.sew.host ? d.as : ws.id, id = d.do === 'take' ? Number(d.id) : String(d.id ?? '').slice(0, 12), v = [...r].find(c => c.id === id);
