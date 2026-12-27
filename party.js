@@ -305,4 +305,50 @@ class TrainParty extends Party {
   time() { this.over('late'); }
   check() { if (this.phase === 'play' && ![...this.p.values()].some(a => a.st === 'in' || a.st === 'held')) this.over('lost'); }
 }
-if (typeof module !== 'undefined') module.exports = { DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty, TrainParty };
+/* The Stitch Fight. Everybody against everybody. Arms come off, lie around, and can be sewn back on to anyone. The referee has four levers.
+   A hit is one short word: where (b body, l, r an arm), with what (a letter for a thing on the list, - for a fist, ! for a head), how (_ normal, h hard, b from behind, x both, t thrown), and who. */
+const RINGW = ['mallet', 'bat', 'wrench', 'bat', 'mallet', 'wrench'], RINGAT = [[-3.9, 3.9], [3.9, -3.9], [0, 5.0], [0, -5.0], [4.2, 2.2], [-4.2, -2.2]], RDMG = { mallet: 3, bat: 2, wrench: 2, arm: 2 }, RUSE = { mallet: 9, bat: 12, wrench: 12, arm: 7 }, RINGHP = 26, ARMHP = 4, TRAPS = { saw: 9, pit: 6.5, dark: 8, glove: 9 }, RTRAP = { saw: 3, pit: 4, glove: 2 };
+const RHAND = { L: 0, R: 1 };
+class RingParty extends Party {
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 12, seconds: 200, head: 6, end: 12, first: 5, gap: 3, reach: 3.2, bots: 4 }, o)); this.g = 'ring'; this.champ = ''; this.clean(); }
+  clean() { this.items = RINGW.map((k, i) => ({ k, s: 0, by: '', h: 0, u: RUSE[k], x: RINGAT[i][0], z: RINGAT[i][1], t: 0, own: '' })); this.trap = { k: '', st: 'rest', t: this.o.first }; this.bag = []; this.rank = 0; this.win = ''; this.now = 0; }
+  more() { const r = v => Math.round(v * 10) / 10; return { f: [...this.p].map(([id, a]) => [id, a.hp, a.arm[0], a.arm[1], a.up ? 1 : 0, a.dz > 0 ? r(a.dz) : 0]), w: this.items.map(q => q.s < 0 ? 0 : [q.k, q.s, q.by, q.h, q.u, r(q.x), r(q.z), q.own]), trap: [this.trap.k, this.trap.st, r(this.trap.t)], win: this.win, champ: this.champ }; }
+  add(id) { this.p.set(id, { st: 'in', n: 0, hp: RINGHP, arm: [id, id], ah: [ARMHP, ARMHP], up: 0, dz: 0, cd: 0, safe: 0, big: 0, trap: 0, foot: 0 }); }
+  setup(ids) { this.clean(); ids.forEach(id => this.add(id)); for (let i = 1; this.p.size < this.o.bots; i++) this.add('c' + i); }
+  spot(id) { const q = this.o.pos?.(id); return q ? [Math.max(-5.5, Math.min(5.5, q[0])), Math.max(-5.5, Math.min(5.5, q[2])), q[1]] : null; }
+  let_(id, h) { this.items.forEach(q => { if (q.s === 1 && q.by === id && (h === undefined || q.h === h)) { const p = this.spot(id) || [0, 3]; Object.assign(q, { s: 0, by: '', x: p[0], z: p[1] }); } }); }
+  gone(id) { this.let_(id); }
+  get alive() { return [...this.p].filter(([, a]) => a.st === 'in'); }
+  step(dt) {
+    if (!this.on) return; this.now += dt; for (const a of this.p.values()) for (const k of ['dz', 'cd', 'safe', 'big', 'trap', 'foot']) a[k] = Math.max(0, a[k] - dt);
+    let news = null; for (const q of this.items) { if (q.s === 2 && (q.t -= dt) <= 0) { q.s = 0; q.by = ''; news = {}; } if (q.s === 3 && (q.t -= dt) <= 0) { const i = this.items.indexOf(q); Object.assign(q, { s: 0, by: '', u: RUSE[q.k], x: RINGAT[i][0], z: RINGAT[i][1] }); news = {}; } } if (news) this.push();
+    const T = this.trap; if ((T.t -= dt) > 0) return; const late = this.t < 60;
+    if (T.st === 'rest') { if (!this.bag.length) this.bag = Object.keys(TRAPS).sort(() => Math.random() - .5); if (this.bag[0] === T.k) this.bag.push(this.bag.shift()); this.trap = { k: this.bag.shift(), st: 'reach', t: this.o.reach }; this.push({ what: 'reach', k: this.trap.k }); }
+    else if (T.st === 'reach') { this.trap = { k: T.k, st: 'on', t: TRAPS[T.k] }; this.push({ what: 'trap', k: T.k }); } else { this.trap = { k: T.k, st: 'rest', t: late ? 1.6 : this.o.gap }; this.push({ what: 'calm', k: T.k }); }
+  }
+  pop(id, h) { const v = this.p.get(id), own = v.arm[h]; if (!own) return; v.arm[h] = ''; this.let_(id, h); const p = this.spot(id) || [0, 0], a = Math.random() * 6.28, x = Math.max(-5.2, Math.min(5.2, p[0] + Math.sin(a) * 1.3)), z = Math.max(-5.2, Math.min(5.2, p[1] + Math.cos(a) * 1.3)), q = { k: 'arm', s: 2, by: '', h: 0, u: RUSE.arm, x, z, t: .9, own }; let i = this.items.findIndex(o => o.s < 0); if (i < 0) i = this.items.length; if (i > 25) return; this.items[i] = q; return i; }
+  hurt(id, d, by) { const v = this.p.get(id); v.hp = Math.max(0, v.hp - d); if (v.hp > 0) return false; v.st = 'hand'; v.n = this.alive.length + 1; v.up = 0; this.pop(id, Math.random() < .5 ? 0 : 1); this.let_(id); const a = this.p.get(by); if (a) a.ko = (a.ko || 0) + 1; this.push({ what: 'out', id, by: by || '', left: this.alive.length }); this.check(); return true; }
+  act(from, what, id) {
+    if (!this.on) return false; let by = from; if (what.includes('>')) { const [b, w] = what.split('>'); if (from !== this.host || !/^c\d$/.test(b)) return false; by = b; what = w; }
+    const a = this.p.get(by); if (!a) return false;
+    if (a.st === 'hand') { if (what !== 'foot') return false; const v = this.p.get(id); if (v?.st !== 'in' || a.cd > 0 || v.foot > 0) return false; const p = this.spot(by), q = this.spot(id); if (p && q && Math.hypot(p[0] - q[0], p[1] - q[1]) > 2.2) return false; a.cd = 7; v.foot = 6; this.push({ what: 'foot', id, by }); return true; }
+    if (a.st !== 'in') return false; const i = parseInt(id, 36), q = this.items[i];
+    if (what === 'up') { const on = id === '1'; if (on === !!a.up) return false; a.up = on ? this.now + .001 : 0; this.push(); return true; }
+    if (what === 'take') { const h = String(id)[1] === 'L' ? 0 : 1, o = this.items[parseInt(String(id)[0], 36)]; if (!o || o.s !== 0 || !a.arm[h] || this.items.some(e => e.s === 1 && e.by === by && e.h === h)) return false; Object.assign(o, { s: 1, by, h }); this.push({ what, i: this.items.indexOf(o), id: by }); return true; }
+    if (what === 'drop') { if (!q || q.s !== 1 || q.by !== by) return false; Object.assign(q, { s: 2, t: 3.2 }); this.push({ what, i, id: by }); return true; }
+    if (what === 'lay') { const [n, x, z] = String(id).split(':'), o = this.items[parseInt(n, 36)]; if (!o || o.s !== 2 || o.by !== by || !Number.isFinite(+x) || !Number.isFinite(+z)) return false; Object.assign(o, { s: 0, by: '', x: Math.max(-5.6, Math.min(5.6, x / 10)), z: Math.max(-5.6, Math.min(5.6, z / 10)) }); this.push(); return true; }
+    if (what === 'stick') { const h = String(id)[1] === 'L' ? 0 : 1, o = this.items[parseInt(String(id)[0], 36)]; if (!o || o.k !== 'arm' || a.arm[h] || !(o.s === 1 && o.by === by || o.s === 0)) return false; if (o.s === 0) { const p = this.spot(by); if (p && Math.hypot(p[0] - o.x, p[1] - o.z) > 2.4) return false; } a.arm[h] = o.own; a.ah[h] = 3; a.hp = Math.min(RINGHP, a.hp + 1); o.s = -1; o.by = ''; this.push({ what, id: by, h, own: o.own }); return true; }
+    if (what === 'trap') { const T = this.trap, d = RTRAP[id]; if (!d || T.k !== id || T.st !== 'on' && !(T.st === 'rest' && T.t > this.o.gap - 1.5) || a.trap > 0) return false; a.trap = 1.3; a.up = 0; const h = id === 'saw' ? [0, 1].find(n => a.arm[n]) : undefined; if (h !== undefined) this.pop(by, h); if (!this.hurt(by, d, '')) this.push({ what: 'burnt', k: id, id: by, h }); return true; }
+    if (what !== 'hit') return false; const w = String(id), zone = w[0], tool = w[1], how = w[2], to = w.slice(3), v = this.p.get(to); if (!v || v.st !== 'in' || to === by || !'blr'.includes(zone) || !'_hbxt'.includes(how) || a.cd > 0 || a.dz > 0) return false;
+    const o = tool === '-' || tool === '!' ? null : this.items[parseInt(tool, 36)], thrown = how === 't'; if (tool !== '-' && tool !== '!' && !(o && o.by === by && (thrown ? o.s === 2 : o.s === 1))) return false; if (tool === '-' && !a.arm[0] && !a.arm[1]) return false; if (thrown && !o) return false;
+    const p = this.spot(by), r = this.spot(to); if (p && r && Math.hypot(p[0] - r[0], p[1] - r[1]) > (thrown ? 14 : 3.4)) return false; let big = (how === 'h' || how === 'x') && a.big <= 0, back = how === 'b' || how === 'x'; a.cd = .3; if (big) a.big = 1.0; if (thrown) o.by = '';
+    if (v.safe > 0) return false; let d = (o ? RDMG[o.k] : 1) + (big ? 1 : 0) + (v.dz > 0 ? 1 : 0), what_ = 'hit';
+    if (v.up && !back) { const fresh = this.now - v.up < .4; if (fresh && !thrown) { a.dz = 1.5; a.up = 0; this.push({ what: 'parry', id: to, by }); return true; } if (!big) { if (o) this.wear(o); this.push({ what: 'guard', id: to, by }); return true; } what_ = 'break'; v.up = 0; v.dz = .9; d = Math.max(1, d - 2); }
+    v.safe = .4; if (o) this.wear(o); const h = zone === 'l' ? 0 : zone === 'r' ? 1 : -1; let off; if (h >= 0 && v.arm[h]) { v.ah[h] -= d; d = Math.ceil(d / 2); if (v.ah[h] <= 0) { this.pop(to, h); off = h; } } if (!this.hurt(to, d, by)) this.push({ what: what_, id: to, by, d, big, off, tool: o ? o.k : tool }); else if (off !== undefined) this.push({ what: 'off', id: to, off }); return true;
+  }
+  wear(o) { if (--o.u > 0) return; if (o.k === 'arm') Object.assign(o, { s: -1, by: '' }); else Object.assign(o, { s: 3, by: '', t: 14 }); }
+  time() { this.finish_(); }
+  finish_() { const L = this.alive.sort((x, y) => y[1].hp - x[1].hp); if (L[0]) { this.win = L[0][0]; L[0][1].n = 1; if (!this.bot(this.win)) this.champ = this.win; } this.over('won'); }
+  check() { if (this.phase !== 'play') return; const L = this.alive; if (L.length < 2 || !L.some(([id]) => !this.bot(id))) this.finish_(); }
+}
+if (typeof module !== 'undefined') module.exports = { DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty, TrainParty, RingParty };

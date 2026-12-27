@@ -8,6 +8,7 @@ Blender runs from Python: `pip install bpy numpy scipy scikit-image opencv-pytho
     python art/fun.py assets                    # school upgrades, balloons, false teeth and the note
     python art/town.py assets/tex assets 24 diner   # the town: diner, lake, works, depot (one at a time)
     python art/train.py assets/tex assets 32     # the night train; conductor.py the Conductor
+    python art/ring.py assets/tex assets 32      # the fighting ring; referee.py Mr. Bell
     python art/dock.py assets/tex assets 32      # the fishing dock; toy.py the toy factory, plush.py the sculpted toys in it
     python art/angler.py out                     # the Angler; copy angler.glb and angler_*.jpg to assets/
     python art/ape.py assets preview.png         # player ape
