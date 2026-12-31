@@ -52,7 +52,7 @@ Object.assign(BeMonster.prototype, {
   nearest(i) { const S = i ? 'R' : 'L', p = this.palm(S); let best = null; for (const [id, q] of this.prey()) { if (q.distanceTo(p) > 1.9) continue; const s = this.seize(id, S, p); if (s && (!best || s.d < best.d)) best = { id, ...s }; } return best; },
   /* computer players take hold of what they click on */
   seizeAt(id, ray) { const a = this.apeOf(id), g = this.g; if (!a) return null; let best = null; for (const s of this.shapes(id)) for (let i = 0; i <= 4; i++) { const c = s[1].clone().lerp(s[2], i / 4), d = ray.distanceToPoint(c) / s[3]; if (!best || d < best.d) best = { d, c, r: s[3] }; } const f = g.ahead_(), hq = handQuat('L', UP, f.clone().negate()); return this.seize(id, 'L', best.c.clone().addScaledVector(f, -best.r), hq)?.v; },
-  loose1(id) { const f = this.fly.get(id); return !f || !!f.hit || f.t > .4; },
+  loose1(id) { if (this.stuffed_?.has(id)) return false; const f = this.fly.get(id); return !f || !!f.hit || f.t > .4; },
   seat(id) { const a = this.apeOf(id), R = this.rags ||= new Map(); if (!a) return; if (R.get(id)?.a !== a) { const me = id === this.me, p = me ? this.g.head.clone() : a.root.localToWorld(V(0, 0, .09)); R.set(id, new Rag(a, p, V(0, 0, 1).applyQuaternion(a.root.getWorldQuaternion(Q())))); } R.get(id).gp = null; },
   /* the body hangs from the hand */
   swing_(dt) {
@@ -84,7 +84,7 @@ Object.assign(BeMonster.prototype, {
   clickWall(ray) { const g = this.g, G = this.grip, h = this.vox?.hit(g.head, g.head.clone().addScaledVector(ray.direction, 1.7)); if (!G || !h) return false; if (this.ram_) return true; this.ram_ = { t: 0, p: h.p.clone(), S: G.side }; return true; },
   felt(what, id, part, v, n) {
     const g = this.g, S = g.sound, me = id === this.me, a = this.apeOf(id), p = v && V(v[0], v[1], v[2]), d = v && v.length > 5 && V(v[3], v[4], v[5]);
-    if (what === 'smash') { this.vox?.smash(v); this.jabbed?.(v); return; } if (what === 'log') return this.vox?.replay(v); if (what === 'pick' || what === 'hurl') { if (!this.hunter) what === 'pick' ? this.junkMake(id, part, null) : this.junkFly(id, p, d); return; }
+    if (what === 'smash') { this.vox?.smash(v); if (this.hoard_) { const w = this.vox?.walls?.[v[0]]; if (w) this.hoard_.hole(V(...w.put(v[1], v[2], 0)), v[4]); } this.jabbed?.(v); return; } if (what === 'log') return this.vox?.replay(v); if (what === 'pick' || what === 'hurl') { if (!this.hunter) what === 'pick' ? this.junkMake(id, part, null) : this.junkFly(id, p, d); return; }
     if (what === 'lose') { this.tear(id, part); if (part.startsWith('arm') || part.startsWith('leg')) this.scream(p || this.where(id), me); return; } if (!a || !p) return;
     if (what === 'knock') { if (this.grip?.id === id) this.grip = this.pull = null; const q = (this.where(id) || p).clone(); this.fly.set(id, { p: q, v: d.clone(), t: 0, down: 1.3 }); this.seat(id); g.burst(p, GORE, 50, 2.4, d.clone().normalize()); S.crack(p); S.thud(p, 5, 120, .35); this.scream(p, me); if (me) { g.freeze = true; g.flash(0xb00000, .8); g.buzzAll(1, 400); } return; }
     if (what === 'slash') return this.slashed(id, a, part, p, d); if (what === 'sock') { g.burst(p, GORE, 24, 2, d); S.thud(p, 5, 140, .25); S.splat(p); this.daze_(id, .9); return; }
@@ -101,7 +101,7 @@ Object.assign(BeMonster.prototype, {
 
   /* ---------- claws and fists ---------- */
   claws(dt) {
-    const g = this.g, C = this.claw_ ||= [{}, {}], k = g.k, need = this.brute ? 2.1 : 3; if (!g.vr) return; let L = null;
+    const g = this.g, C = this.claw_ ||= [{}, {}], k = g.k, need = this.brute ? 2.1 : 3; if (!g.vr || this.keeps) return; let L = null;
     g.hands.forEach((h, i) => {
       const S = i ? 'R' : 'L', q = C[i], P = g.handPose[i].p, tip = this.palm(S).add(V((i ? -1 : 1) * .06 * k, 0, 0).applyQuaternion(g.handPose[i].q)), rel = tip.clone().sub(g.head), v = q.rel ? rel.clone().sub(q.rel).divideScalar(Math.max(dt, .005)) : V(); q.rel = rel; q.v = (q.v || V()).lerp(v, .55); q.cool = (q.cool || 0) - dt; const from = q.tip || tip; q.tip = tip.clone(); const b = g.raw[h.side]?.buttons, f0 = b?.[0]?.value || 0, f1 = b?.[1]?.value || 0, blade = this.saws && i, open = blade || f0 < .4 && f1 < .4, fist = f0 > .5 && f1 > .5; if (P.y < -9 || q.cool > 0 || this.grip?.side === S || this.pull || this.junk?.some(j => j.hand === i && j.own) || !open && !fist) return; const sp = q.v.length(); if (sp < (open ? need : need * 1.05) * Math.sqrt(k)) return;
       L ||= this.prey().filter(([id, p]) => id !== this.grip?.id && p.distanceTo(g.head) < 2.6 * k); let best = null, bd = blade ? .30 : .10; for (const [id] of L) for (const s of this.shapes(id)) for (let j = 0; j <= 2; j++) { const n = this.near1(s, from.clone().lerp(tip, j / 2)); if (n.d < bd) { bd = n.d; best = [id, s[0], n.c, s[3], from.clone().lerp(tip, j / 2)]; } } if (!best) return; q.cool = .34; const [id, n, c, rad, e] = best, out = e.sub(c).setLength(rad), at = c.clone().add(out), dir = q.v.clone().normalize(), r = x => Math.round(x * 1000) / 1000; this.act(open ? 'slash' : 'sock', id, n < 2 ? 'head' : HOLDN[n], [...at.toArray(), ...dir.toArray()].map(r)); g.buzz(h, 1, open ? 110 : 160);

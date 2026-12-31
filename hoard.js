@@ -1,0 +1,125 @@
+/* Two guests in Be the Monster. This one: the Taxidermist, who walks on his hands, fills every building with stuffed animals, and sews grubs up.
+   A stuffed grub stands still for 45 seconds. A friend can pull the stitches out; after that it belongs to him for good. And the Butler's table, bell and plates, which everybody sees. */
+const STUFF = { need: 2.4, eyes: 5, near: 12 }, rng_ = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+/* loaded after everything else, so that nobody has to wait for it */
+async function loadGuests(g, glb, pic) {
+  const [tx, bt, hd, ...t] = await Promise.all([glb('taxi.glb'), glb('butler.glb'), glb('hoard.glb'), pic('assets/taxi_paint.jpg'), pic('assets/taxi_normal.jpg'), pic('assets/butler_paint.jpg'), pic('assets/butler_normal.jpg')]); for (const q of t) { q.flipY = false; q.anisotropy = 4; } t[0].colorSpace = t[2].colorSpace = T.SRGBColorSpace;
+  g.guestTex = { taxi: { paint: t[0], normal: t[1] }, butler: { paint: t[2], normal: t[3] } }; g.hoard = {}; hd.scene.updateMatrixWorld(true); hd.scene.traverse(o => { if (o.isMesh) g.hoard[o.name] = o; }); g.tpl.taxi = tx.scene; g.tpl.butler = bt.scene;
+}
+class Collector extends Pale { constructor(g) { super(g, 'taxi', g.guestTex.taxi, 1.62); this.lean = .78; this.airy = 1.62; } }
+
+/* his things, on the floor and on the walls. The same ones on every screen; only what is near gets drawn */
+class Hoard {
+  constructor(m) {
+    this.m = m; const g = this.g = m.g, N = m.nav, r = rng_(m.at * 77 + 5), order = N.n.map((_, i) => i).filter(i => i >= (N.doors || 0)).sort((a, b) => a - b); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    this.set = {}; this.piles = []; this.heads = []; const put = (k, p, yaw, s = 1) => (this.set[k] ||= []).push({ p, m: new T.Matrix4().compose(p, Q().setFromAxisAngle(UP, yaw), V(s, s, s)) }), dirs = [V(1, 0, 0), V(-1, 0, 0), V(0, 0, 1), V(0, 0, -1)], far = (L, p, d) => !L.some(q => q.distanceTo(p) < d), floor = [], wall = [];
+    for (const i of order.slice(0, 160)) {
+      const n = N.n[i], up = h => V(n.x, n.y + h, n.z), len = (h, d, l, rad) => { const s = World.sweep(up(h), up(h).addScaledVector(d, l), rad); return { p: s.p, l: s.p.distanceTo(up(h)), hit: s.hit }; };
+      if (this.piles.length < 14 && far(this.piles.map(q => q.p), n, 5.5) && dirs.every(d => len(.6, d, 1.5, .1).l > 1.3)) { const s = .85 + r() * .4; this.piles.push({ p: n.clone(), r: 1.55 * s, h: 1.5 * s }); put('pile' + (this.piles.length % 2), n.clone().add(V(0, -.17 * s, 0)), r() * 6, s); floor.push(n.clone()); }
+      for (const d of dirs) {
+        if (floor.length < 85) { const q = len(.45, d, 3.5, .12); if (q.hit && q.l > .7) { const p = q.p.clone().addScaledVector(d, -.42); p.y = n.y; if (far(floor, p, 1.7)) { floor.push(p); put('stuffed' + Math.floor(r() * 5), p, Math.atan2(-d.x, -d.z) + (r() - .5) * 1.5, .8 + r() * .3); } } }
+        if (wall.length < 110) { const h = 1.55 + r() * .55, q = len(h, d, 5, .05), sd = V(d.z, 0, -d.x); if (q.hit && q.l > .5 && far(wall, q.p, .95)) { const flatWall = [-.22, .22].every(k => { const a = up(h).addScaledVector(sd, k), s = World.sweep(a, a.clone().addScaledVector(d, q.l + .3), .05); return s.hit && Math.abs(s.p.distanceTo(a) - q.l) < .06; }); if (flatWall) { wall.push(q.p.clone()); const p = q.p.clone().addScaledVector(d, .045); put('trophy' + Math.floor(r() * 5), p, Math.atan2(-d.x, -d.z), .8 + r() * .35); } } }
+      }
+    }
+    this.mats = new Map(); this.inst = Object.entries(this.set).map(([k, L]) => { const src = g.hoard[k], mt = src.material.clone(); this.mats.set(k, mt); const I = new T.InstancedMesh(src.geometry, mt, L.length); I.frustumCulled = false; I.count = 0; I.renderOrder = 1; g.scene.add(I); return { I, L }; }); this.t = 0;
+  }
+  tick(dt) { if ((this.t -= dt) > 0) return; this.t = .35; const g = this.g, h = g.head, e = g.probe(h); for (const { I, L } of this.inst) { let n = 0; for (const q of L) if (!q.off && Math.abs(q.p.y - h.y) < 4.5 && q.p.distanceTo(h) < STUFF.near) I.setMatrixAt(n++, q.m); I.count = n; I.visible = n > 0; I.instanceMatrix.needsUpdate = true; I.material.envMap = e; I.material.envMapIntensity = 1.1; } }
+  /* a hole in the wall: whatever hung there is gone */
+  hole(p, r) { for (const { L } of this.inst) for (const q of L) if (!q.off && q.p.y > .8 && q.p.distanceTo(p) < r + .35) { q.off = true; this.t = 0; this.g.burst(q.p, [0x8a7050, 0x4a3020], 14, 1.5); } }
+  /* inside one of the heaps nobody sees or hears him */
+  under(p) { return this.piles.some(q => Math.hypot(p.x - q.p.x, p.z - q.p.z) < q.r * .8 && p.y - q.p.y < q.h && p.y > q.p.y - .2); }
+  drop() { this.inst.forEach(({ I }) => { I.removeFromParent(); I.material.dispose(); I.dispose(); }); }
+}
+
+/* one long table in the middle, plates and cups on the floor everywhere */
+class Dining {
+  constructor(m) {
+    this.m = m; const g = this.g = m.g, N = m.nav, r = rng_(m.at * 31 + 9), L = N.n.map((n, i) => ({ n, i })).filter(q => q.i >= (N.doors || 0) && q.n.y < .1), c = L.reduce((s, q) => s.add(q.n), V()).divideScalar(L.length), open = n => [0, 1, 2, 3, 4, 5, 6, 7].reduce((s, k) => { const a = k * Math.PI / 4, p = V(n.x, n.y + .6, n.z), t = World.sweep(p, p.clone().add(V(Math.cos(a) * 2, 0, Math.sin(a) * 2)), .1).p; return Math.min(s, t.distanceTo(p)); }, 2);
+    let best = L[0], bs = -1e9; for (const q of L) { const d = q.n.distanceTo(c); if (d > 16) continue; const s = Math.min(1.7, open(q.n)) * 14 - d; if (s > bs) { bs = s; best = q; } } this.at = best.n.clone(); this.root = new T.Group(); this.root.position.copy(this.at); g.scene.add(this.root); this.meals = 0;
+    const wide = d => { const p = this.at.clone().add(V(0, .6, 0)); return World.sweep(p, p.clone().addScaledVector(d, 3), .1).p.distanceTo(p) + World.sweep(p, p.clone().addScaledVector(d, -3), .1).p.distanceTo(p); }; this.root.rotation.y = wide(V(1, 0, 0)) >= wide(V(0, 0, 1)) ? 0 : Math.PI / 2; this.add('table', V()); for (const x of [-.85, -.42, 0, .42, .85]) this.add('plate', V(x, .855, .30 * (x % .8 ? 1 : -1))); this.add('dome', V(0, .87, 0)); this.lid = this.root.children.at(-1); this.root.updateMatrixWorld(true);
+    this.cups = []; const pool = N.n.filter((n, i) => i >= (N.doors || 0)); for (let i = 0; i < 40; i++) { const n = pool[Math.floor(r() * pool.length)], a = r() * 6.3, p = World.sweep(V(n.x, n.y + .3, n.z), V(n.x + Math.cos(a) * .9, n.y + .3, n.z + Math.sin(a) * .9), .12).p; p.y = n.y + .005; this.cups.push({ p, k: i % 2 ? 'cup' : 'plate', on: true, q: Q().setFromAxisAngle(UP, r() * 6) }); }
+    this.inst = ['cup', 'plate'].map(k => { const s = g.hoard[k], I = new T.InstancedMesh(s.geometry, s.material.clone(), 20); I.frustumCulled = false; I.count = 0; g.scene.add(I); return { k, I }; }); this.fresh = true; this.env();
+  }
+  add(k, p) { const s = this.g.hoard[k], o = new T.Mesh(s.geometry, s.material.clone()); o.position.copy(p); this.root.add(o); return o; }
+  env() { const e = this.g.probe(this.at), h = this.g.probe(this.g.head); this.root.traverse(o => { if (o.isMesh) { o.material.envMap = e; o.material.envMapIntensity = 1.2; } }); this.inst.forEach(q => { q.I.material.envMap = h; }); }
+  tick(dt) { if ((this.t = (this.t || 0) - dt) < 0) { this.t = 1; this.env(); } if (!this.fresh) return; this.fresh = false; const M = new T.Matrix4(); for (const { k, I } of this.inst) { let n = 0; for (const c of this.cups) if (c.on && c.k === k) I.setMatrixAt(n++, M.compose(c.p, c.q, V(1.15, 1.15, 1.15))); I.count = n; I.instanceMatrix.needsUpdate = true; } }
+  /* what is left of a guest, on a silver plate */
+  serve(a) { const g = this.g, i = this.meals++ % 5, x = [-.85, .42, -.42, .85, 0][i], pl = this.add('platter', V(x, .862, 0)); pl.scale.setScalar(.72); const h = g.loose_.make('head', a); h.position.set(x, 1.05, 0); h.rotation.y = (i % 2 ? 1 : -1) * .3; this.root.add(h); this.env(); return this.root.localToWorld(V(x, 1.05, 0)); }
+  drop() { this.root.traverse(o => { if (o.isMesh) o.material.dispose(); }); this.root.removeFromParent(); this.inst.forEach(q => { q.I.removeFromParent(); q.I.material.dispose(); q.I.dispose(); }); }
+}
+
+const GUESTDO = new Set(['stuff', 'snip', 'free', 'clatter', 'bell']);
+Object.assign(BeMonster.prototype, {
+  /* he can have arrived late: the models load in the background */
+  guests_() {
+    const k = this.s.kind, g = this.g; if (this.s.phase !== 'play' || !g.hoard || this.tag) return; if (k === 'taxi' && !this.hoard_) this.hoard_ = new Hoard(this); if (k === 'butler' && !this.dining) this.dining = new Dining(this);
+    if (BRUTES[k] && !this.brute) { this.brute = new Brute(this, k, this.hunter); if (this.hunter) this.brute.wear(g.head); }
+  },
+  guestsGone() { this.hoard_?.drop(); this.hoard_ = null; this.dining?.drop(); this.dining = null; this.echo?.drop(); this.echo = null; for (const id of [...this.stuffed_?.keys() || []]) this.unsew(id); this.shelf_?.forEach(a => { a.root.removeFromParent(); a.mats.forEach(m => m.dispose()); }); this.shelf_ = []; this.eyes_?.stop(); this.eyes_ = null; this.cup_?.o.removeFromParent(); this.cup_ = null; this.flown?.forEach(f => f.o.removeFromParent()); this.flown = []; this.sew_ = 0; this.sewing_ = 0; this.bell_ = 0; this.pulls = null; },
+  guest(what, id, part, v, n) {
+    const g = this.g, S = g.sound, me = id === this.me, p = v && V(v[0], v[1], v[2]);
+    if (what === 'stuff') return this.stuff(id, p, v[3], this.o_?.stuffed || 45);
+    if (what === 'snip') { const z = this.stuffed_?.get(id); if (!z) return; z.n = n; z.sew.forEach(q => q.forEach((o, i) => { o.visible = i >= n; })); S.thud(z.p, 3, 1900, .14, 'bandpass'); S.thud(z.p, 2.5, 900, .2, 'bandpass', .05); S.crack(z.p); if (me) { g.buzzAll(.7, 120); g.say('SOMEBODY IS PULLING YOUR STITCHES OUT!', 1.4); } if (this.hunter && !(this.told > performance.now())) { this.told = performance.now() + 7000; g.say('SOMEBODY IS TOUCHING YOUR COLLECTION!', 2.5); S.voice('taxi_who', null, 1.6); } return; }
+    if (what === 'free') { const z = this.stuffed_?.get(id); if (!z) return; g.burst(z.p, [0xe8dcc0, 0xd8c8a0, 0xffffff], 60, 2); S.chime(true); this.unsew(id); this.ground(id, z.p); const who = part === this.me ? 'YOU' : this.name(part); if (me) g.say('YOU ARE FREE! RUN!', 2.5); else if (!this.hunter && !/^b/.test(id)) g.say(`${who} SAVED ${this.name(id)}!`, 2); return; }
+    if (what === 'clatter') { const c = this.dining?.cups[+id.slice(1)]; if (c) { c.on = false; this.dining.fresh = true; } g.burst(p, [0xffffff, 0xe8e4da, 0xc8c4ba], 26, 2.4); for (let i = 0; i < 5; i++) S.thud(p, 3.2, 2600 + Math.random() * 2600, .10, 'bandpass', i * .035); this.echo?.ring(p, part === 'hit' ? 6 : 12, 1); if (part === 'hit' && this.hunter) { g.flash(0xffffff, .7); g.buzzAll(1, 300); g.say('SOMEBODY THREW A PLATE AT YOU', 2); } return; }
+    if (what === 'bell') { const at = this.hunter ? null : this.face; for (const [f, l] of [[1318, 3.2], [2637, 2.2], [3951, 1.4], [1325, 3]]) S.tone(at, f, at ? 1.6 : .16, l, 'sine', 0, f); this.bell_ = 0; if (this.hunter) this.echo?.ring(g.head, 45, 1.15, 11, 1); else if (!this.out) { g.say('THE BELL! DO NOT MOVE!', 2.2); if (!(this.told > performance.now())) { this.told = performance.now() + 60000; } } }
+  },
+  /* ---------- sewn up ---------- */
+  stuff(id, p, yaw, left) {
+    const g = this.g, M = this.stuffed_ ||= new Map(), a = this.apeOf(id), me = id === this.me; if (M.has(id) || !a || !p) return; if (this.grip?.id === id) this.grip = this.pull = null; this.fly.delete(id); this.rags?.delete(id); const at = p.clone(); at.y = World.floor(p.clone().add(V(0, .1, 0)), .1) + .84;
+    const z = { p: at, yaw, d: V(Math.sin(yaw), 0, Math.cos(yaw)), until: performance.now() + left * 1000, n: 0, kind: [...String(id)].reduce((s, c) => s + c.charCodeAt(0), 0) % 4, sew: [], o: [] }; M.set(id, z); z.stand = new T.Mesh(g.hoard.stand.geometry, g.hoard.stand.material.clone()); z.stand.material.envMap = g.probe(at); z.stand.position.copy(at).setY(at.y - .84); g.scene.add(z.stand);
+    for (const q of me ? [a, g.twins.ape] : [a]) { const L = []; z.sew.push(L); z.o.push(...this.thread(q, L)); } g.sound.rattle(at); g.sound.thud(at, 3, 200, .25); const w = this.brute?.f; if (w && !this.hunter) w.speak_?.('taxi_stuffed'); g.sound.voice('taxi_stuffed', this.hunter ? null : this.face || at, this.hunter ? 1.4 : 2.6);
+    if (me) { g.freeze = true; g.buzzAll(1, 600); g.flash(0x201008, .9); g.say('HE STUFFED YOU! CALL YOUR FRIENDS!', 4); } else if (this.hunter) g.say(this.stuffed_.size === 1 ? 'STUFFED! LOOK THROUGH THEIR EYES ON THE TV' : 'STUFFED!', 2.5); else if (!/^b/.test(id)) g.say(`${this.name(id)} IS STUFFED! PULL THE STITCHES OUT`, 3);
+  },
+  /* glass eyes and black thread, sewn onto the skin */
+  thread(a, L) {
+    const g = this.g, out = [], on = (bone, o) => { const s = new T.Group(); a.rest[bone].inv.decompose(s.position, s.quaternion, s.scale); s.add(o); a.b[bone].add(s); out.push(s); return o; }, m = this.threadM ||= new T.MeshStandardMaterial({ color: 0x0c0a08, roughness: .6 }), G = this.threadG ||= new T.CapsuleGeometry(.0052, .046, 2, 6);
+    for (const s of [1, -1]) { if (a.lost?.has(s > 0 ? 'eyeL' : 'eyeR')) continue; const e = new T.Mesh(g.hoard.glass.geometry, g.hoard.glass.material); a.cut.value[s > 0 ? 'z' : 'w'] = 1; e.scale.setScalar(1.15); e.position.copy(eyeOf(a, s, 0)).add(V(0, .002, -.004)); e.renderOrder = 3; e.material.envMap = g.probe(g.head); e.material.envMapIntensity = 2.2; on('head', e); }
+    const x = (bone, at, n) => { const o = new T.Group(); for (const k of [-1, 1]) { const c = new T.Mesh(G, m); c.rotation.z = k * .6; c.renderOrder = 3; c.frustumCulled = false; o.add(c); } o.position.copy(at); o.quaternion.setFromUnitVectors(V(0, 0, 1), n.normalize()); on(bone, o); L.push(o); }; for (let i = 0; i < 6; i++) { if (i % 2) { const k = (i - 3) * .030; x('head', V(k, -.075 + k * k * 5, .185 - k * k * 6), V(k * 6, -.2, 1)); } else x('spine', V(0, -.32 - i * .034, .118), V(0, 0, 1)); } return out;
+  },
+  /* it stands the way he likes it. Real players still move their head and mouth a little */
+  stiff(id, a, z) {
+    const g = this.g, t = z.kind, arms = (S, s, F, Lf) => { const up = [.18, -.10, .30, -.02][t], out = [.30, .36, .20, .30][t], fw = [.26, .16, .10, .34][t], b = t === 3 && s < 0 ? .22 : 0, p = z.p.clone().addScaledVector(Lf, s * out).addScaledVector(F, fw).add(V(0, up + b, 0)); return { p, q: handQuat(S, V(0, 1, 0).addScaledVector(F, .3).normalize(), F.clone().negate()) }; };
+    a.root.visible = true; a.stand(z.p, z.d.clone().add(V(0, .1, 0)).normalize(), arms); a.curl('L', .55, .55, .4); a.curl('R', .55, .55, .4); a.env(g.probe(z.p));
+  },
+  unsew(id) { const z = this.stuffed_?.get(id); if (!z) return; this.stuffed_.delete(id); z.o.forEach(o => o.removeFromParent()); { const a = this.apeOf(id); for (const q of id === this.me ? [a, this.g.twins.ape] : [a]) if (q) { if (!q.lost?.has('eyeL')) q.cut.value.z = 0; if (!q.lost?.has('eyeR')) q.cut.value.w = 0; } } z.stand.material.dispose(); z.stand.removeFromParent(); if (id === this.me) this.g.freeze = false; },
+  /* too late: it stays there, on its stand */
+  shelve_(id, a) { const z = this.stuffed_?.get(id), g = this.g; if (!z) return false; this.stuffed_.delete(id); g.sound.thud(z.p, 3, 120, .4); if (/^b\d/.test(id)) { this.stiff(id, a, z); (this.shelf_ ||= []).push({ root: z.stand, mats: [z.stand.material] }); return true; } z.o.forEach(o => o.removeFromParent()); const b = new Ape(g.tpl.lite); b.order(3); b.tintOn.value = a.tintOn.value; b.tint.value.copy(a.tint.value); g.scene.add(b.root); this.thread(b, []); this.stiff(id, b, z); a.root.visible = false; (this.shelf_ ||= []).push(b, { root: z.stand, mats: [z.stand.material] }); return true; },
+  dined(id, a) { const g = this.g; if (!this.dining) return false; const p = this.dining.serve(a); g.gore.burst(p, 60, 1.6, UP); for (let i = 0; i < 4; i++) g.gore.splat(V(p.x + Math.random() - .5, World.floor(p, 0), p.z + Math.random() - .5), UP, .6 + Math.random()); g.sound.crack(p); g.sound.splat(p); g.sound.tone(p, 1318, 1, 1.6, 'sine'); a.root.visible = false; return true; },
+  guestSync(d) { const M = this.stuffed_; for (const [id, left, x, y, z, yaw] of d.stuffed || []) { if (this.dead.has(id)) continue; const q = M?.get(id); if (q) q.until = performance.now() + left * 1000; else if (this.g.hoard) this.stuff(id, V(x, y, z), yaw, left); } if (M?.size && d.phase === 'play') { const on = new Set((d.stuffed || []).map(q => q[0])); for (const [id, z] of [...M]) if (!on.has(id)) { this.unsew(id); this.ground(id, z.p); } } },
+
+  /* ---------- every frame ---------- */
+  guestTick(dt) {
+    this.guests_(); const g = this.g, k = this.brute?.kind, on = this.s.phase === 'play' && !this.waking; this.hoard_?.tick(dt); this.dining?.tick(dt); this.throwTick(dt); if (this.stuffed_?.size) for (const [id, z] of this.stuffed_) if (id === this.me) { z.d.copy(flat(g.ahead_()).normalize()); this.stiff(id, g.twins.ape, z); }
+    if (k !== 'taxi' && k !== 'butler') return; const stick = g.vr ? !!g.raw.right?.buttons[3]?.pressed : !!g.keys.KeyC, press = stick && !this.stick_; this.stick_ = stick; this.bell_ = (this.bell_ || 0) + dt;
+    if (this.hunter && k === 'butler') { this.echo ||= new Echo(this); this.echo.tick(dt); if (press && on) { if (this.bell_ > 22) this.act('bell', ''); else g.say(`THE BELL NEEDS ${Math.ceil(22 - this.bell_)} MORE SECONDS`, 1.2); } if (this.grip && on && this.grip.t > 1 && this.dining) { const h = this.hang(); if (h && Math.hypot(h.p.x - this.dining.at.x, h.p.z - this.dining.at.z) < 1.75 && Math.abs(h.p.y - this.dining.at.y) < 2.4 && !(this.ate > performance.now())) { this.ate = performance.now() + 900; this.act('serve', this.grip.id); } } }
+    if (this.hunter && k === 'taxi') { this.sewTick(dt, on); const M = [...this.stuffed_ || []], want = M.length && on && !this.noEyes; if (press) this.noEyes = !this.noEyes; if (want) { const [, z] = M[Math.floor(performance.now() / 1000 / STUFF.eyes) % M.length]; (this.eyes_ ||= new SpyTV(g, '● THROUGH THEIR EYES')).tick(dt, z.p.clone().addScaledVector(z.d, .2).add(V(0, .05, 0)), Q().setFromUnitVectors(V(0, 0, -1), z.d)); } else if (this.eyes_) { this.eyes_.stop(); this.eyes_ = null; } }
+    if (!this.hunter && on && !this.out && this.stuffed_?.size && !this.stuffed_.has(this.me) && g.vr) this.pullTick(); 
+  },
+  /* the needle goes in and out: hold somebody in one hand and move the other one back and forth over them */
+  sewTick(dt, on) {
+    const G = this.grip, g = this.g; if (!G || !on || G.t < .3) { this.sew_ = 0; this.sewing_ = 0; return; } let v = 0, at = null; if (g.vr) { const i = G.side === 'L' ? 1 : 0, S = i ? 'R' : 'L', p = this.palm(S), d = Math.min(...this.shapes(G.id).map(s => this.near1(s, p).d)); if (d < .30 && this.sq[i].v?.length() > .35) { v = Math.min(3, this.sq[i].v.length()); at = p; } } else if (this.sewing_ > 0) { this.sewing_ -= dt; v = 1.5; at = this.hang()?.p; }
+    if (!v) return; const was = this.sew_ || 0; this.sew_ = was + v * dt; if (Math.floor(this.sew_ / .26) !== Math.floor(was / .26)) { g.sound.thud(at, 2, 2400, .05, 'bandpass'); g.sound.thud(at, 1.6, 700, .09, 'bandpass', .05); g.burst(at, [0xe8dcc0, 0xfff8e8], 5, .8); g.buzz(g.hands[G.side === 'L' ? 1 : 0], .7, 40); if (Math.random() < .3) this.scream(at); }
+    if (this.sew_ > STUFF.need) { this.sew_ = 0; this.sewing_ = 0; const h = this.hang(), f = this.face, y = Math.atan2(f.x - h.p.x, f.z - h.p.z), r = q => Math.round(q * 100) / 100; this.act('stuff', G.id, '', [h.p.x, h.p.y, h.p.z, y, 0, 0].map(r)); g.buzzAll(1, 200); }
+  },
+  /* a friend: squeeze at the thread and pull. Six times */
+  pullTick() { const g = this.g; this.pulls ||= [{}, {}]; g.hands.forEach((h, i) => { const q = this.pulls[i], on = squeezed(g.pad[h.side]), p = g.handPose[i].p; if (!on) { q.id = null; q.used = false; return; } if (!q.id && !q.used) { for (const [id, z] of this.stuffed_) { const c = z.p.clone().add(V(0, T.MathUtils.clamp(p.y - z.p.y, -.55, .1), 0)); if (c.distanceTo(p) < .42) { q.id = id; q.from = p.clone(); g.buzz(h, .6, 60); } } q.used = true; } if (q.id && p.distanceTo(q.from) > .15) { this.act('snip', q.id); g.buzz(h, 1, 110); q.id = null; } }); },
+  /* brave computer grubs help each other when he is not looking */
+  rescue(a, dt, foe) { if (a.i % 3 || a.panic > 0) return false; let best = null, bd = 9; for (const [id, z] of this.stuffed_) { const d = z.p.distanceTo(a.w.p); if (d < bd && z.p.distanceTo(foe) > 5.5 && Math.abs(z.p.y - a.w.p.y) < 1.5) { bd = d; best = [id, z]; } } if (!best) return false; const [id, z] = best; if (bd > 1.05) { if ((a.see_ = (a.see_ || 0) - dt) < 0) { a.see_ = .5; a.can_ = World.see(a.w.p.clone().add(V(0, .6, 0)), z.p, .1, true); } if (!a.can_) return false; a.w.go(flat(z.p).setY(a.w.p.y), 2.2, dt); a.at = this.nav.nearest(a.w.p); a.to = undefined; return true; } if ((a.snip_ = (a.snip_ || 0) - dt) < 0) { a.snip_ = 1.1; this.act('snip', id, 'b' + a.i); } return true; },
+
+  /* ---------- plates to throw ---------- */
+  throwTick(dt) {
+    const g = this.g, D = this.dining, live = D && !this.hunter && !this.out && this.s.phase === 'play' && !this.spotFor(this.me); if (this.cup_ && !live) { this.cup_.o.removeFromParent(); this.cup_ = null; }
+    if (live && g.vr) g.hands.forEach((h, i) => { const on = squeezed(g.pad[h.side]), q = (this.cupH ||= [{}, {}])[i], p = g.handPose[i].p; q.v = (q.v || V()).lerp(q.p ? p.clone().sub(q.p).divideScalar(Math.max(dt, .005)).clampLength(0, 14) : V(), .4); q.p = p.clone(); if (on && !q.on && !this.cup_) this.takeCup(p, .30, i); if (!on && this.cup_?.hand === i) this.toss(q.v.clone().multiplyScalar(1.5)); q.on = on; });
+    if (this.cup_) { const c = this.cup_, i = c.hand, h = g.vr ? g.handPose[i] : { p: g.head.clone().addScaledVector(g.ahead_(), .5).add(V(0, -.22, 0)), q: Q() }; c.o.position.copy(h.p); c.o.quaternion.copy(h.q); }
+    for (const f of [...this.flown || []]) { f.t += dt; f.v.y -= FALL * dt; f.o.rotateX(dt * 9); const n = g.gore.move(f, dt, .05), m = this.face, d = m && V(f.p.x - m.x, Math.max(0, Math.abs(f.p.y - m.y + .5) - .6), f.p.z - m.z).length(), hit = d < .42; f.o.position.copy(f.p); if (!n && !hit && f.t < 5) continue; f.o.removeFromParent(); this.flown = this.flown.filter(q => q !== f); this.act('clatter', 'p' + f.i, hit ? 'hit' : '', [f.p.x, f.p.y, f.p.z, 0, 0, 0].map(q => Math.round(q * 100) / 100)); if (hit) g.say('RIGHT ON HIS HEAD!', 1.6); }
+  },
+  takeCup(p, reach, hand) { const D = this.dining; let b = -1, bd = reach; D.cups.forEach((c, i) => { const d = c.p.distanceTo(p); if (c.on && d < bd) { bd = d; b = i; } }); if (b < 0) return false; const g = this.g, c = D.cups[b], s = g.hoard[c.k], o = new T.Mesh(s.geometry, s.material.clone()); o.material.envMap = g.probe(g.head); o.renderOrder = 3; g.scene.add(o); c.on = false; D.fresh = true; this.cup_ = { i: b, o, hand }; g.sound.thud(c.p, .8, 2400, .08, 'bandpass'); return true; },
+  toss(v) { const c = this.cup_; this.cup_ = null; (this.flown ||= []).push({ ...c, p: c.o.position.clone(), v: v.clampLength(.5, 15), t: 0 }); },
+  /* computer players: click a plate, then click to throw it; click a stuffed friend to pull a stitch */
+  help(ray) { const g = this.g; if (this.s.phase !== 'play' || this.out) return; if (this.cup_) return this.toss(ray.direction.clone().multiplyScalar(11).add(V(0, 1.5, 0))); for (const [id, z] of this.stuffed_ || []) if (z.p.distanceTo(g.head) < 2.6 && ray.distanceToPoint(z.p.clone().add(V(0, -.2, 0))) < .5) return this.act('snip', id); const D = this.dining; if (D) { let b = null, bd = .4; for (const c of D.cups) { const d = ray.distanceToPoint(c.p); if (c.on && d < bd && c.p.distanceTo(g.head) < 2.6) { bd = d; b = c; } } if (b) this.takeCup(b.p, .1, 1); } },
+  guestTip() {
+    const g = this.g, k = this.brute?.kind, z = this.stuffed_?.get(this.me), sec = q => Math.max(0, Math.ceil((q.until - performance.now()) / 1000)); if (z) return `   STUFFED FOR GOOD IN ${sec(z)}. CALL YOUR FRIENDS!`; if (k === 'taxi') { if (this.hunter) return this.grip ? `   ${this.sew_ ? 'SEWING ' + Math.min(99, Math.round(this.sew_ / STUFF.need * 100)) + '%' : g.vr ? 'SEW: RUB THE OTHER HAND ON THEM' : 'CLICK THEM TO SEW'}` : this.hoard_?.under(g.head) ? '   HIDDEN IN YOUR PILE' : `   STUFFED ${this.stuffed_?.size || 0}`; let b = null; for (const [id, q] of this.stuffed_ || []) if (!b || q.until < b[1].until) b = [id, q]; return b ? `   ${/^b/.test(b[0]) ? 'A GRUB' : this.name(b[0])} IS STUFFED: ${sec(b[1])}   PULL THE THREAD OUT` : ''; }
+    if (k !== 'butler') return ''; if (!this.hunter) return this.cup_ ? '   THROW IT: HE FOLLOWS THE NOISE' : '   HE IS BLIND. BE QUIET, MOVE SLOWLY'; const D = this.dining, d = D && Math.round(Math.hypot(D.at.x - g.head.x, D.at.z - g.head.z)); return this.grip ? `   CARRY THEM TO THE TABLE: ${d} M` : this.bell_ > 22 ? `   ${g.vr ? 'RIGHT STICK CLICK' : 'C'}: RING THE BELL` : `   BELL IN ${Math.ceil(22 - this.bell_)}`;
+  }
+});

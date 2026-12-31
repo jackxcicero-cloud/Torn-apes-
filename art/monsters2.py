@@ -1,6 +1,6 @@
 """The Taxidermist and the Butler, and the hoard. usage: python monsters2.py taxi|butler|hoard|heads OUT.png [SAMPLES]"""
 import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from sculpt import *
-WHAT,OUT=sys.argv[1:3]; SPP=int(sys.argv[3]) if len(sys.argv)>3 else 48; H=float(os.environ.get('H','.0085')); random.seed(5)
+WHAT,OUT=sys.argv[1:3]; SPP=int(sys.argv[3]) if len(sys.argv)>3 else 48; H=float(os.environ.get('H','.0085')); GAME='GAME' in os.environ; random.seed(5)
 bpy.ops.wm.read_factory_settings(use_empty=True); C=bpy.context
 sg=lambda p,s:(p[0]*s,p[1],p[2])
 def skeleton(spine,head,jaw,SH,EL,WR,PM,HI,KN,AN,TO,F):
@@ -67,9 +67,10 @@ def taxidermist():
             S='L' if s_>0 else 'R'; a_,b_=V(sg(f[1],s_)),V(sg(f[2],s_)); d=(b_-a_).normalized(); D.tube([b_-d*.030,b_+d*.006,b_+d*.016],[.0295,.0265,.016],brass,f'f{i}b{S}',12,2); D.tube([b_+d*.012,b_+d*.040+V((0,0,-.004)),b_+d*.095+V((0,0,-.022))],[.0062,.0050,.0006],steel,f'f{i}b{S}',7,3)
     # pelts over his shoulders: tufts of hair, many of them, in three colours
     def tufts(cx,cy,cz,rx,ry,rz,n,ms,l,bone,lowest=-9):
-        v={m:([],[]) for m in ms}
+        v={m:([],[]) for m in ms}; big=1.
+        if GAME: n=int(n*.075); big=3.4
         for i in range(n):
-            u=random.uniform(0,math.tau); w=random.uniform(-.35,1); q=V((math.cos(u)*math.sqrt(1-w*w),math.sin(u)*math.sqrt(1-w*w),w)); p=V((cx+q.x*rx,cy+q.y*ry,cz+q.z*rz)); nrm=V((q.x/rx,q.y/ry,q.z/rz)).normalized(); d=(nrm*.42+V((0,.05,-1))+V((random.gauss(0,.22),random.gauss(0,.22),random.gauss(0,.18)))).normalized(); L=l*random.uniform(.6,1.25); sd=d.cross(nrm).normalized()*random.uniform(.004,.009); m=ms[int((math.sin(cx*9+q.x*5+q.y*4)+1)*.5*len(ms)*.999)] if random.random()<.75 else random.choice(ms); vs,fs=v[m]; k_=len(vs); vs+=[p-sd,p+sd,p+d*L*.55+nrm*.012+sd*.8,p+d*L*.55+nrm*.012-sd*.8,p+d*L]; fs+=[(k_,k_+1,k_+2,k_+3),(k_+3,k_+2,k_+4)]
+            u=random.uniform(0,math.tau); w=random.uniform(-.35,1); q=V((math.cos(u)*math.sqrt(1-w*w),math.sin(u)*math.sqrt(1-w*w),w)); p=V((cx+q.x*rx,cy+q.y*ry,cz+q.z*rz)); nrm=V((q.x/rx,q.y/ry,q.z/rz)).normalized(); d=(nrm*.42+V((0,.05,-1))+V((random.gauss(0,.22),random.gauss(0,.22),random.gauss(0,.18)))).normalized(); L=l*random.uniform(.6,1.25); sd=d.cross(nrm).normalized()*random.uniform(.004,.009)*big; m=ms[int((math.sin(cx*9+q.x*5+q.y*4)+1)*.5*len(ms)*.999)] if random.random()<.75 else random.choice(ms); vs,fs=v[m]; k_=len(vs); vs+=[p-sd,p+sd,p+d*L*.55+nrm*.012+sd*.8,p+d*L*.55+nrm*.012-sd*.8,p+d*L]; fs+=[(k_,k_+1,k_+2,k_+3),(k_+3,k_+2,k_+4)]
         for m,(vs,fs) in v.items():
             if fs: me=bpy.data.meshes.new('f'); me.from_pydata([tuple(q) for q in vs],[],fs); o=bpy.data.objects.new('f',me); C.scene.collection.objects.link(o); D.stick(o,bone,m)
     fr=[mat('hairA','4a2e19',.8),mat('hairB','6b4a2b',.8),mat('hairC','2a1a10',.8)]; tufts(0,.17,-.300,.345,.215,.200,9000,fr,.115,'spine'); tufts(0,.07,-.165,.150,.130,.075,2600,[mat('hairD','8f8170',.85),mat('hairE','b9ad98',.85)],.085,'spine')
