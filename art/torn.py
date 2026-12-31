@@ -1,7 +1,7 @@
-"""Pieces that come off a grub: arms, head, ears, eyes and both halves, closed with modeled flesh. usage: python torn.py ape.glb gore.glb OUTDIR [toon|sock|hippo|bolt]"""
+"""Pieces that come off a grub: arms, head, ears, eyes and both halves, closed with modeled flesh. usage: python torn.py ape.glb gore.glb OUTDIR [toon|sock|hippo|pygmy|bolt|bones|gloop|tank]"""
 import bpy, sys, math, bmesh, random
 from mathutils import Vector as V, Matrix as M
-SRC,GORE,OUT=sys.argv[1:4]; KIND=sys.argv[4] if len(sys.argv)>4 else ''; EARX={'toon':.172,'sock':.176,'bolt':.133}.get(KIND,.138)          # where the ears start
+SRC,GORE,OUT=sys.argv[1:4]; KIND=sys.argv[4] if len(sys.argv)>4 else ''; EARX={'toon':.172,'sock':.176,'bolt':.133,'gloop':.30}.get(KIND,.138)          # where the ears start
 random.seed(3); bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=GORE); gore={o.name:o for o in bpy.context.scene.objects if o.type=='MESH'}
 bpy.ops.import_scene.gltf(filepath=SRC); sc=bpy.context.scene
@@ -55,7 +55,7 @@ bm.free();
 turn('jaw',V((1,0,0)),.6); bm,mats=grab(); b=bm.copy(); m=list(mats); keep(b,lambda c:abs(c.x)<.23); cut(b,(0,0,-.115),(0,0,1),m); out('head',b,m,(0,0,.05),[],.55)
 # ears and eyes
 for s,S in((1,'L'),(-1,'R')):
-    b=bm.copy(); m=list(mats); H=KIND=='hippo'; keep(b,(lambda c:c.x*s>.10 and c.z>.150 and c.y>.01) if H else lambda c:c.x*s>.1 and -.1<c.z<.12); cut(b,(0,0,.162) if H else (s*EARX,0,0),(0,0,1) if H else (s,0,0),m); out('ear'+S,b,m,(s*.14,.053,.180) if H else (s*.165,.03,.02),[],1)
+    b=bm.copy(); m=list(mats); H=KIND in('hippo','pygmy'); G=KIND=='gloop'; H or G or KIND!='bones' or keep(b,lambda c:False); keep(b,(lambda c:c.x*s>.10 and c.z>.150 and c.y>.01) if H else (lambda c:c.x*s>.06 and c.z>.125) if G else lambda c:c.x*s>.1 and -.1<c.z<.12); cut(b,(0,0,.162) if H else (0,0,.150) if G else (s*EARX,0,0),(0,0,1) if H or G else (s,0,0),m); O=(s*.14,.053,.180) if H else (s*.12,-.008,.215) if G else (s*.165,.03,.02); out('ear'+S,b,m,O,[('bone1',place(O,M.Rotation(.7,4,'Y'),1.1))] if KIND=='bones' else [],1)
     if 'eyeball' in gore: q=gore['eyeball'].copy(); q.data=q.data.copy(); q.name='eye'+S; sc.collection.objects.link(q); done.append(q); continue
     b=bm.copy(); m=list(mats); idx=[i for i,q in enumerate(m) if q.name.split('.')[0] in('eye','pupil','claw','iris')]; bmesh.ops.delete(b,geom=[f for f in b.faces if f.material_index not in idx],context='FACES'); keep(b,lambda c:c.x*s>0)
     c=tuple(sum((v.co for v in b.verts),V())/len(b.verts)) if H else (s*.058,-.108,.022); out('eye'+S,b,m,c,[('gut',place((c[0],c[1]+.03+k*.036,c[2]-.004*k),M.Rotation(math.pi/2,4,'Z'),.8)) for k in range(3)] if 'gut' in gore else [],.6)

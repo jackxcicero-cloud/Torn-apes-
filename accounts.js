@@ -8,7 +8,7 @@ const OWNER = code(process.env.OWNER_CODE), PROOF = OWNER.length >= 8 ? hash('ow
 if (OWNER && !PROOF) console.log('OWNER_CODE is too short: use at least 8 letters and numbers');
 
 /* bodies nobody can win: hippo is for whoever made the game, bolt for content creators. The owner hands them out with codes that work for one person */
-const GIFTS = ['hippo', 'bolt'];
+const GIFTS = ['hippo', 'bolt'], MINE = ['pygmy', 'bones', 'gloop', 'tank'];          // MINE: only the owner, no codes, cannot be given away
 class Accounts {
   constructor() { this.all = new Map(); this.keys = new Map(); this.names = new Map(); this.links = new Map(); this.tickets = {}; this.log = []; this.dirty = new Set(); this.ok = false; this.made = 0; this.ready = this.load(); setInterval(() => { this.flush(); }, 4000).unref(); setInterval(() => { this.made = 0; }, 60000).unref(); }
   async db(...cmd) { const r = await fetch(URL_, { method: 'POST', headers: { authorization: 'Bearer ' + TOKEN, 'content-type': 'application/json' }, body: JSON.stringify(cmd), signal: AbortSignal.timeout(8000) }); const d = await r.json(); if (!r.ok || d.error) throw Error(d.error || 'database ' + r.status); return d.result; }
@@ -36,8 +36,8 @@ class Accounts {
   rename(a, n) { if (!n || n === a.name) return true; if (a.guest) { a.name = n; return true; } if (this.names.has(n)) return false; this.names.delete(a.name); a.name = n; this.names.set(n, a.id); this.touch(a); return true; }
   role(a) { return a.role === 'owner' ? (PROOF && a.proof === PROOF ? 'owner' : '') : a.role; }          // change the owner code and every old owner stops being one
   owner(a, c) { if (!PROOF || a.guest || !crypto.timingSafeEqual(Buffer.from(hash('owner:' + c)), Buffer.from(PROOF))) return false; a.role = 'owner'; a.proof = PROOF; a.ban = null; a.mute = 0; this.touch(a); return true; }
-  has(a, s) { return !GIFTS.includes(s) || this.role(a) === 'owner' || !!a.gifts?.includes(s); }
-  gifts(a) { return GIFTS.filter(s => this.has(a, s)); }
+  has(a, s) { if (MINE.includes(s)) return this.role(a) === 'owner'; return !GIFTS.includes(s) || this.role(a) === 'owner' || !!a.gifts?.includes(s); }
+  gifts(a) { return [...GIFTS, ...MINE].filter(s => this.has(a, s)); }
   give(a, s, on = true) { a.gifts = (a.gifts || []).filter(q => q !== s); if (on) a.gifts.push(s); this.touch(a); }
   ticket(s) { const old = Object.keys(this.tickets); if (old.length >= 100) delete this.tickets[old[0]]; const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = Array.from({ length: 10 }, () => L[crypto.randomInt(L.length)]).join(''); this.tickets[c] = s; this.dirty.add('tickets'); return c; }
   redeem(a, c) { const s = Object.hasOwn(this.tickets, c) && this.tickets[c]; if (!s || a.guest || a.gifts?.includes(s)) return null; delete this.tickets[c]; this.dirty.add('tickets'); this.give(a, s); return s; }

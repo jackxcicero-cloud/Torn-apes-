@@ -1,11 +1,11 @@
 """What comes out of the Cartoon Grub and the Sock Monkey: the same pieces as gore.py, each in its own art style.
-usage: python kits.py OUTDIR toon|sock|bolt      Flat colours from one tiny palette, so every piece is a single draw."""
+usage: python kits.py OUTDIR toon|sock|bolt|bones|gloop      Flat colours from one tiny palette, so every piece is a single draw."""
 import bpy, bmesh, sys, math, random
 from mathutils import Vector as V, Matrix as M, Euler, noise
 OUT,KIND=sys.argv[1:3]; random.seed(5); bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; T=KIND=='toon'
-PAL=dict(red='ff2f3c',ink='0d0b0b',white='fff6ea',pink='ff93a6',dark='a80f22',gold='ffc93a',grey='8d93a0',brown='7a4a28') if T else dict(steel='a9b0b8',dark='17130f',oil='1b130c',brass='d6a02c',red='c02a22',rust='8a4a22',white='fbf6e2',blue='1f5f9e',shine='6b5a44') if KIND=='bolt' else dict(fluff='fbf3e2',fluff2='e9dcc3',red='cf3b36',dark='7c1f1f',brown='9c6236',wood='d8b07a',thread='3a2219',button='5a2d16')
+PAL=dict(red='ff2f3c',ink='0d0b0b',white='fff6ea',pink='ff93a6',dark='a80f22',gold='ffc93a',grey='8d93a0',brown='7a4a28') if T else dict(steel='a9b0b8',dark='17130f',oil='1b130c',brass='d6a02c',red='c02a22',rust='8a4a22',white='fbf6e2',blue='1f5f9e',shine='6b5a44') if KIND=='bolt' else dict(bone='e6dabb',old='c2aa7a',dark='2c2116',marrow='7a2a22',glow='39d5ff',heart='ff1a2c',tooth='fbf5e0') if KIND=='bones' else dict(goo='6fdc22',goo2='c0f84a',dark='1f7a2a',bone='e9dfc2',duck='ffd21f',beak='ff7a1f',white='ffffff',pupil='120c0a',shine='f2ffcc') if KIND=='gloop' else dict(fluff='fbf3e2',fluff2='e9dcc3',red='cf3b36',dark='7c1f1f',brown='9c6236',wood='d8b07a',thread='3a2219',button='5a2d16')
 N=list(PAL); im=bpy.data.images.new('pal',len(N)*8,8,alpha=False); im.pixels=[v for _ in range(8) for n in N for _ in range(8) for v in(*[int(PAL[n][i:i+2],16)/255 for i in(0,2,4)],1)]; im.pack()
-mt=bpy.data.materials.new('kit'); mt.use_nodes=True; mt.use_backface_culling=True; nt=mt.node_tree; b=next(n for n in nt.nodes if n.type=='BSDF_PRINCIPLED'); b.inputs['Roughness'].default_value=.42 if T else .30 if KIND=='bolt' else 1.; ti=nt.nodes.new('ShaderNodeTexImage'); ti.image=im; ti.interpolation='Closest'; nt.links.new(ti.outputs[0],b.inputs['Base Color'])
+mt=bpy.data.materials.new('kit'); mt.use_nodes=True; mt.use_backface_culling=True; nt=mt.node_tree; b=next(n for n in nt.nodes if n.type=='BSDF_PRINCIPLED'); b.inputs['Roughness'].default_value=.42 if T else .30 if KIND=='bolt' else .10 if KIND=='gloop' else .6 if KIND=='bones' else 1.; ti=nt.nodes.new('ShaderNodeTexImage'); ti.image=im; ti.interpolation='Closest'; nt.links.new(ti.outputs[0],b.inputs['Base Color'])
 class P:                                             # one piece, built up out of parts
     def __init__(s,name): s.n=name; s.b=bmesh.new(); s.uv=s.b.loops.layers.uv.new('UVMap')
     def put(s,b2,c,smooth=True):
@@ -87,6 +87,54 @@ elif KIND=='bolt':                                    # a machine's insides: gea
     q=P('inside'); q.cyl('steel',(-.006,.055,-.20),(-.006,.060,-.62),.014)
     for z,y,R,c in((-.27,.02,.052,'brass'),(-.36,.075,.044,'steel'),(-.42,.0,.050,'brass'),(-.52,.06,.056,'red'),(-.60,.0,.036,'steel')): gear(q,c,R,10,M.Translation((-.010,y,z))@E.inverted(),.006)
     coil(q,'steel',(-.012,-.03,-.30),(-.012,-.04,-.40),.013,6); coil(q,'brass',(-.014,.11,-.42),(-.014,.11,-.56),.015,6); [q.tube(c,[V((-.022,-.045+.03*k+.018*math.sin(i*1.1+k),-.26-.035*i)) for i in range(11)],.0040,6) for k,c in enumerate(('red','blue'))]; q.done()
+elif KIND=='bones':                                   # a skeleton has nothing but bones: ribs, vertebrae, teeth, chips and dust
+    def knob(p,L,r,c='bone'): p.cyl(c,(-L,0,0),(L,0,0),r*.60); [p.ball(c,(s*L,k*r*.68,0),r) for s in(1,-1) for k in(1,-1)]; return p
+    def vert(p,at=(0,0,0),k=1.,rot=M()): A=M.Translation(at)@rot; w=lambda x,y,z:A@(V((x,y,z))*k); p.cyl('bone',w(-.011,0,0),w(.011,0,0),.019*k,seg=12); p.cyl('old',w(-.0122,0,0),w(.0122,0,0),.012*k,seg=10); p.cyl('bone',w(0,.012,0),w(-.004,.046,0),.0085*k,.004*k,8); [p.cyl('bone',w(0,.006,0),w(-.002,.012,s*.036),.0075*k,.0045*k,8) for s in(1,-1)]; return p
+    vert(P('meat0'),k=1.05).done(); q=P('meat1'); q.tube('bone',[V((.050*math.sin(a),-.050*math.cos(a)+.020,0)) for a in(-1.2,-.8,-.4,0,.4,.8,1.2)],.0068,7); q.done()          # a rib
+    q=P('meat2'); [knob(q,.013,.0072) if i==0 else q.cyl('bone',(-.012+i*.004,.006*i,.004*i),(.016,.012*i,.004*i),.0052) for i in range(3)]; q.done(); q=P('meat3'); q.ball('tooth',(0,0,0),(.011,.010,.012)); [q.cyl('tooth',(s*.005,0,-.006),(s*.0065,0,-.026),.0050,.0015,7) for s in(1,-1)]; q.done()          # finger bones; a tooth
+    knob(P('bone0'),.056,.0170).done(); knob(P('bone1'),.032,.0115).done()
+    q=P('drop'); q.ball('bone',(0,0,0),(.007,.005,.011),1,.8,2); q.done()
+    for i in range(3):
+        q=P(f'splat{i}'); R=random.Random(i+3); q.flat('old',blob(26,.050,.22,i+31),0,.0012)
+        for k in range(12): a=R.uniform(0,6.3); d=R.uniform(.01,.080); q.ball('bone' if k%3 else 'old',(d*math.cos(a),d*math.sin(a),.003),(R.uniform(.004,.013),R.uniform(.003,.007),.0045),1,.6,k+i*9)
+        q.done()
+    q=P('pool0'); R=random.Random(4); q.flat('old',blob(40,.200,.16,33),0,.0016)
+    for k in range(30): a=R.uniform(0,6.3); d=.22*math.sqrt(R.random()); q.ball('bone' if k%4 else 'old',(d*math.cos(a),d*math.sin(a),.004),(R.uniform(.008,.022),R.uniform(.005,.011),.007),1,.5,k)
+    for k in range(5): a=R.uniform(0,6.3); d=.13*R.random(); L=R.uniform(.03,.05); c=V((d*math.cos(a),d*math.sin(a),.014)); u=V((math.cos(k*1.3),math.sin(k*1.3),0))*L; q.cyl('bone',c-u,c+u,.0085); [q.ball('bone',c+u*s,.0125) for s in(1,-1)]
+    q.done()
+    vert(P('gut'),k=.92).done()                       # its strings are a chain of vertebrae
+    for n,R in(('stump',.030),('neck',.034)):
+        q=P(n); q.cyl('bone',(-.030,0,0),(.004,0,0),R*.80,R,14); q.cyl('marrow',(.0,0,0),(.0052,0,0),R*.60,seg=12)
+        for i in range(9): a=i/9*math.tau; c=V((0,R*.86*math.cos(a),R*.86*math.sin(a))); q.cyl('bone',c,c+V((random.uniform(.008,.026),0,0)),.0085,.0010,5)
+        n=='neck' and vert(q,(-.018,0,0),1.4); q.done()
+    for n,a,b2 in(('wound0',.026,.026),('wound1',.032,.032),('wound2',.040,.040)):
+        q=P(n); q.flat('dark',blob(22,a,.12,5,b2/a),-.010,.0020)
+        for i in range(6): t=i/6*math.tau+.4; q.tube('dark',[V((a*k*math.cos(t+.12*math.sin(k*5+i)),b2*k*math.sin(t+.12*math.sin(k*5+i)),.0008)) for k in(.8,1.25,1.7)],.0016,4)          # cracks
+        q.done()
+    q=P('eyeball'); q.ball('glow',(0,0,0),.020,3); q.ball('tooth',(0,-.013,.004),.0085,2); [q.cyl('glow',(.009*math.cos(a),.004,.009*math.sin(a)),(.012*math.cos(a+.5),.030+.008*(i%2),.012*math.sin(a+.5)),.0075,.0005,6) for i,a in enumerate((0,1.26,2.5,3.8,5.0))]; q.done()          # the light that was in there
+    q=P('inside'); [vert(q,(-.006,.060,-.20-.040*k),.85,M.Rotation(math.pi/2,4,'Y')) for k in range(11)]; q.flat('heart',heart(.036),-.006,.012,M.Translation((-.012,-.005,-.330))@M.Rotation(-math.pi/2,4,'Y')@M.Rotation(-math.pi/2,4,'Z')); q.done()
+elif KIND=='gloop':                                   # slime, and everything it ever swallowed
+    lump=lambda p,c,r,seed,sq=1.:p.ball(c,(0,0,0),(r,r*.92,r*sq),3,.45,seed)
+    q=lump(P('meat0'),'goo',.040,1,.8); [q.ball('goo2',(.026*math.cos(a),.024*math.sin(a),.016),.008) for a in(.3,2.2,4.1)]; q.done()
+    q=lump(P('meat1'),'goo',.030,4); q.ball('white',(0,-.022,.008),.017); q.ball('pupil',(0,-.036,.009),.0075); q.done()          # one of its spare eyes
+    q=P('meat2'); q.ball('goo2',(0,0,0),.026,3); q.ball('shine',(-.010,-.018,.013),.0055,1); q.done()
+    q=P('meat3'); q.ball('duck',(0,0,0),(.030,.022,.019)); q.ball('duck',(-.019,0,.024),.0155); q.cyl('beak',(-.030,0,.022),(-.044,0,.020),.0070,.0030,8); q.cyl('duck',(.020,0,.004),(.038,0,.016),.010,.001,8); [q.ball('pupil',(-.028,s*.0095,.029),.0030,1) for s in(1,-1)]; q.done()          # a rubber duck
+    for n,L,r in(('bone0',.050,.0150),('bone1',.029,.0110)): q=P(n); q.cyl('bone',(-L,0,0),(L,0,0),r*.6); [q.ball('bone',(s*L,k*r*.7,0),r) for s in(1,-1) for k in(1,-1)]; q.ball('goo',(L*.5,0,-r*.2),(r*1.5,r*1.15,r*1.2)); q.done()
+    q=P('drop'); q.ball('goo',(0,0,0),.0120); q.cyl('goo',(0,0,.005),(0,0,.026),.0100,.0008,10); q.done()
+    for i in range(3): S=blob(40,.080,.17,i+41); q=P(f'splat{i}'); q.flat('dark',scale(S,1.05),0,.0014); q.flat('goo',S,0,.0040); q.flat('goo2',scale(S,.55),0,.0062); q.flat('shine',circ(.010,12,.4),0,.0070,M.Translation((-.022,.022,0))@M.Rotation(.6,4,'Z')); [q.ball('goo',(.098*math.cos(i*2+a),.098*math.sin(i*2+a),.001),(.011,.011,.006),1) for a in(1,2.9,4.4)]; q.done()
+    S=blob(56,.240,.10,49); q=P('pool0'); q.flat('dark',scale(S,1.03),0,.0024); q.flat('goo',S,0,.0060); q.flat('goo2',scale(S,.60),0,.0078); [q.ball('goo2',(d*math.cos(a),d*math.sin(a),.006),(r_,r_,r_*.7),2) for a,d,r_ in((.5,.12,.024),(2.4,.15,.017),(4.2,.09,.020))]; q.done()
+    q=P('gut'); q.tube('goo',[(-.022,0,0),(-.008,.001,0),(.008,-.001,0),(.022,0,0)],.0100,9); q.ball('goo2',(0,0,0),(.012,.0125,.0125)); q.done()          # snot
+    for n,R in(('stump',.050),('neck',.068)):
+        q=P(n); q.ball('goo',(-.012,0,0),(.026,R,R),3,.25,3); q.ball('goo2',(.006,0,0),(.014,R*.6,R*.6),2,.3,5)
+        for i in range(5): y=R*.7*math.cos(i*1.3); z=-R*.25*i/2; q.cyl('goo',(.006,y,z),(.012,y*1.05,z-.045-.012*(i%3)),.0100,.0050,8); q.ball('goo',(.012,y*1.05,z-.048-.012*(i%3)),.0085)
+        q.done()
+    for n,a,b2 in(('wound0',.040,.040),('wound1',.034,.030),('wound2',.064,.062)): q=P(n); q.flat('dark',blob(26,a,.08,3,b2/a),-.02,.0030); q.flat('goo2',scale(blob(26,a,.10,5,b2/a),.68),-.01,.0055); [q.ball('goo',(a*.95*math.cos(t),b2*.95*math.sin(t),.002),min(a,b2)*.26,1) for t in(.4,1.7,2.8,4.0,5.3)]; q.done()
+    q=P('eyeball'); q.ball('white',(0,0,0),.030,3); q.ball('pupil',(0,-.0215,0),.0135); q.ball('white',(-.004,-.0340,.006),.0035,1); q.tube('goo',[(0,.026,0),(.004,.045,-.008),(.010,.058,-.026)],.0095,8); q.done()
+    q=P('inside'); q.ball('goo2',(.004,.045,-.40),(.012,.090,.200),3,.2,2)
+    def at(f): return M.Translation((-.012,)+f)
+    for y,z,r_ in((.02,-.26,.016),(.08,-.33,.012),(.0,-.47,.020),(.09,-.52,.014),(.03,-.60,.011)): q.ball('goo',(-.010,y,z),(.010,r_,r_))
+    q.ball('duck',(-.018,.040,-.375),(.016,.040,.027)); q.ball('duck',(-.018,.008,-.343),(.015,.021,.021)); q.cyl('beak',(-.018,-.010,-.345),(-.018,-.030,-.348),.0090,.0040,8); q.ball('pupil',(-.032,.004,-.338),.0042,1)          # the duck is in there
+    q.cyl('bone',(-.016,.0,-.50),(-.016,.085,-.55),.0090); [q.ball('bone',(-.016,y,z+k),.0125) for y,z in((.0,-.50),(.085,-.55)) for k in(.008,-.008)]; q.done()
 else:
     for i,(n,r,k) in enumerate((('meat0',.036,7),('meat1',.031,6),('meat2',.027,5))): q=fluff(P(n),(0,0,0),r,k,i*11+1); i==1 and q.tube('red',squiggle(7,.09,.012,3),.0032,6); q.done()
     def button(p,m,r=.028): p.flat('button',circ(r,22),-.004,.004,m); [p.flat('button',[(math.cos(a)*x,math.sin(a)*x) for a in(j/22*math.tau for j in range(22)) for x in(r,)],.0,.0066,m)]; p.flat('red',circ(r*.72,20),0,.0070,m); [p.flat('thread',circ(r*.12,8),0,.0084,m@M.Translation((x*r*.27,y*r*.27,0))) for x in(1,-1) for y in(1,-1)]; return p
