@@ -20,6 +20,7 @@ class Arena {
     if (h?.id !== id) return false;
     if (what === 'drop') { this.held = null; this.safe.set(id, this.t); say(); return true; }
     if (what === 'throw') { if (!v) return false; this.held = null; this.thrown = { id, t: this.t }; say(); return true; }
+    if (what === 'scrape') { if (!v || h.sc - this.t < .1) return false; h.sc = this.t; say(); if ((h.rub = (h.rub || 0) + 1) >= 24) this.kill(id, 'wall'); return true; }          // dragged along something: that hurts, and too much of it kills
     if (what === 'saw') { if (!v || !Arena.PARTS.includes(part)) return false; say(); return true; }
     if (what !== 'rip' || !Arena.PARTS.includes(part) || !this.cuts.has(id) && !this.cuts.set(id, new Set()) || this.cuts.get(id).has(part) || h.last - this.t < .2 && h.n) return false;
     const c = this.cuts.get(id); c.add(part); h.last = this.t; h.n = 1; say(); if (part === 'head' || part === 'half') this.kill(id, part); else if (c.has('armL') && c.has('armR')) this.bleed = { id, t: this.t }; return true;          // no arms left: a few seconds to live

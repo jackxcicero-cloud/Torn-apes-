@@ -65,7 +65,7 @@ class HeroKit {
   }
   /* The hand bones run from wrist to fingers along their own Y. Everything held is turned to match */
   hold(m, n, mir) { if (n === 'gaunt') { m.position.set(0, .015, 0); m.rotation.set(-Math.PI / 2, 0, 0); m.scale.setScalar(.92); } else if (n === 'claws_') { m.position.set(0, .05, 0); m.rotation.set(-Math.PI / 2, 0, 0); m.scale.setScalar(.95); } else if (n === 'hammer') { m.position.set(0, .07, .02); m.rotation.set(Math.PI / 2, 0, 0); m.scale.setScalar(.95); } else if (n === 'shield_') { m.position.set(0, .02, -.07); m.rotation.set(0, Math.PI, 0); m.scale.setScalar(.95); } void mir; }
-  strip(a) { this.gear(a, ''); a.suit_ = undefined; }
+  strip(a) { a.float?.(false); this.gear(a, ''); a.suit_ = undefined; }
 }
 
 /* The city: walls you can break and storeys that fall. */
