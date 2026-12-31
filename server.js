@@ -82,7 +82,7 @@ wss.on('connection', ws => {
     else if (d.t === 'pose') { const p = pose(d.p); if (p) { ws.p = p; arrive(ws, code(d.a, 12)); all(ws.room, { t: 'pose', id: ws.id, p, a: ws.place }, ws); } }
     else {
       const r = rooms.get(ws.room), A = r.arena;
-      if (d.t === 'arena') d.on ? A.join(ws.id) : A.leave(ws.id);
+      if (d.t === 'arena') d.on ? A.join(ws.id, d.map, d.kind) : A.leave(ws.id);
       else if (d.t === 'grab') {                         // the monster picks somebody up, pulls parts off, throws
         if (d.do === 'cut') { A.cut(ws.id, String(d.id ?? '').slice(0, 12), d.e); return; }
         const id = String(d.id ?? '').slice(0, 12), v = [...r].find(c => c.id === id); if (d.do === 'hold' && v && (!v.p || !ws.p || Math.hypot(v.p[0] - ws.p[0], v.p[2] - ws.p[2]) > 3.5)) return;
@@ -90,7 +90,7 @@ wss.on('connection', ws => {
       }
       else if (d.t === 'team') { if (ws.place && ws.place !== 'AWAY') for (const c of r) if (c !== ws && c.place === ws.place) send(c, { t: 'team', k: code(d.k, 8), v: d.v, id: ws.id }); }
       else if (d.t === 'party' || d.t === 'do' || d.t === 'pups') {
-        const P = d.g === 'dead' ? r.dead : d.g === 'thing' ? r.thing : d.g === 'sleep' ? r.sleep : d.g === 'grub' ? r.grub : d.g === 'toy' ? r.toy : d.g === 'fish' ? r.fish : d.g === 'train' ? r.train : d.g === 'ring' ? r.ring : d.g === 'bio' ? r.bio : d.g === 'hub' ? r.hub : d.g === 'npc' ? r.npc : null; if (!P) return; if (d.t === 'party') return d.on ? P.join(ws.id) : P.leave(ws.id);
+        const P = d.g === 'dead' ? r.dead : d.g === 'thing' ? r.thing : d.g === 'sleep' ? r.sleep : d.g === 'grub' ? r.grub : d.g === 'toy' ? r.toy : d.g === 'fish' ? r.fish : d.g === 'train' ? r.train : d.g === 'ring' ? r.ring : d.g === 'bio' ? r.bio : d.g === 'hub' ? r.hub : d.g === 'npc' ? r.npc : null; if (!P) return; if (d.t === 'party') return d.on ? P.join(ws.id, d.map) : P.leave(ws.id);
         if (d.t === 'pups') { if (ws.id === P.host && Array.isArray(d.b) && d.b.length <= 200 && d.b.every(v => Number.isFinite(v) && Math.abs(v) < 500)) { if (P === r.ring) { P.bots_ = {}; for (let i = 0; i + 8 < d.b.length; i += 9) P.bots_['c' + d.b[i]] = [d.b[i + 1], d.b[i + 2], d.b[i + 3]]; } P.beat = Date.now(); all(ws.room, { t: 'pups', g: d.g, b: d.b }, ws); } return; }
         if (d.do === 'out' && !(d.g === 'fish' ? ws.p?.[0] < -6.9 && ws.p[1] > .2 : d.g === 'toy' ? ws.p?.[2] > 7.8 : ws.p?.[2] < -18.5)) return; P.act(ws.id, String(d.do), String(d.id ?? '').slice(0, 12));
       } else if (d.t === 'sew') d.on ? r.sew.join(ws.id) : r.sew.leave(ws.id);

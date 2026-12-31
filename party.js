@@ -364,7 +364,9 @@ class BioParty extends Party {
 }
 /* NPC: one monster with ten guesses, a crowd that all looks the same, and the players hiding in it. in, dead. c0.. never were anybody; b0.. are computer players */
 class NpcParty extends Party {
-  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 12, seconds: 180, head: 8, end: 8, crowd: 30, fill: 4, guesses: 10 }, o)); this.g = 'npc'; this.gone_ = new Set(); }
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 6, seconds: 180, head: 8, end: 8, crowd: 30, fill: 4, guesses: 10 }, o)); this.g = 'npc'; this.gone_ = new Set(); }
+  join(id, map) { if (!this.in.size) this.map = [0, 1, 2].includes(map) ? map : 2; super.join(id); }
+  push(hit) { const say = this.tell; this.tell = d => say({ ...d, map: this.map }); super.push(hit); this.tell = say; }
   setup(ids) { const L = ids.filter(i => i !== this.last); this.monster = this.last = (L.length ? L : ids)[0]; this.guesses = this.o.guesses; this.gone_ = new Set(); for (const id of ids) if (id !== this.monster) this.p.set(id, { st: 'in', n: 0 }); this.bots = Math.max(0, this.o.fill - this.p.size); for (let i = 0; i < this.bots; i++) this.p.set('b' + i, { st: 'in', n: 0 }); this.p.set(this.monster, { st: 'boss', n: 0 }); this.cool = 0; this.order = 14; }
   more() { return { monster: this.monster, guesses: this.guesses, n: this.o.crowd, bots: this.bots, gone: [...this.gone_] }; }
   gone(id) { if (id === this.monster) this.over('left'); }
@@ -378,10 +380,11 @@ class NpcParty extends Party {
 }
 /* Voting for what to play in Be the Monster */
 class HubParty extends Party {
-  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 15, seconds: 0, head: 0, end: 0, games: 4 }, o)); this.g = 'hub'; this.v = {}; }
-  push(hit) { this.tell({ t: 'party', g: 'hub', phase: this.phase, time: Math.round(this.t * 10) / 10, in: this.in.size, v: { ...this.v }, hit: hit || null }); }
-  leave(id) { delete this.v[id]; super.leave(id); }
-  act(by, what, id) { const n = +id; if (what !== 'vote' || !this.in.has(by) || !Number.isInteger(n) || n < 0 || n >= this.o.games) return false; this.v[by] = n; this.push(); return true; }
-  begin() { const c = {}; for (const n of Object.values(this.v)) c[n] = (c[n] || 0) + 1; const top = Math.max(0, ...Object.values(c)), L = Object.keys(c).filter(n => c[n] === top), go = L.length ? L[Math.floor(Math.random() * L.length)] : Math.floor(Math.random() * this.o.games); this.v = {}; this.phase = 'wait'; this.t = this.o.wait; this.push({ what: 'go', id: +go }); }
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 15, seconds: 0, head: 0, end: 0, games: 4 }, o)); this.g = 'hub'; this.v = {}; this.m = {}; }
+  push(hit) { this.tell({ t: 'party', g: 'hub', phase: this.phase, time: Math.round(this.t * 10) / 10, in: this.in.size, v: { ...this.v }, m: { ...this.m }, hit: hit || null }); }
+  leave(id) { delete this.v[id]; delete this.m[id]; super.leave(id); }
+  act(by, what, id) { const n = +id; if (what === 'map' && this.in.has(by) && [0, 1, 2].includes(n)) { this.m[by] = n; this.push(); return true; } if (what !== 'vote' || !this.in.has(by) || !Number.isInteger(n) || n < 0 || n >= this.o.games) return false; this.v[by] = n; this.push(); return true; }
+  most(v) { const c = {}; for (const n of Object.values(v)) c[n] = (c[n] || 0) + 1; const top = Math.max(0, ...Object.values(c)), L = Object.keys(c).filter(n => c[n] === top); return L.length ? +L[Math.floor(Math.random() * L.length)] : -1; }
+  begin() { let go = this.most(this.v); const map = this.most(this.m); if (go < 0) go = map < 0 ? Math.floor(Math.random() * this.o.games) : Math.random() < .5 ? 0 : 3; this.v = {}; this.m = {}; this.phase = 'wait'; this.t = this.o.wait; this.push({ what: 'go', id: go, map }); }
 }
 if (typeof module !== 'undefined') module.exports = { NpcParty, HubParty, BioParty, DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty, TrainParty, RingParty };
