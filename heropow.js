@@ -78,9 +78,9 @@ const HPOW = {
     (c, w) => { w.self('ghost', 5); w.g.sound.tone(null, 400, .4, .8, 'sine', 0, 800); return 8; }, (c, w) => { w.self('hard', 10, .05); w.self('rage', 10); return 1; }],
   hippo: [
     (c, w) => { if (w.mind.on) return w.mind.grip(); w.melee(c, { n: 70, k: 30, r: 2.8, all: 1, up: 9, wall: 2.2, max: 20 }); w.fx('chunk', [c.o.clone().addScaledVector(c.raw, 1), 8, .7]); return .45; },
-    (c, w) => { w.fx('roar', [c.o, c.raw]); for (const f of w.folk()) { const d = f.p.clone().sub(w.g.head), l = d.length(); if (l < 20 && d.normalize().dot(c.raw) > .55) w.hit(f.id, 50, d.multiplyScalar(30).add(V(0, 9, 0)), 'roar'); } for (let i = 1; i < 5; i++) w.smash(c.o.clone().addScaledVector(c.raw, i * 3.4), .9 + i * .6, 14); SKYWARD(w, c.raw, 14); return 1.2; },
+    (c, w) => { if (w.mind.on) return w.mind.zap(c.i); w.fx('roar', [c.o, c.raw]); for (const f of w.folk()) { const d = f.p.clone().sub(w.g.head), l = d.length(); if (l < 20 && d.normalize().dot(c.raw) > .55) w.hit(f.id, 50, d.multiplyScalar(30).add(V(0, 9, 0)), 'roar'); } for (let i = 1; i < 5; i++) w.smash(c.o.clone().addScaledVector(c.raw, i * 3.4), .9 + i * .6, 14); SKYWARD(w, c.raw, 14); return 1.2; },
     (c, w) => { w.mind.flip(c); return .6; },
-    (c, w) => { const p = w.g.head.clone().add(V(0, -.7, 0)); w.fx('boom', [p, 16], '#c060ff'); w.fx('ring', [p, 28, 1], '#ffd45a'); w.area(p, 28, 90, 26, 'quake', null, 1); w.smash(p, 9, 60); return 5; }]
+    (c, w) => { if (w.mind.on) return w.mind.everybody(); const p = w.g.head.clone().add(V(0, -.7, 0)); w.fx('boom', [p, 16], '#c060ff'); w.fx('ring', [p, 28, 1], '#ffd45a'); w.area(p, 28, 90, 26, 'quake', null, 1); w.smash(p, 9, 60); return 5; }]
 };
 Object.assign(HeroWar.prototype, {
   empty(n, t) { for (const a of [this.g.bodies.ape, this.g.twins.ape]) for (const o of a.suitO || []) o.traverse(m => { if (m.userData.n === n) { m.visible = false; setTimeout(() => { m.visible = true; }, t * 1000); } }); },
