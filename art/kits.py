@@ -1,11 +1,11 @@
 """What comes out of the Cartoon Grub and the Sock Monkey: the same pieces as gore.py, each in its own art style.
-usage: python kits.py OUTDIR toon|sock      Flat colours from one tiny palette, so every piece is a single draw."""
+usage: python kits.py OUTDIR toon|sock|bolt      Flat colours from one tiny palette, so every piece is a single draw."""
 import bpy, bmesh, sys, math, random
 from mathutils import Vector as V, Matrix as M, Euler, noise
 OUT,KIND=sys.argv[1:3]; random.seed(5); bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; T=KIND=='toon'
-PAL=dict(red='ff2f3c',ink='0d0b0b',white='fff6ea',pink='ff93a6',dark='a80f22',gold='ffc93a',grey='8d93a0',brown='7a4a28') if T else dict(fluff='fbf3e2',fluff2='e9dcc3',red='cf3b36',dark='7c1f1f',brown='9c6236',wood='d8b07a',thread='3a2219',button='5a2d16')
+PAL=dict(red='ff2f3c',ink='0d0b0b',white='fff6ea',pink='ff93a6',dark='a80f22',gold='ffc93a',grey='8d93a0',brown='7a4a28') if T else dict(steel='a9b0b8',dark='17130f',oil='1b130c',brass='d6a02c',red='c02a22',rust='8a4a22',white='fbf6e2',blue='1f5f9e',shine='6b5a44') if KIND=='bolt' else dict(fluff='fbf3e2',fluff2='e9dcc3',red='cf3b36',dark='7c1f1f',brown='9c6236',wood='d8b07a',thread='3a2219',button='5a2d16')
 N=list(PAL); im=bpy.data.images.new('pal',len(N)*8,8,alpha=False); im.pixels=[v for _ in range(8) for n in N for _ in range(8) for v in(*[int(PAL[n][i:i+2],16)/255 for i in(0,2,4)],1)]; im.pack()
-mt=bpy.data.materials.new('kit'); mt.use_nodes=True; mt.use_backface_culling=True; nt=mt.node_tree; b=next(n for n in nt.nodes if n.type=='BSDF_PRINCIPLED'); b.inputs['Roughness'].default_value=.42 if T else 1.; ti=nt.nodes.new('ShaderNodeTexImage'); ti.image=im; ti.interpolation='Closest'; nt.links.new(ti.outputs[0],b.inputs['Base Color'])
+mt=bpy.data.materials.new('kit'); mt.use_nodes=True; mt.use_backface_culling=True; nt=mt.node_tree; b=next(n for n in nt.nodes if n.type=='BSDF_PRINCIPLED'); b.inputs['Roughness'].default_value=.42 if T else .30 if KIND=='bolt' else 1.; ti=nt.nodes.new('ShaderNodeTexImage'); ti.image=im; ti.interpolation='Closest'; nt.links.new(ti.outputs[0],b.inputs['Base Color'])
 class P:                                             # one piece, built up out of parts
     def __init__(s,name): s.n=name; s.b=bmesh.new(); s.uv=s.b.loops.layers.uv.new('UVMap')
     def put(s,b2,c,smooth=True):
@@ -63,6 +63,30 @@ if T:
     for k in range(5): z=-.25-k*.052; q.tube('white',[V((-.008,.05-.115*t,z-.030*math.sin(t*2.6))) for t in(0,.25,.5,.75,1)],.0082)
     q.flat('red',heart(.040),-.006,.012,M.Translation((-.010,-.012,-.315))@M.Rotation(-math.pi/2,4,'Y')@M.Rotation(-math.pi/2,4,'Z'))
     q.tube('pink',[V((-.012,-.02+.055*math.sin(i*1.25),-.50-.017*i)) for i in range(13)],.016,9); q.outline(.0030).done()
+elif KIND=='bolt':                                    # a machine's insides: gears, springs, wires and black oil
+    def gear(p,c,R,n,m=M(),th=.007):
+        pts=[]
+        for i in range(n):
+            for a,k in((-.30,.80),(-.20,1),(.20,1),(.30,.80)): q=(i+a)/n*math.tau; pts.append((R*k*math.cos(q),R*k*math.sin(q)))
+        p.flat(c,pts,-th,th,m); p.flat('dark',circ(R*.34,16),0,th+.0008,m); p.flat('dark',circ(R*.34,16),0,-th-.0008,m); p.flat('steel',circ(R*.20,12),-th*1.8,th*1.8,m); return p
+    def coil(p,c,a,b2,R,n,r=.0022): a,b2=V(a),V(b2); d=(b2-a); q=d.to_track_quat('Z','Y'); return p.tube(c,[a+d*(i/(n*8))+q@V((R*math.cos(i/8*math.tau),R*math.sin(i/8*math.tau),0)) for i in range(n*8+1)],r,5)
+    wires=lambda p,at,sg=1:[p.tube(c,[V(at)+V((sg*(.010+.011*i),.030*math.cos(k*2.1)*(.5+.22*i)+.004*math.sin(i*2+k),.030*math.sin(k*2.1)*(.5+.22*i)-.004*i*i*.6)) for i in range(5)],.0032,6) and p.ball('brass',V(at)+V((sg*.056,.030*math.cos(k*2.1)*1.38,.030*math.sin(k*2.1)*1.38-.038)),.0040,1) for k,c in enumerate(('red','blue','brass'))]
+    gear(P('meat0'),'brass',.044,11).done(); coil(P('meat1'),'steel',(-.036,0,0),(.036,0,0),.018,5,.0034).done(); gear(P('meat2'),'steel',.032,8).done()
+    q=P('meat3'); q.cyl('steel',(-.030,0,0),(.020,0,0),.0085,seg=12); q.cyl('brass',(.018,0,0),(.034,0,0),.019,seg=6); [q.cyl('dark',(-.028+i*.008,0,0),(-.025+i*.008,0,0),.0098,seg=12) for i in range(5)]; q.done()
+    q=P('bone0'); q.cyl('steel',(-.055,0,0),(.050,0,0),.0095); q.cyl('brass',(-.062,0,0),(-.046,0,0),.0165,seg=6); q.cyl('rust',(.0,0,0),(.052,0,0),.0125); q.done(); q=P('bone1'); q.cyl('steel',(-.032,0,0),(.032,0,0),.0068); [q.ball('brass',(s*.032,0,0),.0115) for s in(1,-1)]; q.done()
+    q=P('drop'); q.ball('oil',(0,0,0),.0100); q.cyl('oil',(0,0,.004),(0,0,.022),.0086,.0008,10); q.done()
+    for i in range(3): S=blob(40,.074,.17,i+21); q=P(f'splat{i}'); q.flat('oil',S,0,.0030); q.flat('shine',circ(.012,12,.35),0,.0036,M.Translation((-.022,.026,0))@M.Rotation(.6,4,'Z')); [q.flat('oil',circ(r_),0,.003,M.Translation((x,y,0))) for x,y,r_ in((.088*math.cos(i*2+1),.088*math.sin(i*2+1),.010),(.093*math.cos(i*2+3.6),.093*math.sin(i*2+3.6),.007))]; q.done()
+    q=P('pool0'); q.flat('oil',blob(56,.235,.09,19),0,.0048); q.flat('shine',circ(.045,16,.22),0,.0054,M.Translation((-.07,.08,0))@M.Rotation(.6,4,'Z')); q.done()
+    q=P('gut'); [q.tube(c,[V((-.026+.052*k,.0055*math.cos(k*4+j*2.1),.0055*math.sin(k*4+j*2.1))) for k in(0,.25,.5,.75,1)],.0040,6) for j,c in enumerate(('red','blue','brass'))]; q.done()
+    for n,R in(('stump',.050),('neck',.066)):
+        q=P(n); q.cyl('dark',(-.018,0,0),(.002,0,0),R*.90,seg=22)
+        for i in range(16): a=i/16*math.tau; c=V((0,R*math.cos(a),R*math.sin(a))); q.cyl('rust' if i%3 else 'steel',c-V((.02,0,0)),c+V((random.uniform(.004,.020),0,0)),.0110,.0030,5)
+        gear(q,'brass',R*.55,9,E@M.Translation((0,R*.2,.005)),.004); coil(q,'steel',(.002,-R*.30,-R*.2),(.052,-R*.42,-R*.1),.011,4); wires(q,(0,0,0)); q.done()
+    for n,a,b2 in(('wound0',.050,.050),('wound1',.040,.032),('wound2',.070,.068)): q=P(n); q.flat('rust',blob(26,a*1.12,.08,3,b2/a),-.026,.0022); q.flat('dark',blob(26,a*.92,.08,3,b2/a),-.02,.0040); gear(q,'brass',b2*.50,8,M.Translation((-a*.22,0,.004)),.003); coil(q,'steel',(a*.35,.004,0),(a*.55,.010,.040),.0085,3); q.done()
+    q=P('eyeball'); q.ball('white',(0,0,0),.036,3); F=M.Rotation(math.pi/2,4,'X'); q.ball('dark',(0,-.026,0),.0150); q.ball('white',(-.006,-.0385,.007),.0040,1); coil(q,'steel',(0,.030,0),(.012,.075,-.02),.012,4); q.done()
+    q=P('inside'); q.cyl('steel',(-.006,.055,-.20),(-.006,.060,-.62),.014)
+    for z,y,R,c in((-.27,.02,.052,'brass'),(-.36,.075,.044,'steel'),(-.42,.0,.050,'brass'),(-.52,.06,.056,'red'),(-.60,.0,.036,'steel')): gear(q,c,R,10,M.Translation((-.010,y,z))@E.inverted(),.006)
+    coil(q,'steel',(-.012,-.03,-.30),(-.012,-.04,-.40),.013,6); coil(q,'brass',(-.014,.11,-.42),(-.014,.11,-.56),.015,6); [q.tube(c,[V((-.022,-.045+.03*k+.018*math.sin(i*1.1+k),-.26-.035*i)) for i in range(11)],.0040,6) for k,c in enumerate(('red','blue'))]; q.done()
 else:
     for i,(n,r,k) in enumerate((('meat0',.036,7),('meat1',.031,6),('meat2',.027,5))): q=fluff(P(n),(0,0,0),r,k,i*11+1); i==1 and q.tube('red',squiggle(7,.09,.012,3),.0032,6); q.done()
     def button(p,m,r=.028): p.flat('button',circ(r,22),-.004,.004,m); [p.flat('button',[(math.cos(a)*x,math.sin(a)*x) for a in(j/22*math.tau for j in range(22)) for x in(r,)],.0,.0066,m)]; p.flat('red',circ(r*.72,20),0,.0070,m); [p.flat('thread',circ(r*.12,8),0,.0084,m@M.Translation((x*r*.27,y*r*.27,0))) for x in(1,-1) for y in(1,-1)]; return p

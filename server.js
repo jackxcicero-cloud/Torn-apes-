@@ -1,5 +1,5 @@
 /* Serves the game files and the multiplayer rooms from one address. Run: npm install && npm start */
-const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { WebSocketServer } = require('ws'), Arena = require('./arena.js'), Sewing = require('./sewing.js'), { DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty, TrainParty, RingParty, BioParty, HubParty, NpcParty } = require('./party.js'), { Accounts, code: longCode, DAY } = require('./accounts.js'), bank = new Accounts();
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { WebSocketServer } = require('ws'), Arena = require('./arena.js'), Sewing = require('./sewing.js'), { DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty, TrainParty, RingParty, BioParty, HubParty, NpcParty } = require('./party.js'), { Accounts, code: longCode, DAY, GIFTS } = require('./accounts.js'), bank = new Accounts();
 const PORT = Number(process.env.PORT || 2567), MAX = 21, ROOT = __dirname, rooms = new Map();
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg' };
 const PUBLIC = /^\/(index\.html|(engine|arena|net|voice|computer|modes|story|school|carnival|sim|channels|mods|gore|rip|maps|play|sewing|stitched|party|dead|steve|sleep|grub|toy|dock|train|ring|town|woods|bugs|bio|cells|hub|brute|npc|game)\.js|assets\/((tex|voice)\/)?[a-z0-9_]+\.(jpg|glb|json|mp3))$/;
@@ -7,6 +7,7 @@ const BAD = /FUCK|SHIT|NIGG|FAGG|CUNT|BITCH|RAPE|NAZI|HITLER|PORN|PENIS|DICK|SLU
 const code = (v, n) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, n);
 const cleanName = v => { const name = code(v, 12); const plain = name.replace(/1/g, 'I').replace(/0/g, 'O').replace(/3/g, 'E').replace(/4/g, 'A').replace(/5/g, 'S'); return BAD.test(name) || BAD.test(plain) ? '' : name; };
 const looks = d => ({ color: Array.isArray(d.color) && d.color.length === 3 ? d.color.map(v => Math.max(0, Math.min(9, Math.round(Number(v) || 0)))) : null, hats: Object.fromEntries(['skin', 'body', 'hat', 'face', 'neck', 'chest', 'back', 'belt', 'pet'].map(k => [k, typeof d.hats?.[k] === 'string' ? d.hats[k].replace(/[^a-z]/g, '').slice(0, 12) : ''])) });
+const wears = (ws, d) => { const l = looks(d); if (!bank.has(ws.acc, l.hats.skin)) l.hats.skin = ''; return l; };          // a body you were not given stays off, whatever your copy of the game says
 const card = ws => ({ id: ws.id, name: ws.acc.name, role: bank.role(ws.acc), quiet: bank.quiet(ws.acc), hide: !!ws.fun?.hide && bank.role(ws.acc) === 'owner', ...ws.me });
 const pose = p => Array.isArray(p) && p.length === 21 && p.every(v => Number.isFinite(v) && Math.abs(v) < 500) ? p : null;
 
@@ -31,7 +32,7 @@ function leave(ws) { const r = rooms.get(ws.room); if (r) { const at = ws.place;
 /* Voice: passed straight on, never kept. Only to people in the same room and place, and only between players who both have voices switched on for that room. */
 function talk(ws, raw) { if (!ws.room || !ws.hear || bank.quiet(ws.acc) || !ws.place || ws.place === 'AWAY' || raw.length < 1 || raw.length > 1000) return; const m = Buffer.concat([Buffer.from(ws.id), raw]); for (const c of rooms.get(ws.room) || []) if (c !== ws && c.hear && c.place === ws.place && c.readyState === 1 && c.bufferedAmount < 64000) c.send(m); }
 const same = a => [...wss.clients].filter(c => c.acc === a), show = a => { for (const c of same(a)) if (c.room) all(c.room, { t: 'player', ...card(c) }, c); };
-const hello = (ws, more) => { const a = ws.acc, b = bank.banned(a); send(ws, { t: 'account', name: a.name, role: bank.role(a), guest: !!a.guest, save: a.save || null, ban: b ? { until: b.until } : null, quiet: bank.quiet(a), ...more }); };
+const hello = (ws, more) => { const a = ws.acc, b = bank.banned(a); send(ws, { t: 'account', name: a.name, role: bank.role(a), guest: !!a.guest, save: a.save || null, ban: b ? { until: b.until } : null, quiet: bank.quiet(a), gifts: bank.gifts(a), ...more }); };
 /* The owner's toys. Some are only for the owner (always the monster, cannot be grabbed, invisible), some happen to the whole server. */
 function toys(ws, d) {
   const r = rooms.get(ws.room); if (!r) return; const on = d.on === true, k = d.k, tell = m => all(ws.room, { t: 'fun', ...r.fun, ...m });
@@ -45,6 +46,7 @@ function rules(ws, r) { const f = bank.role(ws.acc) === 'owner' && ws.fun || {};
 function mod(ws, d) {
   const a = ws.acc, me = bank.role(a), own = me === 'owner', say = text => send(ws, { t: 'did', text }); if (!me) return;
   if (d.do === 'list') { if (!own) return; const A = [...bank.all.values()], rows = d.what === 'bans' ? A.filter(b => bank.banned(b)).map(b => ({ acc: b.id, name: b.name, info: `${b.ban.until ? Math.ceil((b.ban.until - Date.now()) / 36e5) + 'H LEFT' : 'FOREVER'} BY ${b.ban.by}` })) : d.what === 'mods' ? A.filter(b => bank.role(b) === 'mod').map(b => ({ acc: b.id, name: b.name, info: 'MOD' })) : d.what === 'log' ? bank.log.map(l => ({ name: `${l.by} ${l.what} ${l.who}`, ago: Date.now() - l.t })) : []; return send(ws, { t: 'list', what: d.what, rows: rows.slice(0, 100) }); }
+  if (d.do === 'ticket') { if (!own) return say('ONLY THE OWNER CAN DO THAT'); if (a.guest) return say('ACCOUNTS ARE DOWN'); return GIFTS.includes(d.skin) && send(ws, { t: 'did', text: 'WRITE IT DOWN! IT WORKS FOR ONE PERSON', ticket: { skin: d.skin, code: bank.ticket(d.skin) } }); }
   if (d.do === 'fun') return own ? toys(ws, d) : say('ONLY THE OWNER CAN DO THAT');
   const far = !d.id, seat = far ? null : [...rooms.get(ws.room) || []].find(c => c.id === d.id), b = far ? bank.all.get(String(d.acc)) : seat?.acc; if (!b) return say('THEY ALREADY LEFT');
   if (!bank.can(a, b)) return say(bank.role(b) === 'owner' ? 'YOU CANNOT DO THAT TO THE OWNER' : 'ONLY THE OWNER CAN DO THAT'); if (!own && (far || !['mute', 'kick', 'ban'].includes(d.do))) return say('ONLY THE OWNER CAN DO THAT');
@@ -54,29 +56,31 @@ function mod(ws, d) {
   else if (b.guest) say('ACCOUNTS ARE DOWN. YOU CAN STILL KICK');
   else if (d.do === 'ban' || d.do === 'forever') { b.ban = { until: d.do === 'ban' ? Date.now() + DAY : 0, by: a.name }; if (b.role === 'mod') b.role = ''; out('ban', b.ban.until); done(d.do === 'ban' ? 'BANNED' : 'BANNED FOREVER', `${n} IS BANNED ${d.do === 'ban' ? 'FOR A DAY' : 'FOREVER'}`); }
   else if (d.do === 'unban') { b.ban = null; for (const c of same(b)) hello(c); done('UNBANNED', n + ' CAN PLAY AGAIN'); }
+  else if (d.do === 'gift') { if (!own || !GIFTS.includes(d.skin)) return; const on = !b.gifts?.includes(d.skin); bank.give(b, d.skin, on); for (const c of same(b)) { if (c.me) c.me = wears(c, c.me); hello(c); } show(b); done(on ? 'GAVE A SKIN TO' : 'TOOK A SKIN FROM', `${n} ${on ? 'HAS IT NOW' : 'DOES NOT HAVE IT ANYMORE'}`); }
   else if (d.do === 'mod' || d.do === 'unmod') { b.role = d.do === 'mod' ? 'mod' : ''; for (const c of same(b)) send(c, { t: 'role', role: b.role }); show(b); done(b.role ? 'MADE A MOD:' : 'REMOVED MOD:', `${n} IS ${b.role ? 'A MOD NOW' : 'NOT A MOD ANYMORE'}`); }
 }
 /* One box for every code: the owner code, or the code that brings your account over from another headset. */
 function enter(ws, d) {
   const c = longCode(d.code), a = ws.acc, no = text => send(ws, { t: 'code', text }); if (a.guest) return no('ACCOUNTS ARE DOWN. TRY LATER'); if (ws.wrong >= 5 || wrong >= 200) return no('TOO MANY TRIES. TRY LATER');
   if (bank.owner(a, c)) { bank.note(a, 'USED THE OWNER CODE:', a); hello(ws); show(a); return no('YOU ARE THE OWNER'); } if (bank.banned(a)) { ws.wrong++; wrong++; return no('WRONG CODE'); }
-  const b = bank.join(a, ws.key, c); if (!b) { ws.wrong++; wrong++; return no('WRONG CODE'); } leave(ws); ws.acc = b; ws.me = looks({ ...b.save }); hello(ws, { linked: true }); no('THIS IS NOW ' + b.name);
+  const s = bank.redeem(a, c); if (s) { hello(ws); return no('YOU GOT A SECRET SKIN! LOOK BY THE BOOKSHELF'); }
+  const b = bank.join(a, ws.key, c); if (!b) { ws.wrong++; wrong++; return no('WRONG CODE'); } leave(ws); ws.acc = b; ws.me = wears(ws, { ...b.save }); hello(ws, { linked: true }); no('THIS IS NOW ' + b.name);
 }
 const kicked = new Map(); let wrong = 0; setInterval(() => { wrong = 0; for (const [k, v] of kicked) if (v.t < Date.now()) kicked.delete(k); }, 36e5);
 wss.on('connection', ws => {
   ws.id = crypto.randomUUID().slice(0, 8); ws.alive = true; ws.budget = 150; ws.wrong = 0; ws.hear = false; ws.on('pong', () => { ws.alive = true; }); ws.on('error', () => {}); ws.on('close', () => leave(ws));
   ws.on('message', (raw, bin) => {
     if (--ws.budget < 0) return; if (bin) return talk(ws, raw); let d; try { d = JSON.parse(raw); } catch { return; } if (!d || typeof d !== 'object') return;
-    if (d.t === 'login') { if (ws.key !== undefined) return; ws.key = String(d.key); Promise.race([bank.ready, new Promise(r => setTimeout(r, 6000))]).then(() => { ws.acc = bank.login(ws.key, cleanName(d.name)); ws.me = looks(d); hello(ws); }); return; }
+    if (d.t === 'login') { if (ws.key !== undefined) return; ws.key = String(d.key); Promise.race([bank.ready, new Promise(r => setTimeout(r, 6000))]).then(() => { ws.acc = bank.login(ws.key, cleanName(d.name)); ws.me = wears(ws, d); hello(ws); }); return; }
     if (!ws.acc) return; const out = !!bank.banned(ws.acc);
-    if (d.t === 'code') return enter(ws, d); if (d.t === 'link') { if (!ws.acc.guest && !out) send(ws, { t: 'link', code: bank.link(ws.acc) }); return; } if (out) return; if (d.t === 'save') return bank.keep(ws.acc, d.s, looks(d.s || {})); if (d.t === 'mod') return mod(ws, d);
+    if (d.t === 'code') return enter(ws, d); if (d.t === 'link') { if (!ws.acc.guest && !out) send(ws, { t: 'link', code: bank.link(ws.acc) }); return; } if (out) return; if (d.t === 'save') return bank.keep(ws.acc, d.s, wears(ws, d.s || {})); if (d.t === 'mod') return mod(ws, d);
     if (d.t === 'join') {
       const k = kicked.get(ws.acc.id), shut = r => k && k.t > Date.now() && k.room === r;
       let room = code(d.room, 12); if (!room || room === 'PUBLIC') { const open = [...rooms].filter(([n, r]) => /^PUBLIC\d+$/.test(n) && r.size < MAX && !shut(n)).sort((a, b) => b[1].size - a[1].size)[0]; let i = 1; while (rooms.has('PUBLIC' + i) || shut('PUBLIC' + i)) i++; room = open ? open[0] : 'PUBLIC' + i; /* always the fullest one with space */ }
       if (room === ws.room) return; if (shut(room)) return send(ws, { t: 'shut', room }); if ((rooms.get(room)?.size || 0) >= MAX) return send(ws, { t: 'full', room });
-      leave(ws); ws.hear = false; ws.place = ''; ws.me = looks(d); if (!rooms.has(room)) { const r = new Set(); r.fun = { big: false, moon: false }; r.arena = new Arena(m => all(room, m)); r.arena.never = new Set(); r.sew = new Sewing(m => all(room, m)); const one = (id, m) => { for (const c of r) if (c.id === id) send(c, m); }; r.dead = new DeadParty(m => all(room, m), one); r.thing = new ThingParty(m => all(room, m), one); r.sleep = new SleepParty(m => all(room, m), one); r.grub = new GrubParty(m => all(room, m), one); r.toy = new ToyParty(m => all(room, m), one); r.fish = new FishParty(m => all(room, m), one); r.train = new TrainParty(m => all(room, m), one); r.ring = new RingParty(m => all(room, m), one, { pos: id => /^c\d$/.test(id) ? r.ring.bots_?.[id] : [...r].find(c => c.id === id)?.p }); r.bio = new BioParty(m => all(room, m), one); r.hub = new HubParty(m => all(room, m), one); r.npc = new NpcParty(m => all(room, m), one); rooms.set(room, r); }
+      leave(ws); ws.hear = false; ws.place = ''; ws.me = wears(ws, d); if (!rooms.has(room)) { const r = new Set(); r.fun = { big: false, moon: false }; r.arena = new Arena(m => all(room, m)); r.arena.never = new Set(); r.sew = new Sewing(m => all(room, m)); const one = (id, m) => { for (const c of r) if (c.id === id) send(c, m); }; r.dead = new DeadParty(m => all(room, m), one); r.thing = new ThingParty(m => all(room, m), one); r.sleep = new SleepParty(m => all(room, m), one); r.grub = new GrubParty(m => all(room, m), one); r.toy = new ToyParty(m => all(room, m), one); r.fish = new FishParty(m => all(room, m), one); r.train = new TrainParty(m => all(room, m), one); r.ring = new RingParty(m => all(room, m), one, { pos: id => /^c\d$/.test(id) ? r.ring.bots_?.[id] : [...r].find(c => c.id === id)?.p }); r.bio = new BioParty(m => all(room, m), one); r.hub = new HubParty(m => all(room, m), one); r.npc = new NpcParty(m => all(room, m), one); rooms.set(room, r); }
       send(ws, { t: 'welcome', id: ws.id, room, name: ws.acc.name, players: [...rooms.get(room)].map(card) }); send(ws, { t: 'fun', ...rooms.get(room).fun }); rooms.get(room).add(ws); ws.room = room; rules(ws, rooms.get(room)); all(room, { t: 'player', ...card(ws) }, ws);
-    } else if (d.t === 'profile') { ws.me = looks(d); const want = cleanName(d.name), ok = bank.rename(ws.acc, want); if (ws.room) all(ws.room, { t: 'player', ...card(ws) }, ws); send(ws, { t: 'name', name: ws.acc.name, bad: !want ? 'PICK A DIFFERENT NAME' : ok ? '' : 'THAT NAME IS TAKEN' }); }
+    } else if (d.t === 'profile') { ws.me = wears(ws, d); const want = cleanName(d.name), ok = bank.rename(ws.acc, want); if (ws.room) all(ws.room, { t: 'player', ...card(ws) }, ws); send(ws, { t: 'name', name: ws.acc.name, bad: !want ? 'PICK A DIFFERENT NAME' : ok ? '' : 'THAT NAME IS TAKEN' }); }
     else if (!ws.room) return;
     else if (d.t === 'hear') ws.hear = d.on === true;
     else if (d.t === 'pose') { const p = pose(d.p); if (p) { ws.p = p; arrive(ws, code(d.a, 12)); all(ws.room, { t: 'pose', id: ws.id, p, a: ws.place }, ws); } }

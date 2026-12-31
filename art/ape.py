@@ -178,7 +178,7 @@ def wire(pts,r,mt,bone):
     for p,q in zip(sp.points,pts): p.co=(*q,1)
     o=bpy.data.objects.new('w',cu); sc.collection.objects.link(o); act(o); bpy.ops.object.convert(target='MESH'); add(bpy.context.object,mt,bone)
 def metal(m): next(q for q in m.node_tree.nodes if q.type=='BSDF_PRINCIPLED').inputs['Metallic'].default_value=.8
-if LOOK: LOOK.parts(SimpleNamespace(V=Vector,smat=smat,sph=sph,spike=spike,stitch=stitch,ray=ray,disc=disc,torus=torus,box=box,wire=wire,metal=metal,low=low,add=add,PU=PU,CL=CL,TH=TH))
+if LOOK: LOOK.parts(SimpleNamespace(V=Vector,smat=smat,sph=sph,spike=spike,stitch=stitch,ray=ray,disc=disc,torus=torus,box=box,wire=wire,metal=metal,low=low,add=add,PU=PU,CL=CL,TH=TH,FING=FING))
 else:
     for s in(1,-1):
         e=Vector((s*.058,-.108,.022)); R=.0415; sph(e,R,WH,'head',(1,1,1.08)); dr=Vector((-s*.10,-1,.0)).normalized(); r=.0285

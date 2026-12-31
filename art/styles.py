@@ -186,4 +186,35 @@ class Craft(Mouth):                                            # 4. a sock monke
         for x0,b in((.215,'upperL'),(.500,'foreL'),(.700,'foreL'),(-.500,'foreR'),(-.700,'foreR')):
             for i in range(13):
                 a=i/13*math.tau; n=V((0,math.cos(a),math.sin(a))); h=E.ray(V((x0,.045,-.25))+n*.2,-n); h and E.stitch(h,n,(1,0,0),n,.012,b)
-STYLES=dict(tape=Tape,toon=Toon,real=Real,craft=Craft)
+class Hippo(Mouth):                                            # the one who made the game: a fleece puppet of a hippo, all snout, with ping-pong ball eyes
+    fur=.0052; rough=1.; tris=15000; lump=1.; grid=.0040
+    MW=.150; TOP=staticmethod(lambda u:-.058+1.7*u*u); LOW=staticmethod(lambda u:-.058+1.7*u*u-.007*max(0,1-(u/.150)**2)**.6)
+    def shape(s,E):
+        U,D,ell,cap=E.U,E.D,E.ell,E.cap
+        f=ell((0,.040,-.50),(.232,.190,.205)); f=U(f,ell((0,.055,-.30),(.195,.145,.135)),.10); f=U(f,ell((.110,-.030,-.700),(.084,.100,.060)),.02); f=U(f,ell((0,.070,-.150),(.150,.120,.110)),.08)          # no neck to speak of
+        g=ell((0,.050,.075),(.134,.140,.112)); g=U(g,ell((0,-.020,.020),(.128,.120,.100)),.06); g=U(g,ell((0,-.105,-.030),(.150,.098,.076)),.06); g=U(g,ell((.088,-.120,-.020),(.082,.080,.076)),.035); g=U(g,ell((0,-.080,-.082),(.135,.092,.042)),.03)          # the snout is wider than the head
+        g=U(g,ell((.074,-.150,.044),(.034,.032,.024)),.030); g=D(g,ell((.076,-.176,.064),(.0125,.020,.0085)),.008)
+        g=U(g,cap((.095,.055,.130),(.128,.055,.170),.024,.020),.014); g=U(g,ell((.142,.052,.186),(.034,.021,.036)),.010); g=D(g,ell((.144,.030,.190),(.020,.012,.023)),.008); f=U(f,g,.05)
+        f=U(f,ell((.205,.045,-.240),(.092,.088,.090)),.07); f=U(f,cap(E.SH,E.EL,.078,.070),.05); f=U(f,cap(E.EL,(.725,.03,-.25),.070,.070),.04); f=U(f,ell((.800,.02,-.25),(.086,.082,.056)),.02)
+        for F in E.FING+[E.THUMB]: f=U(f,cap(F[0],F[1],.036,.036),.016); f=U(f,cap(F[1],tuple(np.array(F[2])*.7+np.array(F[1])*.3),.036,.034),.012)
+        return f
+    def paint(s,E,x,y,z):
+        ax=np.abs(x); w=wob(x,y,z); w2=wob(x+.3,y,z,2.6); c=base(x,'84707f'); c=mix(c,'665462',sm(.0,.16,y)*.7); c=mix(c,'97838f',sm(.4,1,w)*.4); c=mix(c,'6d5a68',sm(.55,1,w2)*.35); PK='d99c98'
+        soft=sm(1.15,.62,ring(x,z,0,-.53,.165,.180))*sm(.02,-.06,y); snout=sm(-.030,-.105,z)*sm(-.02,-.10,y)*(z>-.17); lip=sm(1.25,.75,ring(ax,z,.080,-.040,.085,.060))*sm(-.13,-.18,y)*.55; ear=sm(1.1,.85,ring(ax,z,.144,.190,.021,.024))*sm(.052,.044,y); eye=sm(1.35,.9,ring(ax,z,.058,.112,.05,.055))*0
+        for m in(soft*.85,snout*.9,lip,ear,eye): c=mix(c,PK,m)
+        c=mix(c,'3a2b34',sm(1.2,.9,ring(ax,z,.076,.062,.0125,.0085))*sm(-.13,-.15,y)); c=mix(c,PK,sm(.700,.725,ax)*sm(-.246,-.264,z)*.9)
+        seam=sm(.0022,.0008,ax)*(z>-.02)*sm(.0,.02,z)+sm(.0022,.0008,np.abs(ax-.700))*.8; c=mix(c,'5a4756',np.clip(seam,0,1)*.7)          # sewn together
+        return c,np.ones(len(x))*.55
+    def parts(s,E):
+        W,IR,NA,MO,TG,LI=E.smat('eye','d9d0ce',.55),E.smat('iris','120608',.60),E.smat('nail','efe0c8',.40),E.smat('mouth','6b1f30',.6),E.smat('tongue','e0808a',.5),E.smat('ink','3a2730',.7)
+        for q in(1,-1):
+            e=V((q*.0525,-.052,.172)); R=.0520; E.sph(e,R,W,'head'); patch(E,e,(R,R,R),(-q*.07*R,-.27*R),(.525*R,.525*R),.0012,IR,'head')          # two balls on top of the head, a flat black dot on each, low and a little inward
+        US=np.linspace(-.150,.150,53); band=lambda us,p,q:[[(u,s.TOP(u)+(s.LOW(u)-s.TOP(u))*k) for u in us] for k in np.linspace(p,q,6)]
+        sheet(E,band(US,0,1),LI,'head',.0026,s); sheet(E,band(US*.97,.12,.94),MO,'head',.0036,s)
+        sheet(E,[[(u,s.TOP(u)+(s.LOW(u)-s.TOP(u))*(.94-(1-k)*.45*math.sqrt(max(0,1-(u/.085)**2)))) for u in np.linspace(-.085,.085,25)] for k in np.linspace(0,1,5)],TG,'head',.0048,s)
+        for q in(1,-1):
+            h=E.ray((q*.098,-.6,s.LOW(.098)-.002),(0,1,0)); E.sph(h+V((0,.001,.004)),.0115,NA,'jaw',(1,.8,1.5))
+            S='L' if q>0 else 'R'
+            for i,F in enumerate(E.FING): p=np.array(F[2])*.7+np.array(F[1])*.3; E.sph(V((q*(p[0]+.022),p[1],p[2]+.014)),.018,NA,f'f{i}b{S}',(1.0,1.1,.75))
+            for k in(-1,0,1): h=E.ray((q*(.110+k*.044),-.6,-.735),(0,1,0)); h and E.sph(h+V((0,.004,0)),.0165,NA,'spine',(1.05,.6,.85))
+STYLES=dict(tape=Tape,toon=Toon,real=Real,craft=Craft,hippo=Hippo)
