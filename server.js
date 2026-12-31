@@ -10,10 +10,15 @@ const looks = d => ({ color: Array.isArray(d.color) && d.color.length === 3 ? d.
 const card = ws => ({ id: ws.id, name: ws.acc.name, role: bank.role(ws.acc), quiet: bank.quiet(ws.acc), hide: !!ws.fun?.hide && bank.role(ws.acc) === 'owner', ...ws.me });
 const pose = p => Array.isArray(p) && p.length === 21 && p.every(v => Number.isFinite(v) && Math.abs(v) < 500) ? p : null;
 
+/* every picture and model gets the fingerprint of what is in it, so nobody plays new code with old models from their headset's memory */
+const PRINTS = {}; { const walk = d => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) { const f = d + '/' + e.name; if (e.isDirectory()) walk(f); else PRINTS[f] = crypto.createHash('md5').update(fs.readFileSync(path.join(ROOT, f))).digest('hex').slice(0, 8); } }; walk('assets'); }
+const PAGE = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace('<head>', () => `<head><script>window.PRINTS=${JSON.stringify(PRINTS)}</script>`);
+
 const server = http.createServer((req, res) => {
   const url = decodeURI(new URL(req.url, 'http://x').pathname.replace(/%(?![0-9a-f]{2})/gi, ''));
   if (url === '/health') { res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); return res.end(JSON.stringify({ game: 'torn-apes', players: [...rooms.values()].reduce((n, r) => n + r.size, 0) })); }
   const file = url === '/' ? '/index.html' : url; if (!PUBLIC.test(file)) { res.writeHead(404); return res.end('Not found'); }
+  if (file === '/index.html') { res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-cache' }); return res.end(PAGE); }
   const f = fs.createReadStream(path.join(ROOT, file)); f.on('error', () => { res.writeHead(404); res.end('Not found'); });
   f.on('open', () => { res.writeHead(200, { 'content-type': TYPES[path.extname(file)], 'cache-control': file.startsWith('/assets') ? 'public, max-age=3600' : 'no-cache' }); f.pipe(res); });
 });
