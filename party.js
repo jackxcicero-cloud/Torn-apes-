@@ -351,4 +351,13 @@ class RingParty extends Party {
   finish_() { const L = this.alive.sort((x, y) => y[1].hp - x[1].hp); if (L[0]) { this.win = L[0][0]; L[0][1].n = 1; if (!this.bot(this.win)) this.champ = this.win; } this.over('won'); }
   check() { if (this.phase !== 'play') return; const L = this.alive; if (L.length < 2 || !L.some(([id]) => !this.bot(id))) this.finish_(); }
 }
-if (typeof module !== 'undefined') module.exports = { DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty, TrainParty, RingParty };
+/* The parasite lab is not a match: it runs for as long as somebody is in it. The server only passes on what people press, the host works out what happens. */
+const BIODO = new Set('ta tb tn mv grub let rope claw fire volt ice gas rad heal end ser door gun shot sym unsym down up inf bite pull eat eatb env fast dna'.split(' '));
+class BioParty extends Party {
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 0, seconds: 3600, head: 0, end: 0 }, o)); this.g = 'bio'; }
+  more() { return {}; } tick() {}
+  join(id) { if (this.in.has(id)) return; this.in.add(id); if (!this.host || !this.in.has(this.host)) this.host = id; this.phase = 'play'; this.push(); }
+  leave(id) { if (!this.in.delete(id)) return; if (!this.in.size) { this.phase = 'idle'; this.host = ''; return; } if (this.host === id) this.host = [...this.in][0]; this.push({ what: 'unsym', id: '', by: id }); }
+  act(by, what, id) { if (!this.in.has(by) || !BIODO.has(what) || !/^[\w.:\- ]{0,12}$/.test(id)) return false; if (what === 'inf' && by !== this.host) return false; this.push({ what, id, by }); return true; }
+}
+if (typeof module !== 'undefined') module.exports = { BioParty, DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty, TrainParty, RingParty };
