@@ -1,7 +1,7 @@
 /* Referee for Stitched. One player is the Butcher (a computer is, if you are alone); everyone else is sewn to someone by the arm.
    What a grub can be: sewn, cut (set free properly), torn (ripped free and ran), left (the one they ran from), hunter (left behind, caught, now the Butcher's), dead, out. */
 class Sewing {
-  constructor(tell, o = {}) { this.tell = tell; this.o = Object.assign({ wait: 15, seconds: 240, head: 12, end: 9, pairs: 4, spots: 14, rest: 3 }, o); this.in = new Set(); this.phase = 'idle'; this.t = 0; this.p = new Map(); this.sc = []; }
+  constructor(tell, o = {}) { this.tell = tell; this.o = Object.assign({ wait: 15, seconds: 180, head: 12, end: 9, pairs: 4, spots: 14, rest: 3 }, o); this.in = new Set(); this.phase = 'idle'; this.t = 0; this.p = new Map(); this.sc = []; }
   join(id) { if (this.in.has(id)) return; this.in.add(id); if (this.phase === 'idle') { this.phase = 'wait'; this.t = this.o.wait; } this.push(); }
   leave(id) {
     if (!this.in.delete(id)) return; if (!this.in.size) { this.phase = 'idle'; this.butcher = null; return; } if (this.phase !== 'play') return this.push(); if (id === this.butcher) return this.over('left');

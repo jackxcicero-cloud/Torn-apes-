@@ -28,7 +28,7 @@ class DeadParty extends Party {
 }
 /* One person in the house is killed and worn. Only that person is told. in (or so it seems), husk (it was wearing them and moved on), burned. */
 class ThingParty extends Party {
-  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 15, seconds: 420, head: 0, end: 10, fill: 7, first: 18, fresh: 55, wear: 105, rest: 12 }, o)); this.g = 'thing'; }
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 15, seconds: 180, head: 0, end: 10, fill: 7, first: 18, fresh: 55, wear: 105, rest: 12 }, o)); this.g = 'thing'; }
   setup(ids) { this.wearer = null; this.worn = 0; this.first = this.o.first; this.votes = new Map(); this.rot = 0; this.quiet = 0; this.think = 5; ids.forEach((id, n) => this.p.set(id, { st: 'in', n })); for (let n = ids.length; n < this.o.fill; n++) this.p.set('b' + n, { st: 'in', n }); }
   more() { const c = {}; for (const v of this.votes.values()) c[v] = (c[v] || 0) + 1; return { votes: Object.entries(c), need: Math.floor(this.alive.length / 2) + 1, rot: this.rot }; }
   get alive() { return [...this.p.keys()].filter(id => this.is(id)); }
@@ -352,7 +352,7 @@ class RingParty extends Party {
   check() { if (this.phase !== 'play') return; const L = this.alive; if (L.length < 2 || !L.some(([id]) => !this.bot(id))) this.finish_(); }
 }
 /* The parasite lab is not a match: it runs for as long as somebody is in it. The server only passes on what people press, the host works out what happens. */
-const BIODO = new Set('ta tb tn mv grub let rope claw fire volt ice gas rad heal end ser door gun shot sym unsym down up inf bite pull eat eatb env fast dna'.split(' '));
+const BIODO = new Set('ta tb tn mv grub let rope claw fire volt ice gas rad heal end ser door gun shot sym unsym down up inf bite pull eat eatb env fast dna cell'.split(' '));
 class BioParty extends Party {
   constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 0, seconds: 3600, head: 0, end: 0 }, o)); this.g = 'bio'; }
   more() { return {}; } tick() {}
@@ -360,4 +360,12 @@ class BioParty extends Party {
   leave(id) { if (!this.in.delete(id)) return; if (!this.in.size) { this.phase = 'idle'; this.host = ''; return; } if (this.host === id) this.host = [...this.in][0]; this.push({ what: 'unsym', id: '', by: id }); }
   act(by, what, id) { if (!this.in.has(by) || !BIODO.has(what) || !/^[\w.:\- ]{0,12}$/.test(id)) return false; if (what === 'inf' && by !== this.host) return false; this.push({ what, id, by }); return true; }
 }
-if (typeof module !== 'undefined') module.exports = { BioParty, DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty, TrainParty, RingParty };
+/* Voting for what to play in Be the Monster */
+class HubParty extends Party {
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 15, seconds: 0, head: 0, end: 0, games: 3 }, o)); this.g = 'hub'; this.v = {}; }
+  push(hit) { this.tell({ t: 'party', g: 'hub', phase: this.phase, time: Math.round(this.t * 10) / 10, in: this.in.size, v: { ...this.v }, hit: hit || null }); }
+  leave(id) { delete this.v[id]; super.leave(id); }
+  act(by, what, id) { const n = +id; if (what !== 'vote' || !this.in.has(by) || !Number.isInteger(n) || n < 0 || n >= this.o.games) return false; this.v[by] = n; this.push(); return true; }
+  begin() { const c = {}; for (const n of Object.values(this.v)) c[n] = (c[n] || 0) + 1; const top = Math.max(0, ...Object.values(c)), L = Object.keys(c).filter(n => c[n] === top), go = L.length ? L[Math.floor(Math.random() * L.length)] : Math.floor(Math.random() * this.o.games); this.v = {}; this.phase = 'wait'; this.t = this.o.wait; this.push({ what: 'go', id: +go }); }
+}
+if (typeof module !== 'undefined') module.exports = { HubParty, BioParty, DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty, TrainParty, RingParty };

@@ -58,6 +58,21 @@ for x,y in((-5.4,11.6),(-5.4,4.6),(5.4,12.2),(5.6,6.6)):
 for x,y in((-2.6,5.6),(-2.6,9.6),(.4,7.6),(.2,11.6)):
     o=lathe([(.75,.0),(.75,.03),(.68,.045)],'steel',(x,y,.004),8); L.append(o); L+=[ball((x+.55*C(a),y+.55*S(a),.05),.045,'copper',sub=(10,6)) for a in[k*tau/8+tau/16 for k in range(8)]]
 join('env5',L)
+# ---------- small versions for the cells down the corridor (7 x 5.6 metres, middle at the origin)
+join('cell1',[rock((x,y,.2),(r,r*.9,r*z),'rock',360) for x,y,r,z in((2.2,1.5,.95,1.5),(1.2,1.9,.7,1.0),(2.9,.4,.6,.9),(-2.4,1.7,.7,.8),(-2.9,-1.0,.4,.7))]+[rock((1.55+.5*S(i*2.4),.75+.3*C(i*1.7),.35+.16*i),(.08,.07,.06),'hold%d'%(i%3),50,.02,.02) for i in range(7)])
+f=F((-3.6,-2.8,-.1),(3.6,2.8,.14),.05); g=rng.random((22,2))*np.array((7.2,5.6))+np.array((-3.6,-2.8)); d1=np.full(f.X.shape,99.,np.float32); d2=d1.copy()
+for p in g: d=np.hypot(f.X-p[0],f.Y-p[1]); d2=np.minimum(d2,np.maximum(d,d1)); d1=np.minimum(d1,d)
+f.f=np.maximum(np.maximum(f.Z-.055,.075-(d2-d1)*.5),-.09-f.Z); f.lumps(.008,.06); bm=bmesh.new(); bm.faces.new([bm.verts.new((x,y,.018)) for x,y in((-3.6,-2.8),(3.6,-2.8),(3.6,2.8),(-3.6,2.8))]); me=bpy.data.meshes.new('lv'); bm.to_mesh(me); o=bpy.data.objects.new('lv',me); sc.collection.objects.link(o)
+join('cell2',[f.done('c','crust',2600),flat(o,'lava')]+[lathe([(.30,.0),(.34,.10),(.28,.22),(.33,.36),(.25,.36),(.23,.26)],'iron',(x,y,.02),18) for x,y in((-2.6,1.7),(2.7,1.5))]+[lathe([(.02,.27),(.22,.27),(.12,.30)],'lava',(x,y,.02),12) for x,y in((-2.6,1.7),(2.7,1.5))])
+L=[]
+for x,y,s in((-2.6,1.8,1.0),(2.5,1.9,1.25),(.2,2.3,.7),(3.0,-1.2,.5)):
+    for k in range(6): a=k*2.4; r=s*.16*k**.5; L.append(crystal((x+r*C(a),y+r*S(a),-.05),(x+r*C(a)*2.4,y+r*S(a)*2.4,s*random.uniform(.6,1.2)),s*random.uniform(.11,.18),'ice'))
+join('cell3',L+[rock((x,y,.03),(r*1.2,r,r*.5),'snow',240,.03) for x,y,r in((-1.6,2.0,.6),(1.5,2.1,.5),(-3.0,.2,.5))])
+L=[tube([(x+.10*S(k*1.3+i)*k/3,y+.09*C(k*1.1+i)*k/3,h*k/6) for k in range(7)],[.04*(1-k/7.5) for k in range(7)],'weed',6) for i,(x,y,h) in enumerate([(random.uniform(-3.3,3.3),random.uniform(1.0,2.6),random.uniform(.5,1.1)) for _ in range(16)])]
+bm=bmesh.new(); bm.faces.new([bm.verts.new((x,y,.34)) for x,y in((-3.75,-2.95),(3.75,-2.95),(3.75,2.95),(-3.75,2.95))]); me=bpy.data.meshes.new('w2'); bm.to_mesh(me); o=bpy.data.objects.new('w2',me); sc.collection.objects.link(o); join('cell4',L+[rock((-2.4,1.8,.05),(.6,.5,.4),'moss',240),rock((2.6,1.6,.05),(.5,.5,.4),'moss',240)]); join('cell4w',[flat(o,'water')])
+L=[]
+for x,y in((-2.6,1.7),(2.6,1.7)): L+=[lathe([(.42,0),(.42,.08),(.30,.28),(.12,.30)],'iron',(x,y,0),20),lathe([(.10,.28),(.10,1.5),(.07,1.53)],'dark',(x,y,0),14),tube([(x+.13*C(k*tau/12),y+.13*S(k*tau/12),.36+k*.0095) for k in range(12*10)],.015,'copper',5),ball((x,y,1.72),.24,'steel',sub=(20,12))]
+join('cell5',L)
 # ---------- the panel you choose them on, and a pen for the bubbles
 bpy.ops.mesh.primitive_cube_add(size=1,location=(0,.03,0)); o=bpy.context.object; o.scale=(1.16,.06,1.02); act(o); bpy.ops.object.transform_apply(scale=True); m=o.modifiers.new('b','BEVEL'); m.width=.018; m.segments=3; bpy.ops.object.modifier_apply(modifier='b'); L=[flat(o,'iron')]+[ball((sx*.545,-.004,sz*.475),.017,'copper',sub=(10,6)) for sx in(-1,1) for sz in(-1,1)]; join('envboard',L)
 print('tris',sum(len(p.vertices)-2 for o in keep for p in o.data.polygons)); [sc.collection.objects.unlink(o) for o in list(sc.collection.objects) if o not in keep]
