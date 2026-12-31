@@ -246,4 +246,27 @@ class Pygmy(Mouth):                                            # a baby pygmy hi
             S='L' if q>0 else 'R'
             for i,F in enumerate(E.FING): p=np.array(F[2])*.7+np.array(F[1])*.3; E.sph(V((q*(p[0]+.022),p[1],p[2]+.013)),.0165,NA,f'f{i}b{S}',(1.0,1.1,.75))
             for k in(-1,0,1): h=E.ray((q*(.098+k*.038),-.6,-.580),(0,1,0)); h and E.sph(h+V((0,.004,0)),.0145,NA,'spine',(1.05,.6,.85))
-STYLES=dict(tape=Tape,toon=Toon,real=Real,craft=Craft,hippo=Hippo,pygmy=Pygmy)
+class Marshal(Mouth):                                          # drawn by a friend: blue, light face, eyes looking in, orange overalls. Nothing that is not in the drawing
+    fur=.0035; rough=.9; tris=13000; lump=.5; grid=.0038
+    MW=.074; TOP=staticmethod(lambda u:-.066+.10*u); LOW=staticmethod(lambda u:-.080+.10*u)
+    def shape(s,E):
+        U,D,ell,cap=E.U,E.D,E.ell,E.cap
+        f=ell((0,.05,-.34),(.165,.125,.14)); f=U(f,ell((0,.03,-.50),(.180,.150,.165)),.12); f=U(f,ell((0,.035,-.64),(.165,.135,.105)),.10); f=U(f,cap((.02,.05,-.16),(.16,.045,-.235),.080,.068),.09); f=U(f,cap((0,.04,-.24),(0,.025,-.06),.095,.105),.07)
+        t=f-.013; a=np.maximum(np.maximum(.066-E.AX,E.AX-.158),np.maximum(E.Z+.10,-.72-E.Z)); f=U(f,np.maximum(t,a),.006)
+        g=ell((0,.025,.050),(.172,.150,.165)); g=U(g,ell((0,-.045,-.010),(.125,.100,.110)),.06); g=U(g,ell((0,-.055,-.075),(.085,.080,.055)),.05); f=U(f,g,.045)
+        f=U(f,ell((.188,.035,.030),(.050,.024,.066)),.012); f=D(f,ell((.196,.008,.030),(.030,.012,.045)),.010)
+        f=U(f,ell((.205,.04,-.235),(.070,.068,.070)),.05); f=U(f,cap(E.SH,E.EL,.056,.050),.05); f=U(f,cap(E.EL,E.WR,.050,.044),.04); return hand(E,f,1.12,1.05)
+    def paint(s,E,x,y,z):
+        ax=np.abs(x); w=wob(x,y,z); c=mix(base(x,'2b54cf'),'3f6be6',w*.45); SK='f3e3dc'; IK='100d12'
+        rf=np.minimum(ring(ax,z,.052,.058,.082,.074),np.sqrt((x/np.clip(.128+.62*(z+.03),.05,.14))**2+((z+.030)/.088)**2)); rf=np.minimum(rf,ring(x,z,0,-.062,.070,.052)); on=sm(.02,-.02,y); face=sm(1.03,.98,rf)*on; c=mix(c,IK,sm(1.15,1.09,rf)*on*(ax<.17)); c=mix(c,SK,face)
+        er=ring(ax,z,.196,.030,.036,.052); ea=(ax>.172)*(z>-.07)*(z<.13); c=mix(c,IK,ea*1.); c=mix(c,SK,ea*sm(1.12,1.04,er)); hnd=sm(.716,.724,ax); c=mix(c,IK,sm(.704,.710,ax)); c=mix(c,SK,hnd)
+        inn=(z<-.12)*(z>-.73)*(ax<.170); ed=sm(.060,.064,ax)*sm(.166,.162,ax); c=mix(c,IK,inn*ed); c=mix(c,'ee9a2e',(z<-.12)*(z>-.72)*sm(.071,.075,ax)*sm(.155,.151,ax))
+        return c,np.clip(1-face-hnd-inn*ed-ea,0,1)
+    def parts(s,E):
+        WH,IK=E.smat('eye','ffffff',.25),E.smat('ink','0d0b0b',.6)
+        for q in(1,-1):                                       # big round eyes, both looking in
+            e=V((q*.057,0,.062)); h=E.ray((e.x,-.6,e.z),(0,1,0)); e=V((e.x,h.y+.026,e.z)); E.sph(e,.0540,WH,'head'); d=V((-q*.42,-1,-.10 if q<0 else .12)).normalized(); E.sph(e+d*.0300,.0305,E.PU,'head')
+            r=V((0,-1,0)).to_track_quat('Z','Y'); E.torus(e+V((0,-.020,0)),.0512,.0055,IK,'head',r)
+            n=E.ray((q*.022,-.6,-.022),(0,1,0)); E.sph(n+V((0,.002,0)),.0072,IK,'head')
+        US=np.linspace(-.074,.074,31); sheet(E,[[(u,s.TOP(u)+(s.LOW(u)-s.TOP(u))*k) for u in US] for k in np.linspace(0,1,6)],IK,'head',.0036,s)
+STYLES=dict(marshal=Marshal,tape=Tape,toon=Toon,real=Real,craft=Craft,hippo=Hippo,pygmy=Pygmy)

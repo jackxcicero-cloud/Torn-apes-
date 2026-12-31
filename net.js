@@ -30,11 +30,11 @@ class Net {
   join(room) { this.want = room; if (!this.on || this.ban) return false; this.note = 'JOINING...'; this.say({ t: 'join', room, ...this.g.profile }); return true; }
   update() { this.say({ t: 'profile', ...this.g.profile }); }
   drop() { for (const id of [...this.others.keys()]) this.left(id); }
-  left(id) { const o = this.others.get(id); if (o) { this.g.voice.drop(o); o.giant?.root.removeFromParent(); o.ape.root.removeFromParent(); o.tag.mesh.removeFromParent(); o.ape.mats.forEach(m => m.dispose()); o.tag.mesh.material.map.dispose(); this.others.delete(id); } }
+  left(id) { const o = this.others.get(id); if (o) { this.g.voice.drop(o); o.giant?.root.removeFromParent(); o.ape.root.removeFromParent(); o.tag.mesh.removeFromParent(); o.ape.mats.forEach(m => m.dispose()); o.tag.mesh.material.map.dispose(); o.badge?.mesh.material.map.dispose(); this.others.delete(id); } }
   got(d) {
     if (d.t === 'welcome') { this.drop(); this.lead = null; this.id = d.id; this.room = d.room; this.state = 'ONLINE'; this.note = ''; this.name(d.name); d.players.forEach(p => this.player(p)); this.g.voice.hear(); this.g.mode?.again?.(d.id); }
     else if (d.t === 'hero') this.g.mode?.hero?.(d); else if (d.t === 'wall') { this.wallNews = d; this.g.wall?.news(d); } else if (d.t === 'inc') { this.incNews = { ...d, end: performance.now() + d.left * 1000 }; if (this.g.wall) this.g.wall.inc = this.incNews; }
-    else if (d.t === 'fun') this.g.mods.party(d);
+    else if (d.t === 'fun') this.g.mods.party(d); else if (d.t === 'gun') this.g.marshal?.heard(d);
     else if (d.t === 'account') this.account(d); else if (d.t === 'did' || d.t === 'list') this.g.mods.got(d); else if (d.t === 'code') this.g.computer.msg = d.text; else if (d.t === 'link') this.link = d.code; else if (d.t === 'role') { this.role = d.role; this.g.say(d.role ? 'YOU ARE A MOD NOW! PRESS X ON YOUR LEFT HAND' : 'YOU ARE NOT A MOD ANYMORE', 5); }
     else if (d.t === 'hush') { this.quiet = d.on; this.g.say(d.on ? 'A MOD MUTED YOU' : 'YOU CAN TALK AGAIN', 4); } else if (d.t === 'shut') this.note = 'YOU WERE KICKED FROM ' + d.room;
     else if (d.t === 'out') { this.drop(); this.room = ''; if (this.g.mode?.heard) this.g.finish(d.why === 'ban' ? 'YOU WERE BANNED' : 'YOU WERE KICKED', ''); if (d.why === 'ban') { this.ban = { until: d.until }; this.role = ''; this.state = 'BANNED'; this.g.say('YOU ARE BANNED ' + this.until(), 6); } else { this.note = 'YOU WERE KICKED. PICK ANOTHER SERVER'; this.g.say('YOU WERE KICKED', 5); } }
@@ -47,7 +47,7 @@ class Net {
   player(p) {
     let o = this.others.get(p.id);
     if (!o) { o = { ape: new Ape(this.g.tpl.ape), tag: panel(.7, .16, 512) }; o.ape.friend(this.g.tpl.lite); o.ape.order(3); o.ape.root.visible = o.tag.mesh.visible = false; this.g.scene.add(o.ape.root, o.tag.mesh); this.others.set(p.id, o); }
-    o.pro = p; o.name = p.name; o.role = p.role; o.quiet = p.quiet; o.hide = p.hide; this.g.dress(o.ape, p); o.tag.draw(p.name + p.role, (c, w, h) => { c.font = '900 84px "Courier New",monospace'; c.lineWidth = 14; c.strokeStyle = '#000a'; c.strokeText(p.name, w / 2, h / 2); c.fillStyle = p.role === 'owner' ? '#ffd24a' : p.role === 'mod' ? '#8dffb5' : '#fff'; c.fillText(p.name, w / 2, h / 2); });
+    o.pro = p; o.name = p.name; o.role = p.role; o.quiet = p.quiet; o.hide = p.hide; roleSign(o, p); this.g.dress(o.ape, p); o.tag.draw(p.name + p.role, (c, w, h) => { c.font = '900 84px "Courier New",monospace'; c.lineWidth = 14; c.strokeStyle = '#000a'; c.strokeText(p.name, w / 2, h / 2); c.fillStyle = p.role === 'owner' ? '#ffd24a' : p.role === 'mod' ? '#8dffb5' : '#fff'; c.fillText(p.name, w / 2, h / 2); });
   }
   tick(dt) {
     const g = this.g; this.sent += dt; if (this.wait > 0 && (this.wait -= dt) <= 0) { if (this.on && this.role !== undefined && !this.ban) this.send(); }

@@ -1,7 +1,7 @@
 """Pieces that come off a grub: arms, head, ears, eyes and both halves, closed with modeled flesh. usage: python torn.py ape.glb gore.glb OUTDIR [toon|sock|hippo|pygmy|bolt|bones|gloop|tank]"""
 import bpy, sys, math, bmesh, random
 from mathutils import Vector as V, Matrix as M
-SRC,GORE,OUT=sys.argv[1:4]; KIND=sys.argv[4] if len(sys.argv)>4 else ''; EARX={'toon':.172,'sock':.176,'bolt':.133,'gloop':.30}.get(KIND,.138)          # where the ears start
+SRC,GORE,OUT=sys.argv[1:4]; KIND=sys.argv[4] if len(sys.argv)>4 else ''; EARX={'toon':.172,'sock':.176,'bolt':.133,'gloop':.30,'marshal':.168}.get(KIND,.138)          # where the ears start
 random.seed(3); bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=GORE); gore={o.name:o for o in bpy.context.scene.objects if o.type=='MESH'}
 bpy.ops.import_scene.gltf(filepath=SRC); sc=bpy.context.scene

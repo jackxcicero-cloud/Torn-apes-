@@ -8,7 +8,7 @@ const OWNER = code(process.env.OWNER_CODE), PROOF = OWNER.length >= 8 ? hash('ow
 if (OWNER && !PROOF) console.log('OWNER_CODE is too short: use at least 8 letters and numbers');
 
 /* bodies nobody can win: hippo is for whoever made the game, bolt for content creators. The owner hands them out with codes that work for one person */
-const GIFTS = ['hippo', 'bolt'], MINE = ['pygmy', 'bones', 'gloop', 'tank'];          // MINE: only the owner, no codes, cannot be given away
+const GIFTS = ['hippo', 'bolt', 'marshal'], MINE = ['pygmy', 'bones', 'gloop', 'tank'];          // MINE: only the owner, no codes, cannot be given away
 class Accounts {
   constructor() { this.all = new Map(); this.keys = new Map(); this.names = new Map(); this.links = new Map(); this.tickets = {}; this.log = []; this.wall = []; this.dirty = new Set(); this.ok = false; this.made = 0; this.ready = this.load(); setInterval(() => { this.flush(); }, 4000).unref(); setInterval(() => { this.made = 0; }, 60000).unref(); }
   async db(...cmd) { const r = await fetch(URL_, { method: 'POST', headers: { authorization: 'Bearer ' + TOKEN, 'content-type': 'application/json' }, body: JSON.stringify(cmd), signal: AbortSignal.timeout(8000) }); const d = await r.json(); if (!r.ok || d.error) throw Error(d.error || 'database ' + r.status); return d.result; }
