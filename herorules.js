@@ -15,7 +15,7 @@ const HERO = {          // hp, how hard one hit can be, and the four moves: grip
   ghost: { name: 'GHOST', hp: 115, cap: 28, col: [6, 9, 8], hue: '#7fd6c0', gear: { head: 'h_ghost', spine: 'cape_g' }, how: ['COLD PUNCH', 'HEAD BEAM', 'WALK THROUGH WALLS', 'DIAMOND HARD'] },
   hippo: { name: 'HIPPO MAN', hp: 900, cap: 160, col: [6, 5, 7], hue: '#c060ff', mine: 1, gear: { head: 'h_hippo', spine: 'cape_o', chest: 'c_hippo' }, how: ['HIPPO FIST', 'HIPPO ROAR', 'MIND CONTROL', 'BELLY QUAKE'] }
 };
-const HEROES = Object.keys(HERO), HWAR = { wait: 14, fight: 240, fall: 180, saved: 16, crash: 17, shatter: 420, end: 14, hold: 30, down: 4, fill: 7, need: 5, shards: 14 };
+const HEROES = Object.keys(HERO), HWAR = { wait: 10, fight: 90, fall: 100, saved: 12, crash: 17, shatter: 300, end: 14, hold: 30, down: 4, fill: 7, need: 5, shards: 14 };
 const rnd_ = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 /* how much room each piece takes: x, y, z from and to, around its own spot, before it is turned */
 const WALLB = [-2, 2, 0, 3.6, -.3, 0], SOLID = { para: [-2, 2, 0, .9, -.28, 0], floor_: [-2, 2, -.24, 0, -2, 2], roof_: [-2, 2, -.24, 0, -2, 2], car: [-.9, .9, 0, 1.5, -2.2, 2.2], bus: [-1.25, 1.25, 0, 2.95, -5.2, 5.2], light_: [-.14, .14, 0, 4.9, -.14, .14], signal: [-.14, .14, 0, 4, -.14, .14], tree: [-.24, .24, 0, 2.6, -.24, .24], hydrant: [-.15, .15, 0, .75, -.15, .15], bench: [-.9, .9, 0, .5, -.25, .25], dump: [-1, 1, 0, 1.2, -.75, .75], tower: [-1.2, 1.2, 2.6, 5.7, -1.2, 1.2], bill: [-3, 3, 1.4, 4.4, -.12, .08], vent_: [-.7, .7, 0, .95, -.5, .5] };
@@ -79,46 +79,51 @@ function shatterMap() {
 
 /* ---------- the referee. One for every server, or one inside your own game when you play alone. ---------- */
 /* st: in (playing), down (knocked out, back in a moment), dust (gave everything), boss (the giant), out (gone from Shatterworld) */
+const STEP_ = new Set(['wait', 'fight', 'fall', 'saved', 'crash']);
 class HeroParty {
-  constructor(tell, one, o = {}) { this.tell = tell; this.one = one; this.o = Object.assign({}, HWAR, o); this.in = new Set(); this.p = new Map(); this.phase = 'idle'; this.t = 0; this.ev = []; this.map = cityMap(); this.ruin = new Ruin(this.map); this.dirty = false; this.link = null; this.hold = null; this.close = 0; this.shard = new Map(); this.moved = new Map(); this.g = 'hero'; }
+  constructor(tell, one, o = {}) { this.tell = tell; this.one = one; this.o = Object.assign({}, HWAR, o); this.in = new Set(); this.p = new Map(); this.phase = 'idle'; this.t = 0; this.ev = []; this.map = cityMap(); this.ruin = new Ruin(this.map); this.dirty = false; this.hold = null; this.o.worlds?.add(this); this.close = 0; this.shard = new Map(); this.moved = new Map(); this.g = 'hero'; }
   bot(id) { return /^b\d$/.test(id); }
   get on() { return this.phase === 'fight' || this.phase === 'fall' || this.phase === 'shatter'; }
   who(id) { return this.o.who?.(id) || {}; }
   name(id) { return this.bot(id) ? BOTS_[+id.slice(1) % BOTS_.length] : this.who(id).name || 'SOMEBODY'; }
   fresh(id, hero, lvl = 1) { const H = HERO[hero], max = Math.round(H.hp * (1 + .03 * (lvl - 1))); return { hero, lvl, st: 'in', hp: max, max, ult: 0, kos: 0, n: 0, t: 0, bank: 130, fx: {} }; }
-  join(id) { if (this.in.has(id)) return; this.in.add(id); if (this.phase === 'idle') { this.reset(); this.phase = 'wait'; this.t = this.o.wait; } if (!this.p.has(id)) this.p.set(id, this.fresh(id, HEROES[this.p.size % 12])); if (this.phase === 'shatter' && this.who(id).owner) { const a = this.p.get(id); a.st = 'boss'; a.hp = a.max = 9999; } this.crew(); this.push(); this.one(id, { t: 'hero', gone: [...this.ruin.gone], mv: [...this.moved.values()] }); }
-  leave(id) { if (!this.in.delete(id)) return; if (this.hold?.id === id) this.hold = null; this.drop(id); this.p.delete(id); if (!this.in.size) { this.phase = 'idle'; this.p.clear(); this.unlink(); return; } this.crew(); this.push(); }
+  join(id) { if (this.in.has(id)) return; this.in.add(id); if (this.phase === 'idle') { const L = this.lead, S = !L && this.others().find(q => q.phase === 'shatter'); if (S && this.o.goto?.(id, S)) return; this.reset(); this.phase = 'wait'; this.t = S ? S.t + S.o.end : this.o.wait; if (L) { this.phase = L.phase; this.t = L.t; this.saver = L.saver && [L.saver[0], L.saver[1], L.saver[2], 1]; } } if (!this.p.has(id)) this.p.set(id, this.fresh(id, HEROES[this.p.size % 12])); if (this.phase === 'shatter' && this.who(id).owner) { const a = this.p.get(id); a.st = 'boss'; a.hp = a.max = 9999; } this.crew(); this.push(); this.one(id, { t: 'hero', gone: [...this.ruin.gone], mv: [...this.moved.values()] }); }
+  leave(id) { if (!this.in.delete(id)) return; if (this.hold?.id === id) this.hold = null; this.drop(id); this.p.delete(id); if (!this.in.size) { this.phase = 'idle'; this.p.clear(); return; } this.crew(); this.push(); }
   /* computer heroes fill the empty places */
   crew() { const real = [...this.in], want = Math.max(0, Math.min(this.o.fill, this.o.fill + 1 - real.length)); if (!real.includes(this.host)) this.host = real[0]; for (const id of [...this.p.keys()]) if (this.bot(id) && +id.slice(1) >= want) { this.drop(id); this.p.delete(id); } for (let i = 0; i < want; i++) if (!this.p.has('b' + i)) this.p.set('b' + i, this.fresh('b' + i, HEROES[(i * 5 + 2) % 12], 1 + i % 3)); }
   reset() { this.ruin = new Ruin(this.map); this.moved.clear(); this.shard.clear(); this.hold = null; this.close = 0; this.saver = null; this.won = ''; for (const a of this.p.values()) if (a.st !== 'dust') Object.assign(a, { st: 'in', hp: a.max, ult: 0, kos: 0, n: 0, fx: {} }); }
-  unlink() { const L = this.link; this.link = null; if (L) L.link = null; }
-  go(phase, t) { this.phase = phase; this.t = t; this.push({ what: 'phase', phase }); }
+  /* Every server is on the same clock. The first one still in step leads, the others follow it: they all fight, fall and crash together */
+  others() { return [...this.o.worlds || []].filter(q => q !== this && q.in.size); }
+  get lead() { return [...this.o.worlds || []].find(q => q.in.size && STEP_.has(q.phase)); }
+  all(fn) { for (const q of [this, ...this.others()]) if (q === this || STEP_.has(q.phase)) fn(q, q !== this); }
+  go(phase, t) { this.phase = phase; this.t = t; this.o.news?.(this); this.push({ what: 'phase', phase }); }
   push(e) { this.dirty = true; if (e) this.ev.push(e); }
   tick(dt) {
-    if (this.phase === 'idle') return; this.t -= dt; if (this.on) this.step(dt); if (this.t <= 0) this.next();
+    if (this.phase === 'idle') return; const L = STEP_.has(this.phase) && this.lead, F = L && L !== this && L.phase === this.phase; if (F) this.t = L.t; else this.t -= dt; if (this.on) this.step(dt, F && L); if (this.t <= 0 && !F) this.next();
     if ((this.wait_ = (this.wait_ || 0) - dt) < 0 && this.dirty) { this.wait_ = .09; this.dirty = false; const e = this.ev; this.ev = []; this.tell({ t: 'hero', phase: this.phase, time: Math.round(this.t * 10) / 10, host: this.host, p: [...this.p].map(([id, a]) => [id, a.hero, a.st, Math.round(a.hp), a.max, Math.round(a.ult), a.kos, a.lvl, a.n]), close: Math.round(this.close * 1000) / 1000, hold: this.hold ? [this.hold.id, Math.round(this.hold.t * 10) / 10] : null, far: this.far ? this.far() : '', shard: this.phase === 'shatter' ? [...this.shard.keys()] : null, saver: this.saver || null, won: this.won || '', ev: e }); }
   }
-  far() { return this.link ? 1 : 0; }
-  step(dt) {
+  far() { return this.others().length; }
+  step(dt, L) {
     for (const [id, a] of this.p) { a.bank = Math.min(130, a.bank + 90 * dt); if (a.st === 'down' && (a.t -= dt) < 0) { a.st = 'in'; a.hp = a.max; a.fx = {}; this.push({ what: 'back', id }); } }
     if (this.phase === 'fall') {
-      this.pushed = Math.max(0, (this.pushed || 0) - dt * 22); this.close = Math.min(1, this.close + dt / this.o.fall * (1 - .62 * Math.min(1, this.pushed / 90))); this.t = (1 - this.close) * this.o.fall; if ((this.beat = (this.beat || 0) + dt) > 1) { this.beat = 0; this.dirty = true; }
+      if (L) { L.pushed = Math.min(120, (L.pushed || 0) + (this.pushed || 0)); this.pushed = 0; this.close = L.close; } else { this.pushed = Math.max(0, (this.pushed || 0) - dt * 22); this.close = Math.min(1, this.close + dt / this.o.fall * (1 - .4 * Math.min(1, this.pushed / 90))); this.t = (1 - this.close) * this.o.fall; } if ((this.beat = (this.beat || 0) + dt) > 1) { this.beat = 0; this.dirty = true; }
       if (this.hold) { this.hold.t += dt; this.dirty = true; if (this.hold.t >= this.o.hold) this.save(this.hold.id); }
     }
     if (this.phase === 'shatter' && (this.glitch = (this.glitch ?? 30) - dt) < 0) { this.glitch = 42; const L = {}; for (const [id, a] of this.p) if (a.st !== 'boss' && a.hero !== 'hippo') L[id] = HEROES[Math.floor(Math.random() * 12)]; this.push({ what: 'glitch', to: L }); }
   }
   next() {
-    if (this.phase === 'wait') { this.reset(); this.crew(); this.go('fight', this.o.fight); }
+    if (this.phase === 'wait') this.all(q => { q.reset(); q.crew(); q.go('fight', q.o.fight); });
     else if (this.phase === 'fight') this.fall();
     else if (this.phase === 'fall') this.crash();
-    else if (this.phase === 'crash') { this.o.merge?.(this); this.world(); }
+    else if (this.phase === 'crash') { const W = this.others().filter(q => STEP_.has(q.phase)); this.o.merge?.(this, W); this.world(); for (const q of W) if (q.in.size && q.phase === 'crash') q.world(); }
     else if (this.phase === 'shatter') { this.won = ''; this.go('end', this.o.end); this.lose(); }
-    else { this.o.home?.(this); this.unlink(); for (const [id, a] of [...this.p]) if (a.st === 'dust' || a.st === 'boss' || a.st === 'out') this.p.set(id, this.fresh(id, a.hero === 'hippo' || a.st === 'boss' ? HEROES[0] : a.hero)); this.reset(); this.crew(); this.go('wait', this.o.wait); this.push({ what: 'fresh' }); }
+    else { this.o.home?.(this); for (const [id, a] of [...this.p]) if (a.st === 'dust' || a.st === 'boss' || a.st === 'out') this.p.set(id, this.fresh(id, a.hero === 'hippo' || a.st === 'boss' ? HEROES[0] : a.hero)); this.reset(); this.crew(); const L = this.lead; if (L && L !== this) { this.close = L.close; this.go(L.phase, L.t); } else this.go('wait', this.o.wait); this.push({ what: 'fresh' }); }
   }
-  /* another world is coming down. If another server is fighting too, it is theirs, and theirs sees yours */
-  fall(from) { if (this.phase !== 'fight' && this.phase !== 'wait') return; this.close = 0; this.pushed = 0; this.go('fall', this.o.fall); if (!from) { const L = this.o.find?.(this); if (L) { this.link = L; L.link = this; L.fall(this); } } }
-  save(id, from) { if (this.phase !== 'fall') return; const a = this.p.get(id), n = from ? from.name(id) : this.name(id); this.saver = [id, n, a ? HERO[a.hero].name : HERO[from?.p.get(id)?.hero]?.name || '', from ? 1 : 0]; if (a) { a.st = 'dust'; this.o.carve?.(id, n, HERO[a.hero].name); } this.hold = null; this.go('saved', this.o.saved); this.push({ what: 'saved', id, name: n, far: !!from }); if (!from) this.link?.save(id, this); this.unlink(); }
-  crash(from) { if (this.phase !== 'fall') return; this.hold = null; const names = [...this.in].map(id => this.name(id)); this.names = names; this.o.wreck?.(names); this.go('crash', this.o.crash); this.push({ what: 'crash', names, order: [...this.p.keys()].sort(() => Math.random() - .5) }); if (!from) this.link?.crash(this); }
+  /* The other worlds come down. All of them, on everybody, at the same moment */
+  fall() { this.all(q => { if (q.phase !== 'fight' && q.phase !== 'wait') return; if (q.phase === 'wait') { q.reset(); q.crew(); } q.close = 0; q.pushed = 0; q.hold = null; q.go('fall', q.o.fall); }); }
+  /* one person in one world is enough to save every world */
+  save(id) { if (this.phase !== 'fall') return; const a = this.p.get(id), n = this.name(id), h = HERO[a.hero].name; a.st = 'dust'; this.o.carve?.(id, n, h); this.all((q, far) => { q.saver = [id, n, h, far ? 1 : 0]; q.hold = null; q.go('saved', q.o.saved); q.push({ what: 'saved', id, name: n, far }); }); }
+  crash() { if (this.phase !== 'fall') return; const names = []; this.all(q => { for (const id of q.in) names.push(q.name(id)); }); this.all(q => { q.hold = null; q.names = names; q.o.wreck?.(names); q.go('crash', q.o.crash); q.push({ what: 'crash', names: names.slice(0, 40), order: [...q.p.keys()].sort(() => Math.random() - .5) }); }); }
   world() { this.shard.clear(); this.smap ||= shatterMap(); const L = this.smap.S.map((s, i) => i).sort(() => Math.random() - .5).slice(0, this.o.shards); L.forEach(i => this.shard.set(i, 1)); this.moved.clear(); this.glitch = 30; for (const [id, a] of this.p) { a.st = 'in'; a.hp = a.max; a.n = 0; a.fx = {}; if (this.who(id).owner && this.in.has(id)) { a.st = 'boss'; a.hp = a.max = 9999; } } this.go('shatter', this.o.shatter); }
   lose() { this.push({ what: 'lose', but: this.won }); }
   drop(id) { const a = this.p.get(id); if (!a?.n || this.phase !== 'shatter') return; const f = this.smap.S.map((s, i) => i).filter(i => !this.shard.has(i)).sort(() => Math.random() - .5); for (let k = 0; k < a.n && k < f.length; k++) this.shard.set(f[k], 1); a.n = 0; }
@@ -126,7 +131,7 @@ class HeroParty {
   act(by, d) {
     const own = !!this.who(by).owner, me = by; if (typeof d.as === 'string' && this.bot(d.as) && by === this.host) by = d.as; const a = this.p.get(by); if (!a) return; const k = d.do, vec = (v, m) => Array.isArray(v) ? [0, 1, 2].map(i => this.num(v[i], m)) : [0, 0, 0];
     if (k === 'pick') { const h = HERO[d.hero]; if (!h || (h.mine && !own) || a.st === 'out' || a.st === 'dust' || a.st === 'boss') return; const n = this.fresh(by, d.hero, Math.max(1, Math.min(20, Math.floor(this.num(d.lvl, 20)) || 1))); n.kos = a.kos; n.n = a.n; n.fx = a.fx; if (a.st === 'in' && this.phase !== 'wait') n.hp = Math.max(1, Math.round(n.max * a.hp / a.max)); n.ult = this.phase === 'wait' ? 0 : Math.min(a.ult, 60); if (a.st === 'down') { n.st = 'down'; n.t = a.t; } this.p.set(by, n); return this.push({ what: 'pick', id: by }); }
-    if (k === 'skip' && own) { if (d.v === 'fight' && this.phase === 'wait') return this.next(); if (d.v === 'fall') { if (this.phase === 'wait') { this.reset(); this.crew(); } return this.fall(); } if (d.v === 'crash') { if (this.phase === 'wait' || this.phase === 'fight') this.fall(); return this.crash(); } if (d.v === 'save' && this.phase === 'fall') { this.saver = [by, this.name(by), '', 0]; this.go('saved', this.o.saved); this.link?.save(by, this); return this.unlink(); } if (d.v === 'end' && this.phase === 'shatter') { this.t = 0; } return; }
+    if (k === 'skip' && own) { if (d.v === 'fight' && this.phase === 'wait') return this.next(); if (d.v === 'fall') { return this.fall(); } if (d.v === 'crash') { if (this.phase === 'wait' || this.phase === 'fight') this.fall(); return this.crash(); } if (d.v === 'save' && this.phase === 'fall') { this.all((q, far) => { q.saver = [by, this.name(by), '', far ? 1 : 0]; q.hold = null; q.go('saved', q.o.saved); }); return; } if (d.v === 'end' && this.phase === 'shatter') { this.t = 0; } return; }
     if (k === 'fx') { if (typeof d.k !== 'string' || !Array.isArray(d.a) || d.a.length > 40 || !d.a.every(v => Number.isFinite(v) && Math.abs(v) < 1e4)) return; return this.tell({ t: 'hero', fx: d.k.slice(0, 10), a: d.a, z: String(d.z ?? '').slice(0, 24), by }, me); }
     if (k === 'bots') { if (me !== this.host || !Array.isArray(d.b) || d.b.length > 80 || !d.b.every(v => Number.isFinite(v) && Math.abs(v) < 600)) return; this.botAt = d.b; return this.tell({ t: 'hero', bots: d.b }, me); }
     if (k === 'word' && a.st === 'boss') return this.tell({ t: 'hero', word: String(d.v).slice(0, 12), by });
@@ -146,7 +151,7 @@ class HeroParty {
     if (k === 'ult') { if (a.ult < 100 && a.hero !== 'hippo') return; a.ult = 0; a.bank = 400; return this.push({ what: 'ult', id: by }); }
     if (k === 'br') { if (this.phase === 'shatter' || !Array.isArray(d.l)) return; const r = this.ruin.hit(d.l.slice(0, 60).filter(Number.isInteger)); if (r.out.length) this.tell({ t: 'hero', br: r.out, down: r.down, by }); return; }
     if (k === 'mv') { const i = d.i, m = this.phase === 'shatter' ? this.smap : this.map; if (!m || !Number.isInteger(i) || !m.P[i] || !Array.isArray(d.a) || d.a.length !== 4 || !d.a.every(v => Number.isFinite(v) && Math.abs(v) < 500)) return; const row = [i, ...d.a, d.end ? 1 : 0]; this.moved.set(i, row); return this.tell({ t: 'hero', mv: [row], by }, me); }
-    if (k === 'push' && this.phase === 'fall') { this.pushed = Math.min(120, (this.pushed || 0) + Math.min(14, Math.abs(this.num(d.n, 14)))); if (this.link) this.link.pushed = Math.min(120, (this.link.pushed || 0) + 6); a.ult = Math.min(100, a.ult + 1); return; }
+    if (k === 'push' && this.phase === 'fall') { this.pushed = Math.min(120, (this.pushed || 0) + Math.min(14, Math.abs(this.num(d.n, 14)))); a.ult = Math.min(100, a.ult + 1); return; }
     if (k === 'hold' && this.phase === 'fall' && by === me) { if (d.on) { if (this.hold) return; const q = this.who(me).p; if (q && Math.hypot(q[0], q[2]) > 7) return; this.hold = { id: me, t: 0 }; this.push({ what: 'hold', id: me }); } else if (this.hold?.id === me) { this.hold = null; this.push({ what: 'letgo', id: me }); } return; }
     if (k === 'shard' && this.phase === 'shatter' && !boss && this.shard.has(d.i)) { const q = this.who(me).p, s = this.smap.S[d.i]; if (by === me && q && Math.hypot(q[0] - s[0], q[2] - s[1]) > 7) return; this.shard.delete(d.i); a.n++; return this.push({ what: 'shard', id: by, n: a.n }); }
     if (k === 'gate' && this.phase === 'shatter' && a.n >= this.o.need) { this.won = by; this.go('end', this.o.end); this.push({ what: 'won', id: by, name: this.name(by), hero: H.name }); return this.lose(); }

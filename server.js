@@ -36,17 +36,23 @@ function putIn(ws, room) {
   wallNews(ws);
 }
 /* Incursion. When another room is fighting at the same time, it is the world that comes down on yours. */
-const wallNews = to => { const r = rooms.get(to.room), w = r?.wreck; send(to, { t: 'wall', list: bank.wall.slice(-60), n: bank.wall.length, wreck: w && w.until > Date.now() ? { left: w.until - Date.now(), names: w.names } : null }); };
+const wallNews = to => { const r = rooms.get(to.room), w = r?.wreck; send(to, { t: 'wall', list: bank.wall.slice(-60), n: bank.wall.length, wreck: w && w.until > Date.now() ? { left: w.until - Date.now(), names: w.names } : null }); send(to, incNow()); };
 const FAST = process.env.HERO_FAST ? JSON.parse(process.env.HERO_FAST) : {};
+const worlds = new Set(), roomOf = P => [...rooms.entries()].find(([, q]) => q.hero === P); let incT = 0;
+/* the sign over the door in every lobby says what is happening */
+const incNow = () => { const L = [...worlds].filter(q => q.in.size), P = L.find(q => q.phase !== 'shatter' && q.phase !== 'end') || L[0]; return { t: 'inc', phase: P ? P.phase : '', left: P ? Math.round(P.t) : 0, n: L.reduce((n, q) => n + q.in.size, 0), worlds: L.length }; };
+const incNews = () => { for (const P of [...worlds]) if (!roomOf(P)) worlds.delete(P); const m = incNow(); for (const c of wss.clients) if (c.room) send(c, m); };
 function heroHooks(room, r) {
   const find = id => { for (const c of r) if (c.id === id) return c; };
   return { ...FAST,
     who: id => { const c = find(id); return c ? { name: c.acc.name, p: c.p, owner: bank.role(c.acc) === 'owner' } : {}; },
-    find: me => { for (const q of rooms.values()) if (q !== r && q.hero.in.size && q.hero.phase === 'fight' && !q.hero.link) return q.hero; return null; },
+    worlds,
+    news: () => { clearTimeout(incT); incT = setTimeout(incNews, 60); },
+    goto: (id, P) => { const c = find(id), o = roomOf(P); if (!c || !o || o[1].size >= MAX * 2) return false; const back = room; setImmediate(() => { if (c.room !== back || c.readyState !== 1) return; putIn(c, o[0]); c.home = back; }); r.hero.in.delete(id); return true; },
     carve: (id, n, h) => { bank.carve(n, h); for (const c of wss.clients) if (c.room) wallNews(c); },
     wreck: names => { r.wreck = { until: Date.now() + 36e5, names: names.slice(0, 16) }; for (const c of r) wallNews(c); },
-    /* two worlds become one: everybody from the other room comes here */
-    merge: P => { const L = P.link; if (!L) return; P.unlink(); const o = [...rooms.entries()].find(([, q]) => q.hero === L); if (!o) return; for (const c of [...o[1]]) { if (!L.in.has(c.id) || r.size >= MAX * 2) continue; const a = L.p.get(c.id), back = o[0]; putIn(c, room); c.home = back; P.in.add(c.id); P.p.set(c.id, a); } P.crew(); },
+    /* all the worlds become one: everybody from every other room comes here. If it is too full, the rest get a Shatterworld of their own, at the same time */
+    merge: (P, W) => { for (const L of W) { const o = roomOf(L); if (!o) continue; for (const c of [...o[1]]) { if (!L.in.has(c.id) || r.size >= MAX * 2) continue; const a = L.p.get(c.id), back = c.home || o[0]; putIn(c, room); c.home = back; P.in.add(c.id); P.p.set(c.id, a); } } P.crew(); },
     home: () => { for (const c of [...r]) if (c.home) { const h = c.home; c.home = ''; if ((rooms.get(h)?.size || 0) < MAX) putIn(c, h); } }
   };
 }
@@ -103,7 +109,7 @@ wss.on('connection', ws => {
     } else if (d.t === 'profile') { ws.me = wears(ws, d); const want = cleanName(d.name), ok = bank.rename(ws.acc, want); if (ws.room) all(ws.room, { t: 'player', ...card(ws) }, ws); send(ws, { t: 'name', name: ws.acc.name, bad: !want ? 'PICK A DIFFERENT NAME' : ok ? '' : 'THAT NAME IS TAKEN' }); }
     else if (!ws.room) return;
     else if (d.t === 'hear') ws.hear = d.on === true;
-    else if (d.t === 'pose') { const p = pose(d.p); if (p) { ws.p = p; arrive(ws, code(d.a, 12)); all(ws.room, { t: 'pose', id: ws.id, p, a: ws.place }, ws); } }
+    else if (d.t === 'pose') { const p = pose(d.p); if (p) { ws.p = p; arrive(ws, code(d.a, 12)); const r = rooms.get(ws.room); if (r?.size > 24 && (ws.odd = !ws.odd)) return; all(ws.room, { t: 'pose', id: ws.id, p, a: ws.place }, ws); } }
     else {
       const r = rooms.get(ws.room), A = r.arena;
       if (d.t === 'arena') d.on ? A.join(ws.id, d.map, d.kind) : A.leave(ws.id);
@@ -131,7 +137,7 @@ setInterval(() => { for (const c of wss.clients) c.budget = 150; }, 1000);
 setInterval(() => { for (const r of rooms.values()) { r.arena.tick(.25); r.sew.tick(.25); r.dead.tick(.25); r.thing.tick(.25); r.sleep.tick(.25); r.grub.tick(.25); r.toy.tick(.25); r.fish.tick(.25); r.train.tick(.25); r.hub.tick(.25); r.npc.tick(.25); r.bio.tick(.25); } }, 250);
 setInterval(() => { for (const r of [...rooms.values()]) { r.ring.tick(.05); r.hero.tick(.05); } }, 50);          // fists are quicker than everything else
 /* who is walking around in the world above you */
-setInterval(() => { for (const r of rooms.values()) { const h = r.hero; if (h.phase !== 'fall') continue; const o = h.link ? [...rooms.values()].find(q => q.hero === h.link) : [...rooms.values()].filter(q => q !== r && q.size).sort((a, b) => b.size - a.size)[0]; if (!o) continue; const L = [...o].filter(c => c.p && c.place !== 'AWAY' && !(c.fun?.hide)).slice(0, 8).map(c => [c.id, c.acc.name, Math.max(-80, Math.min(80, c.p[0])), Math.max(0, c.p[1]), Math.max(-80, Math.min(80, c.p[2])), Math.atan2(2 * (c.p[4] * c.p[6]), 1 - 2 * c.p[4] * c.p[4])]); if (L.length) h.tell({ t: 'hero', far_: L }); } }, 250);
+setInterval(() => { for (const r of rooms.values()) { const h = r.hero; if (h.phase !== 'fall') continue; let R_ = h.others().map(roomOf).filter(Boolean).map(q => q[1]); if (!R_.length) R_ = [...rooms.values()].filter(q => q !== r && q.size); const G_ = R_.map(o => [...o].filter(c => c.p && c.place !== 'AWAY' && !(c.fun?.hide))), pick = []; for (let i = 0; pick.length < 8 && i < 8; i++) for (const g of G_) if (g[i] && pick.length < 8) pick.push(g[i]); const L = pick.map(c => [c.id, c.acc.name, Math.max(-80, Math.min(80, c.p[0])), Math.max(0, c.p[1]), Math.max(-80, Math.min(80, c.p[2])), Math.atan2(2 * (c.p[4] * c.p[6]), 1 - 2 * c.p[4] * c.p[4])]); if (L.length) h.tell({ t: 'hero', far_: L }); } }, 250);
 setInterval(() => { for (const c of wss.clients) { if (!c.alive) { c.terminate(); continue; } c.alive = false; c.ping(); } }, 20000);
 server.listen(PORT, () => console.log('Grubby VR running on port ' + PORT));
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, async () => { bank.busy = false; await bank.flush(); process.exit(0); });          // a new version is starting: write everything down first
