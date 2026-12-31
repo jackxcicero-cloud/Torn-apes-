@@ -38,6 +38,9 @@ class Accounts {
   rename(a, n) { if (!n || n === a.name) return true; if (a.guest) { a.name = n; return true; } if (this.names.has(n)) return false; this.names.delete(a.name); a.name = n; this.names.set(n, a.id); this.touch(a); return true; }
   role(a) { return a.role === 'owner' ? (PROOF && a.proof === PROOF ? 'owner' : '') : a.role; }          // change the owner code and every old owner stops being one
   owner(a, c) { if (!PROOF || a.guest || !crypto.timingSafeEqual(Buffer.from(hash('owner:' + c)), Buffer.from(PROOF))) return false; a.role = 'owner'; a.proof = PROOF; a.ban = null; a.mute = 0; this.touch(a); return true; }
+  /* The owner's headset keeps this pass, so it stays the owner even when the saved accounts are wiped. It only fits that one headset's key, and changing the owner code ends it */
+  pass(key) { return PROOF ? crypto.createHmac('sha256', PROOF).update('pass:' + hash(key)).digest('hex') : ''; }
+  show(a, key, p) { if (!PROOF || a.guest || this.role(a) === 'owner' || !/^[0-9a-f]{64}$/.test(key) || typeof p !== 'string' || !/^[0-9a-f]{64}$/.test(p) || !crypto.timingSafeEqual(Buffer.from(p), Buffer.from(this.pass(key)))) return; a.role = 'owner'; a.proof = PROOF; a.ban = null; a.mute = 0; this.touch(a); }
   has(a, s) { if (MINE.includes(s)) return this.role(a) === 'owner'; return !GIFTS.includes(s) || this.role(a) === 'owner' || !!a.gifts?.includes(s); }
   gifts(a) { return [...GIFTS, ...MINE].filter(s => this.has(a, s)); }
   give(a, s, on = true) { a.gifts = (a.gifts || []).filter(q => q !== s); if (on) a.gifts.push(s); this.touch(a); }

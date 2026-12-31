@@ -11,15 +11,18 @@ class Net {
   }
   open() {
     this.state = 'CONNECTING'; const ws = this.ws = new WebSocket(this.url); ws.binaryType = 'arraybuffer';
-    ws.onopen = () => this.say({ t: 'login', key: this.key(), ...this.g.profile }); ws.onmessage = e => { try { if (typeof e.data !== 'string') return this.g.voice.got(e.data); this.got(JSON.parse(e.data)); } catch (x) { console.error(x); } };
-    ws.onclose = () => { this.drop(); if (this.g.mode?.lost) this.g.mode.lost(); else if (this.g.mode?.heard || this.g.mode?.party && kindOf(this.g.mode) && !this.g.mode.solo) this.g.finish('LOST CONNECTION', 'TRY AGAIN'); this.state = 'RECONNECTING'; this.want = this.room || 'PUBLIC'; this.room = ''; setTimeout(() => this.open(), 4000); };
+    ws.onopen = () => this.say({ t: 'login', key: this.key(), pass: this.pass(), ...this.g.profile }); ws.onmessage = e => { try { if (typeof e.data !== 'string') return this.g.voice.got(e.data); this.got(JSON.parse(e.data)); } catch (x) { console.error(x); } };
+    ws.onclose = () => { this.role = undefined; this.drop(); if (this.g.mode?.lost) this.g.mode.lost(); else if (this.g.mode?.heard || this.g.mode?.party && kindOf(this.g.mode) && !this.g.mode.solo) this.g.finish('LOST CONNECTION', 'TRY AGAIN'); this.state = 'RECONNECTING'; this.want = this.room || 'PUBLIC'; this.room = ''; setTimeout(() => this.open(), 4000); };
   }
   get on() { return this.ws && this.ws.readyState === 1; }
   get count() { return this.room ? this.others.size + 1 : 0; }
   say(d) { if (this.on) this.ws.send(JSON.stringify(d)); }
   /* Your account: a long random key this headset made up and keeps. The game logs in with it by itself. */
   key() { let k; try { k = localStorage.grubbyKey; } catch (e) { /* private browsing */ } if (!/^[0-9a-f]{64}$/.test(k || '')) { k = this.mine || [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.grubbyKey = k; } catch (e) { /* only for this visit */ } } return this.mine = k; }
+  /* the owner's pass: handed out by the server after the owner code was typed once, shown again at every login */
+  pass(p) { try { if (p) localStorage.grubbyPass = p; else if (p === '') delete localStorage.grubbyPass; return localStorage.grubbyPass || ''; } catch (e) { return ''; } }
   account(d) {
+    if (!d.guest && typeof d.pass === 'string') this.pass(d.pass); if (d.role === 'owner' && !this.hi) { this.hi = 1; setTimeout(() => this.g.say(this.g.vr ? 'YOU ARE THE OWNER. X ON YOUR LEFT HAND OPENS YOUR MENU' : 'YOU ARE THE OWNER. M OPENS YOUR MENU', 5), 1500); }
     const g = this.g, S = g.store, was = this.ban; this.role = d.role; this.guest = d.guest; this.quiet = d.quiet; this.ban = d.ban; const v = d.save, had = this.gifts; this.gifts = d.gifts || [];
     if (v && (d.linked || v.at > (S.at || 0))) { if (d.linked) for (const k of Object.keys(S)) if (/^(tvall|escaped|found|night|ch|best_.*)$/.test(k)) delete S[k]; const old = { ...S }; Object.assign(S, v.n); if (!d.linked) for (const k of ['tvall', 'escaped', 'night']) if (old[k] > (S[k] || 0)) S[k] = old[k]; g.profile.color = v.color; g.profile.hats = v.hats; }          // you played somewhere else since: bring it here
     const got = had && this.gifts.find(s => !had.includes(s)); if (got && this.role !== 'owner') { g.profile.hats.skin = got; g.say('YOU GOT A SECRET SKIN! YOU ARE WEARING IT', 6); } else if (PRIZES[g.profile.hats.skin]?.gift && !this.gifts.includes(g.profile.hats.skin)) g.profile.hats.skin = '';

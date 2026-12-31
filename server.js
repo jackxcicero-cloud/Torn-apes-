@@ -59,7 +59,7 @@ function heroHooks(room, r) {
 /* Voice: passed straight on, never kept. Only to people in the same room and place, and only between players who both have voices switched on for that room. */
 function talk(ws, raw) { if (!ws.room || !ws.hear || bank.quiet(ws.acc) || !ws.place || ws.place === 'AWAY' || raw.length < 1 || raw.length > 1000) return; const m = Buffer.concat([Buffer.from(ws.id), raw]); for (const c of rooms.get(ws.room) || []) if (c !== ws && c.hear && c.place === ws.place && c.readyState === 1 && c.bufferedAmount < 64000) c.send(m); }
 const same = a => [...wss.clients].filter(c => c.acc === a), show = a => { for (const c of same(a)) if (c.room) all(c.room, { t: 'player', ...card(c) }, c); };
-const hello = (ws, more) => { const a = ws.acc, b = bank.banned(a); send(ws, { t: 'account', name: a.name, role: bank.role(a), guest: !!a.guest, save: a.save || null, ban: b ? { until: b.until } : null, quiet: bank.quiet(a), gifts: bank.gifts(a), ...more }); };
+const hello = (ws, more) => { const a = ws.acc, b = bank.banned(a); send(ws, { t: 'account', name: a.name, role: bank.role(a), guest: !!a.guest, save: a.save || null, ban: b ? { until: b.until } : null, quiet: bank.quiet(a), gifts: bank.gifts(a), pass: bank.role(a) === 'owner' ? bank.pass(ws.key) : '', ...more }); };
 /* The owner's toys. Some are only for the owner (always the monster, cannot be grabbed, invisible), some happen to the whole server. */
 function toys(ws, d) {
   const r = rooms.get(ws.room); if (!r) return; const on = d.on === true, k = d.k, tell = m => all(ws.room, { t: 'fun', ...r.fun, ...m });
@@ -98,7 +98,7 @@ wss.on('connection', ws => {
   ws.id = crypto.randomUUID().slice(0, 8); ws.alive = true; ws.budget = 150; ws.wrong = 0; ws.hear = false; ws.on('pong', () => { ws.alive = true; }); ws.on('error', () => {}); ws.on('close', () => leave(ws));
   ws.on('message', (raw, bin) => {
     if (--ws.budget < 0) return; if (bin) return talk(ws, raw); let d; try { d = JSON.parse(raw); } catch { return; } if (!d || typeof d !== 'object') return;
-    if (d.t === 'login') { if (ws.key !== undefined) return; ws.key = String(d.key); Promise.race([bank.ready, new Promise(r => setTimeout(r, 6000))]).then(() => { ws.acc = bank.login(ws.key, cleanName(d.name)); ws.me = wears(ws, d); hello(ws); }); return; }
+    if (d.t === 'login') { if (ws.key !== undefined) return; ws.key = String(d.key); Promise.race([bank.ready, new Promise(r => setTimeout(r, 6000))]).then(() => { ws.acc = bank.login(ws.key, cleanName(d.name)); bank.show(ws.acc, ws.key, d.pass); ws.me = wears(ws, d); hello(ws); }); return; }
     if (!ws.acc) return; const out = !!bank.banned(ws.acc);
     if (d.t === 'code') return enter(ws, d); if (d.t === 'link') { if (!ws.acc.guest && !out) send(ws, { t: 'link', code: bank.link(ws.acc) }); return; } if (out) return; if (d.t === 'save') return bank.keep(ws.acc, d.s, wears(ws, d.s || {})); if (d.t === 'mod') return mod(ws, d);
     if (d.t === 'join') {
