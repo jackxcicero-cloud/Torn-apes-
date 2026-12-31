@@ -158,3 +158,7 @@ for _n,_c in(('plushr','a92f26'),('plushb','2f5f9c'),('plushg','3f7a45'),('plush
 save('lake',full('0b1412'),noise(2.6,2,60,1,1.9)*1.5+noise(1.6,20,120)*.16,1.5)
 c=full('8a5a34')*(1+.05*noise(1,40)[...,None]); _f=noise(1.7,3,200,1,.12); c=mix(c,col('2c1c12'),sm(.2,1.8,_f)*.7); c=mix(c,col('54603a'),sm(1.1,2.1,noise(1.8,3))*.55); save('drift',c,_f*.5+noise(1,60)*.1,1.3)
 _s=np.maximum(np.abs(((X*22+.5*(np.floor(Y*30)%2))%1)-.5),0); _v=(Y*30)%1; _sc=np.sqrt(np.clip(1-(2*_s)**2-(_v-.1)**2*.9,0,1)); c=mix(full('3c5a5c'),col('b9c4b0'),_sc*.6); c=mix(c,col('7a4a3a'),sm(.6,1.7,noise(1.9,2))*.5); save('scale',c,_sc*2.4,1.)
+# the backrooms: old yellow wallpaper, damp carpet, office ceiling tiles
+c=full('c9ae52'); s=(X*12)%1; v=(Y*8+.5*((X*12).astype(int)%2))%1; m=sm(.10,.06,np.abs(s-.5)+np.abs(v-.5)*.55); c=mix(c,col('b2953d'),m*.55); c=mix(c,col('bda047'),sm(.06,.02,np.minimum(s,1-s))*.5); c=c*(1+.03*noise(1.3,8)[...,None]); c=mix(c,col('7d6328'),sm(.9,2.6,noise(2.2,2,200,1,3))*.45); save('wallp',grime(c,.30,'5a4418'),m*.05+noise(1,60)*.05,.5)
+c=full('8a6c34')*(1+.16*noise(.7,40)[...,None]); c=mix(c,col('4f3b1a'),sm(.6,2.4,noise(2.2,2))*.6); save('carp',c,noise(.6,90)*.5,1.)
+g=np.minimum(np.abs((2*X+.5)%1-.5),np.abs((2*Y+.5)%1-.5)); gr=1-sm(.006,.014,g); p=sm(1.5,1.9,noise(.8,50,300)); c=mix(full('cfc7b0'),col('8d8468'),p*.6); c=mix(c,col('8a7a5a'),gr*.7); c=mix(c,col('9a7f48'),sm(1.3,2.6,noise(2.3,2))*.5); save('tile',c,-gr*.9-p*.35,1.)
