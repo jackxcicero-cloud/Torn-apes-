@@ -1,5 +1,5 @@
 /* The little waiting room of Be the Monster. Touch the picture of the game you want; when the clock runs out the one with the most votes starts, for everybody in the room. */
-const VOTES = [['CLASSIC', '1 MONSTER, 20 RUNNERS', () => BeMonster], ['STITCHED', 'DO NOT LEAVE YOUR FRIEND', () => Stitched], ['MIMIC', 'ONE OF YOU IS NOT YOU', () => TheThing], ['NPC', 'COMING VERY SOON', null]];
+const VOTES = [['CLASSIC', '1 MONSTER, 20 RUNNERS', () => BeMonster], ['STITCHED', 'DO NOT LEAVE YOUR FRIEND', () => Stitched], ['MIMIC', 'ONE OF YOU IS NOT YOU', () => TheThing], ['NPC', 'WHICH ONE IS REAL?', () => NpcMode]];
 class MonsterHub {
   constructor(g) { this.g = g; this.place = 'HUB'; }
   start() {

@@ -73,6 +73,16 @@ bm=bmesh.new(); bm.faces.new([bm.verts.new((x,y,.34)) for x,y in((-3.75,-2.95),(
 L=[]
 for x,y in((-2.6,1.7),(2.6,1.7)): L+=[lathe([(.42,0),(.42,.08),(.30,.28),(.12,.30)],'iron',(x,y,0),20),lathe([(.10,.28),(.10,1.5),(.07,1.53)],'dark',(x,y,0),14),tube([(x+.13*C(k*tau/12),y+.13*S(k*tau/12),.36+k*.0095) for k in range(12*10)],.015,'copper',5),ball((x,y,1.72),.24,'steel',sub=(20,12))]
 join('cell5',L)
+# ---------- the injector: a pistol with a parasite in a glass jar on top and three needles. Points along -Y like the other guns
+def ax(o,y=0,z=0,x=0): o.data.transform(Matrix.Rotation(math.pi/2,4,'X')); o.data.transform(Matrix.Translation((x,y,z))); return o
+L=[ax(lathe([(.030,-.16),(.036,-.15),(.036,.10),(.044,.11),(.044,.15),(.026,.18),(.020,.26)],'steel',seg=22),0,.02),ax(lathe([(.050,-.115),(.056,-.108),(.056,-.085),(.050,-.08)],'copper',seg=22),0,.105),ax(lathe([(.050,.08),(.056,.085),(.056,.108),(.050,.115)],'copper',seg=22),0,.105)]
+L+=[ax(lathe([(.007,.25),(.007,.30),(.0035,.31),(.0015,.44)],'steel',seg=8),0,.02+.013*C(k*tau/3),.013*S(k*tau/3)) for k in range(3)]+[ax(lathe([(.030,.200),(.034,.206),(.030,.212)],'copper',seg=18),-.0,.02),ax(lathe([(.029,.225),(.032,.230),(.029,.235)],'copper',seg=18),-.0,.02)]
+L+=[tube([(0,.055+.012*k,-.005-.026*k) for k in range(7)],[.024+.003*S(k*.9) for k in range(7)],'dark',12),tube([(0,.0+.030*C(a),-.040+.026*S(a)) for a in[math.pi*(k/9+1) for k in range(10)]],.0045,'steel',6),tube([(0,-.012,-.018),(0,-.020,-.036),(0,-.010,-.052)],.005,'copper',6)]
+L+=[tube([(.03+.02*S(k*.5),.13-.012*k*.9,.02+.085*S(k*math.pi/11)) for k in range(12)],.008,'copper',8),lathe([(.024,0),(.026,.004),(.026,.012),(.022,.014)],'steel',(-.0,.13,.055),18)]
+join('injector',L); join('injectorglass',[ax(lathe([(.048,-.10),(.050,-.09),(.050,.09),(.048,.10)],'ice',seg=24),0,.105)])
+L=[]
+for s in(-1,1): L+=[tube([(s*.10,0,0),(s*.10,0,.14),(s*.10,-.02,.17)],.010,'dark',8),tube([(s*.10,-.05,.185),(s*.10,-.02,.165),(s*.10,.03,.185)],.009,'dark',8)]
+join('injstand',L)
 # ---------- the panel you choose them on, and a pen for the bubbles
 bpy.ops.mesh.primitive_cube_add(size=1,location=(0,.03,0)); o=bpy.context.object; o.scale=(1.16,.06,1.02); act(o); bpy.ops.object.transform_apply(scale=True); m=o.modifiers.new('b','BEVEL'); m.width=.018; m.segments=3; bpy.ops.object.modifier_apply(modifier='b'); L=[flat(o,'iron')]+[ball((sx*.545,-.004,sz*.475),.017,'copper',sub=(10,6)) for sx in(-1,1) for sz in(-1,1)]; join('envboard',L)
 print('tris',sum(len(p.vertices)-2 for o in keep for p in o.data.polygons)); [sc.collection.objects.unlink(o) for o in list(sc.collection.objects) if o not in keep]
