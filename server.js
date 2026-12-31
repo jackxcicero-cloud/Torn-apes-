@@ -119,7 +119,7 @@ wss.on('connection', ws => {
       if (d.t === 'arena') d.on ? A.join(ws.id, d.map, d.kind) : A.leave(ws.id);
       else if (d.t === 'grab') {                         // the monster picks somebody up, pulls parts off, throws
         if (d.do === 'cut') { A.cut(ws.id, String(d.id ?? '').slice(0, 12), d.e); return; }
-        const id = String(d.id ?? '').slice(0, 12), v = [...r].find(c => c.id === id); if (d.do === 'hold' && v && (!v.p || !ws.p || Math.hypot(v.p[0] - ws.p[0], v.p[2] - ws.p[2]) > 3.5)) return;
+        const id = String(d.id ?? '').slice(0, 12), v = [...r].find(c => c.id === id); if (d.do === 'hold' && v && (!v.p || !ws.p || Math.hypot(v.p[0] - ws.p[0], v.p[2] - ws.p[2]) > 6)) return send(ws, { t: 'grab', do: 'no', id });
         if (!A.grab(ws.id, String(d.do), id, String(d.what ?? '').slice(0, 6), Array.isArray(d.v) && d.v.length === 6 && d.v.every(q => Number.isFinite(q) && Math.abs(q) < 60) ? d.v : null) && ws.id === A.monster) send(ws, { t: 'grab', do: 'no', id });
       }
       else if (d.t === 'hero') { if (typeof d.do === 'string') r.hero.act(ws.id, d); }

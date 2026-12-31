@@ -10,7 +10,7 @@ const TUNE = {
   handRoll: 0.9,                                        // how far palms turn inward, in radians
   monsterSize: 1.75,
   stitched: { seconds: 180, head: 12, big: 1.4, butcher: 2.7, reach: .55, rest: 3, chase: 2.0, more: .5, walk: 1.3, pull: 1.5, together: 1.25, alone: .85, bleeding: .7 },      // big: how much larger the Butcher's reach is
-  beMonster: { runners: 20, seconds: 180, head: 10, apeSpeed: 3.0, reach: .8, hold: 15, wall: 4.5, punches: 5, rip: 2.6, tired: 40, rest: 5 },
+  beMonster: { runners: 20, seconds: 180, head: 10, apeSpeed: 3.0, reach: .8, wall: 4.5, punches: 5, rip: 2.6, tired: 40, rest: 5 },
   freeCandy: { van: 4.5, sprint: 1.2, walk: 1.9, rush: 2.5, town: 2.5, door: 6 },
   nightSchool: { seconds: 420, walk: .85, check: 2.4, fooled: 6, notice: .8 },
   carnival: { gate: 11, chase: 2.2, top: 2.9 },

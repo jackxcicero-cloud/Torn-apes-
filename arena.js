@@ -1,6 +1,6 @@
 /* Referee for Be the Monster: one monster, twenty runners, three minutes. The server runs one per room; solo players run their own. */
 class Arena {
-  constructor(tell, o = {}) { this.tell = tell; this.o = Object.assign({ wait: 6, seconds: 180, head: 10, end: 7, runners: 20, hold: 15, punches: 5, tired: 40, rest: 5 }, o); this.in = new Map(); this.phase = 'idle'; this.t = 0; this.gone = new Set(); this.bots = 0; this.broken = new Set(); }
+  constructor(tell, o = {}) { this.tell = tell; this.o = Object.assign({ wait: 6, seconds: 180, head: 10, end: 7, runners: 20, punches: 5, tired: 40, rest: 5 }, o); this.in = new Map(); this.phase = 'idle'; this.t = 0; this.gone = new Set(); this.bots = 0; this.broken = new Set(); }
   join(id, map, kind) { if (this.in.has(id)) return; if (!this.in.size) this.map = [0, 1, 2].includes(map) ? map : 0; this.in.set(id, { kind: kind === 'butcher' ? kind : '', out: this.phase === 'play' || this.phase === 'end' }); if (this.phase === 'idle') this.set('wait', this.o.wait); this.push(); }
   leave(id) { if (!this.in.delete(id)) return; if (this.held?.id === id) this.held = null; if (!this.in.size) { this.phase = 'idle'; this.monster = null; return; } if (this.phase === 'play' && id === this.monster) this.over('left'); else { this.push(); this.check(); } }
   set(phase, t) { this.phase = phase; this.t = t; }
@@ -14,7 +14,8 @@ class Arena {
   grab(by, what, id, part, v) {
     if (what === 'punch') return this.smash(by, id, v);
     if (!this.hunting || by !== this.monster || !this.alive(id)) return false; const h = this.held, say = () => this.tell({ t: 'grab', do: what, id, what: part, v }), age = o => o.t - this.t;
-    if (what === 'hold') { if (h || this.never?.has(id) || (this.safe.get(id) ?? 1e9) - this.t < 1.2 || this.thrown?.id === id && age(this.thrown) < 1) return false; this.held = { id, t: this.t, last: this.t }; part = part === 'L' ? 'L' : 'R'; say(); return true; }
+    if (what === 'hold') { if (this.never?.has(id) || (this.safe.get(id) ?? 1e9) - this.t < .3 || this.thrown?.id === id && age(this.thrown) < .3) return false; if (h) { if (h.id === id) return true; this.held = null; this.tell({ t: 'grab', do: 'drop', id: h.id }); }          // a new grab always counts, even if letting go of the last one got lost
+      this.thrown = null; this.held = { id, t: this.t, last: this.t }; part = part === 'L' ? 'L' : 'R'; say(); return true; }
     if (what === 'wall') { if (this.thrown?.id !== id || age(this.thrown) > 4) return false; this.thrown = null; this.kill(id, 'wall'); return true; }
     if (what === 'land') { if (this.thrown?.id === id) this.thrown = null; this.safe.set(id, this.t); say(); return true; }
     if (h?.id !== id) return false;
@@ -38,7 +39,7 @@ class Arena {
   get left() { return this.bots - this.gone.size + [...this.in].filter(([id, m]) => id !== this.monster && !m.out).length; }
   check() { if (this.phase === 'play' && !this.left) this.over('monster'); }
   over(result) { this.result = result; this.took = Math.round(this.o.seconds - this.t); this.held = this.thrown = null; this.set('end', this.o.end); this.push(); }
-  tick(dt) { if (this.phase === 'idle') return; this.t -= dt; const w = this.bleed; if (w && this.phase === 'play' && w.t - this.t > 7) { this.bleed = null; if (this.alive(w.id)) this.kill(w.id, 'arms'); } const h = this.held; if (h && this.phase === 'play' && h.t - this.t > this.o.hold) { this.held = null; this.safe.set(h.id, this.t); this.tell({ t: 'grab', do: 'slip', id: h.id }); } if (this.t > 0) return; if (this.phase === 'play') this.over('runners'); else if (this.phase === 'end') { this.set('wait', this.o.wait); this.push(); } else this.begin(); }
+  tick(dt) { if (this.phase === 'idle') return; this.t -= dt; const w = this.bleed; if (w && this.phase === 'play' && w.t - this.t > 7) { this.bleed = null; if (this.alive(w.id)) this.kill(w.id, 'arms'); } if (this.t > 0) return; if (this.phase === 'play') this.over('runners'); else if (this.phase === 'end') { this.set('wait', this.o.wait); this.push(); } else this.begin(); }
   push(hit, how) { this.tell({ t: 'arena', phase: this.phase, time: Math.round(this.t * 10) / 10, seconds: this.o.seconds, monster: this.monster || '', map: this.map || 0, kind: this.monster ? this.kind || '' : '', out: [...this.in].filter(([, m]) => m.out).map(([id]) => id), in: [...this.in.keys()], bots: this.bots, gone: [...this.gone], left: this.phase === 'play' ? this.left : 0, result: this.result || '', took: this.took || 0, broken: this.phase === 'play' || this.phase === 'end' ? [...this.broken] : [], nets: this.phase === 'play' || this.phase === 'end' ? [...this.nets || []].map(([k, s]) => [k, [...s]]) : [], hit: hit || '', how: how || '' }); }
 }
 Arena.PARTS = ['earL', 'earR', 'eyeL', 'eyeR', 'armL', 'armR', 'head', 'half'];
