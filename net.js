@@ -44,7 +44,7 @@ class Net {
     else if (d.t === 'full') this.note = d.room + ' IS FULL'; else if (d.t === 'player') this.player(d); else if (d.t === 'left') this.left(d.id); else if (d.t === 'name') { this.name(d.name); if (d.bad) this.g.computer.msg = d.bad; } else if (d.t === 'party') { if (this.g.mode?.party && d.g === kindOf(this.g.mode)) this.g.mode.party(d); } else if (d.t === 'pups') { if (this.g.mode?.pups && d.g === kindOf(this.g.mode)) this.g.mode.pups(d.b); }
     else if (d.t === 'lead') { this.lead = d; this.g.heardLead = performance.now(); if (d.p === this.g.place_()) this.g.mode?.seats?.(d.seats); } else if (d.t === 'team') { if (d.k === 'NB') this.g.woods?.man.start(d.id); else { if (d.id === this.lead?.id) this.g.heardLead = performance.now(); this.g.mode?.team?.(d.k, d.v, d.id); } }
     else if (d.t === 'sew') this.g.mode?.sewn?.(d); else if (d.t === 'sewpos') this.g.mode?.sewpos?.(d); else if (d.t === 'arena' || d.t === 'bots' || d.t === 'grab') { if ((d.g || '') === (this.g.mode?.tag || '')) this.g.mode?.heard?.(d); }
-    else if (d.t === 'pose') { const o = this.others.get(d.id); if (o) { o.to = d.p; o.area = d.a; if (!o.now) o.now = d.p.slice(); } }
+    else if (d.t === 'pose') { const o = this.others.get(d.id); if (o) { o.to = d.p; o.f = d.f; o.area = d.a; if (!o.now) o.now = d.p.slice(); } }
   }
   name(n) { if (n && n !== this.g.profile.name) { this.g.profile.name = n; this.g.save(); } }
   player(p) {
@@ -54,12 +54,12 @@ class Net {
   }
   tick(dt) {
     const g = this.g; this.sent += dt; if (this.wait > 0 && (this.wait -= dt) <= 0) { if (this.on && this.role !== undefined && !this.ban) this.send(); }
-    if (this.room && this.sent > .08) { this.sent = 0; const r = v => Math.round(v * 1000) / 1000, a = [], add = (p, q) => a.push(r(p.x), r(p.y), r(p.z), r(q.x), r(q.y), r(q.z), r(q.w)); add(g.head, g.cam.getWorldQuaternion(Q())); g.handPose.forEach(h => add(h.p, h.q)); this.say({ t: 'pose', p: g.mode?.fake?.() || a, a: g.place_() }); }
+    if (this.room && this.sent > .08) { this.sent = 0; const r = v => Math.round(v * 1000) / 1000, a = [], add = (p, q) => a.push(r(p.x), r(p.y), r(p.z), r(q.x), r(q.y), r(q.z), r(q.w)); add(g.head, g.cam.getWorldQuaternion(Q())); g.handPose.forEach(h => add(h.p, h.q)); this.say({ t: 'pose', p: g.mode?.fake?.() || a, a: g.place_(), f: g.fing?.length === 2 ? g.fing.flat().map(v => Math.round(Math.max(0, Math.min(1, v)) * 100) / 100) : undefined }); }
     for (const [id, o] of this.others) {                    // you see friends who are in the same place as you
       const him = g.mode?.monster === id && !!g.mode.brute, show = !!o.now && o.area === g.place_() && o.area !== 'AWAY' && !o.hide && (him || !g.mode?.hides?.(id)); o.ape.root.visible = show && !him; o.tag.mesh.visible = show && !him && !g.mode?.same; const big = !him && g.mode?.monster === id && !!o.now && o.area === g.place_(); if (o.giant) o.giant.root.visible = big; if (!show && !big) continue;
       if (big && !o.giant) { o.giant = new Ape(g.tpl.monster, TUNE.monsterSize); o.giant.order(3); g.glowEyes(o.giant); g.scene.add(o.giant.root); } const A = big ? o.giant : o.ape;
       const k = 1 - Math.exp(-14 * dt), P = i => { for (let j = 0; j < 3; j++) o.now[i + j] += (o.to[i + j] - o.now[i + j]) * k; const q = new T.Quaternion(...o.now.slice(i + 3, i + 7)).normalize().slerp(new T.Quaternion(...o.to.slice(i + 3, i + 7)).normalize(), k); o.now.splice(i + 3, 4, q.x, q.y, q.z, q.w); return { p: V(o.now[i], o.now[i + 1], o.now[i + 2]), q }; };
-      const h = P(0), L = P(7), R = P(14); if (big || him) o.hp = [L, R]; else g.mode?.pin?.(id, h, L, R); o.p = h.p; A.stand(h.p, V(0, 0, -1).applyQuaternion(h.q), S => S === 'L' ? L : R); A.curl('L', .1, .15, 0); A.curl('R', .1, .15, 0); if (!big) g.mode?.ragged?.(id, A, h.p, dt); A.env(g.probe(h.p)); if (big) continue; if (A.b.head) A.b.head.scale.setScalar(g.mods.fun.big ? 1.9 : 1);
+      const h = P(0), L = P(7), R = P(14); if (big || him) o.hp = [L, R]; else g.mode?.pin?.(id, h, L, R); o.p = h.p; A.stand(h.p, V(0, 0, -1).applyQuaternion(h.q), S => S === 'L' ? L : R); { const F = o.fing ||= [.1, .15, 0, .1, .15, 0]; for (let j = 0; j < 6; j++) F[j] += ((o.f?.[j] ?? F[j]) - F[j]) * k; A.curl('L', F[0], F[1], F[2]); A.curl('R', F[3], F[4], F[5]); } if (!big) g.mode?.ragged?.(id, A, h.p, dt); A.env(g.probe(h.p)); if (big) continue; if (A.b.head) A.b.head.scale.setScalar(g.mods.fun.big ? 1.9 : 1);
       o.tag.mesh.position.copy(h.p).y += .42; o.tag.mesh.lookAt(g.head);
     }
   }

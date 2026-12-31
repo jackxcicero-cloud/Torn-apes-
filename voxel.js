@@ -12,9 +12,9 @@ class Panel {
   is(i, j) { return i < 0 || j < 0 || i >= this.n || j >= this.m ? -1 : this.st[j * this.n + i]; }
   /* s along it, z up, side 0 or 1: which side was hit. Returns the cells that lost something: [i, j, what was there before] */
   smash(s, z, side, r, deep) {
-    const out = [], bit = side ? 2 : 1, back = side ? 1 : 2, I = s / this.cs, J = z / this.cz, k = r / this.cs, seed = ++this.hits;
-    for (let j = Math.max(0, Math.floor(J - k - 1)); j <= Math.min(this.m - 1, J + k + 1); j++) for (let i = Math.max(0, Math.floor(I - k - 1)); i <= Math.min(this.n - 1, I + k + 1); i++) {
-      const q = j * this.n + i, was = this.st[q]; if (was === GONE) continue; const d = Math.hypot(i + .5 - I, (j + .5 - J) * this.cz / this.cs) + (rnd3(i, j, seed) - .5) * 1.5; if (d > k) continue;
+    const out = [], bit = side ? 2 : 1, back = side ? 1 : 2, I = s / this.cs, J = z / this.cz, k = r / this.cs, tall = deep === 3 ? .45 : 1, kj = r / this.cz / tall, seed = ++this.hits;
+    for (let j = Math.max(0, Math.floor(J - kj - 1)); j <= Math.min(this.m - 1, J + kj + 1); j++) for (let i = Math.max(0, Math.floor(I - k - 1)); i <= Math.min(this.n - 1, I + k + 1); i++) {
+      const q = j * this.n + i, was = this.st[q]; if (was === GONE || this.no?.[q]) continue; const d = deep === 4 ? -9 : Math.hypot(i + .5 - I, (j + .5 - J) * this.cz / this.cs * tall) + (rnd3(i, j, seed) - .5) * 1.5; if (d > k) continue;
       if (deep > 1 || (was & bit && d < k * .86 && deep)) this.st[q] = GONE; else if (!(was & bit)) this.st[q] |= bit; else continue; if (this.st[q] === GONE || this.st[q] !== was) out.push([i, j, was]); void back;
     }
     if (out.some(([i, j]) => this.is(i, j) === GONE)) this.loose(out); return out;
@@ -32,9 +32,9 @@ class Panel {
     const uvs = this.uv || (p => [(this.lo + p[0]) / 2, (3 - p[1]) / 3]), dir = (a, b, c) => { const o = this.put(0, 0, 0), q = this.put(a, b, c); const v = [q[0] - o[0], q[1] - o[1], q[2] - o[2]], l = Math.hypot(...v); return v.map(x => x / l); }, turned = this.flip;
     const quad = (k, P, N, uv, lu) => face(k, turned ? [P[0], P[3], P[2], P[1]] : P, N, uv, lu);
     for (const side of [0, 1]) {
-      const style = this.sty[side]; if (style < 0) continue; const t = side ? H : -H, bit = side ? 2 : 1, lu = this.light(side), N = dir(0, 0, side ? 1 : -1), in_ = side ? t - D : t + D;
+      const style = this.sty[side]; if (style < 0 && !this.bare) continue; const t = side ? H : -H, bit = side ? 2 : 1, lu = this.light(side), N = dir(0, 0, side ? 1 : -1), in_ = side ? t - D : t + D;
       const R = ([i, j, w, h], tt) => { const a = i * cs, b = (i + w) * cs, c = j * cz, d = (j + h) * cz; return side ? [[b, c, tt], [a, c, tt], [a, d, tt], [b, d, tt]] : [[a, c, tt], [b, c, tt], [b, d, tt], [a, d, tt]]; };
-      for (const r of blocks(n, m, (i, j) => !(st[j * n + i] & bit))) quad(style, R(r, t), N, uvs, lu);
+      if (!this.bare) for (const r of blocks(n, m, (i, j) => !(st[j * n + i] & bit))) quad(style, R(r, t), N, uvs, lu);
       for (const r of blocks(n, m, (i, j) => { const v = st[j * n + i]; return v & bit && v !== GONE; })) quad(this.gut, R(r, in_), N, uvs, lu);
       if (!this.hits) continue;
       /* the edges of the holes: plaster outside, broken wood inside */
@@ -45,7 +45,7 @@ class Panel {
 }
 class Vox {
   constructor(g, A, light) {
-    this.g = g; this.A = A; const d = A.data; this.group = new T.Group(); A.group.add(this.group); light.flipY = false; light.channel = 1; light.colorSpace = T.SRGBColorSpace; light.anisotropy = 4;
+    this.g = g; this.A = A; if (!light) return; const d = A.data; this.group = new T.Group(); A.group.add(this.group); light.flipY = false; light.channel = 1; light.colorSpace = T.SRGBColorSpace; light.anisotropy = 4;
     this.mats = WSTYLE.map((n, i) => { const m = new T.MeshStandardMaterial({ roughness: i === 5 ? .55 : i > 2 ? .95 : .72, lightMap: i === 5 ? null : light }); m.normalScale.set(1, -1); g.texture(n, true).then(t => { m.map = t; m.needsUpdate = true; A.pics.add(t); }); g.texture(n + '_n').then(t => { m.normalMap = t; m.needsUpdate = true; A.pics.add(t); }); if (i < 5) A.lit.push(m); return m; }); A.pics.add(light); this.mats[5].envMapIntensity = .9;
     this.wood = this.mats[4].clone(); const den = d.dens; this.base = A.boxes.slice(); this.jobs = new Set(); this.fly = []; this.puffs = [];
     this.walls = d.walls.map(([ax, at, lo, n, a, b, ua, ub, holes], id) => {
@@ -58,9 +58,12 @@ class Vox {
       const m = ax ? V(at, .012, -c) : V(c, .012, -at), along = ax ? V(0, 0, -1) : V(1, 0, 0); k.c = m.clone(); k.along = along; k.w = wd; k.h = h; o.position.copy(m).addScaledVector(along, -hinge * wd / 2); k.yaw0 = Math.atan2(-along.z * hinge, along.x * hinge); k.o = o; k.ax = ax; k.at = at; k.pos = c; k.nz = ax ? V(1, 0, 0) : V(0, 0, 1); k.rest = ang * (id % 2 ? 1 : -1); k.a = k.to = k.rest; this.group.add(o);
       const kn = new T.Group(); for (const s of [-1, 1]) { const b = new T.Mesh(Vox.knob ||= new T.SphereGeometry(.030, 14, 10), this.brass ||= new T.MeshStandardMaterial({ color: 0xb98a3a, metalness: .9, roughness: .3 })); b.position.set(wd - .085, .98, s * .062); const q = new T.Mesh(Vox.stem ||= new T.CylinderGeometry(.011, .018, .05, 10).rotateX(Math.PI / 2), this.brass); q.position.set(wd - .085, .98, s * .042); kn.add(b, q); } o.add(kn); k.kn = kn; o.rotation.y = k.yaw0 + k.a; return k;
     });
+    this.gear(); this.reset();
+  }
+  /* crumbs and dust */
+  gear() {
     this.bits = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ roughness: .9 }), 320); this.bits.frustumCulled = false; this.bits.count = 0; for (let i = 0; i < 320; i++) this.bits.setColorAt(i, new T.Color(1, 1, 1)); this.group.add(this.bits);
     { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 30 * Math.sqrt(i / 26), q = x.createRadialGradient(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 0, 64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 24); q.addColorStop(0, 'rgba(210,196,170,.16)'); q.addColorStop(1, 'rgba(210,196,170,0)'); x.fillStyle = q; x.fillRect(0, 0, 128, 128); } this.dustT = new T.CanvasTexture(c); }
-    this.reset();
   }
   /* everything whole again */
   reset() {
@@ -92,18 +95,26 @@ class Vox {
   of(n) { return n >= 200 ? this.doors[n - 200] : this.walls[n]; }
   /* somebody hit a wall. v: [which, along, height, side, how wide, how deep]. quiet: no noise or flying pieces, for people who come in late */
   smash(v, quiet) {
-    const w = this.of(v[0]), g = this.g; if (!w || w.hard) return 0; const out = w.smash(v[1], v[2], v[3], v[4], v[5]); if (!out.length) return 0; const through = out.filter(([i, j]) => w.is(i, j) === GONE).length; if (w.door) { if (w.gone > .62) { for (const [i, j] of blocks(w.n, w.m, (i, j) => w.is(i, j) !== GONE).flatMap(([i, j, a, b]) => [...Array(a * b).keys()].map(k => [i + k % a, j + Math.floor(k / a)]))) { out.push([i, j, 0]); w.st[j * w.n + i] = GONE; } } }
+    const w = this.of(v[0]), g = this.g; if (!w || w.hard) return 0; if (w.door && v[5] === 4 && w.gone < .7) this.spare(w); const out = w.smash(v[1], v[2], v[3], v[4], v[5]); if (!out.length) return 0; const through = out.filter(([i, j]) => w.is(i, j) === GONE).length; if (w.door) { if (w.gone > .62) { for (const [i, j] of blocks(w.n, w.m, (i, j) => w.is(i, j) !== GONE).flatMap(([i, j, a, b]) => [...Array(a * b).keys()].map(k => [i + k % a, j + Math.floor(k / a)]))) { out.push([i, j, 0]); w.st[j * w.n + i] = GONE; } } }
     if (quiet) { this.late = true; return out.length; } this.jobs.add(w); this.solid(w); this.shut(); const at = (i, j) => w.door ? w.o.localToWorld(V((i + .5) * w.cs, (j + .5) * w.cz, 0)) : V(...w.put((i + .5) * CELL, (j + .5) * CELL, v[3] ? .08 : -.08)), n = w.door ? w.nz.clone().applyAxisAngle(UP, w.a).multiplyScalar(v[3] ? -1 : 1) : V(...w.put(0, 0, v[3] ? 1 : -1)).sub(V(...w.put(0, 0, 0))).normalize(), c = at(v[1] / w.cs - .5, v[2] / w.cz - .5);
-    const COL = [0x7a2a24, 0x4c6a40, 0x52587c], out2 = out.length > 34 ? out.filter(() => Math.random() < 34 / out.length) : out; for (const [i, j, was] of out2) { const p = at(i, j), full = w.is(i, j) === GONE, dir = n.clone().multiplyScalar(full && Math.random() < .6 ? -1 : 1); for (let k = full ? 2 : 1; k--;) this.toss(p.clone().add(V(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(.1)), dir.multiplyScalar(1 + Math.random() * 2.4).add(V(Math.random() - .5, Math.random() * 1.6, Math.random() - .5)), w.door ? 0x5a3418 : was & (v[3] ? 2 : 1) ? 0x8a6a44 : Math.random() < .45 ? COL[w.sty[v[3]]] : 0xb8ac96, w.door || was ? [.03, .02 + Math.random() * .09, .03] : [.02 + Math.random() * .05, .02 + Math.random() * .06, .02]); }
+    const COL = [0x7a2a24, 0x4c6a40, 0x52587c], out2 = out.length > 34 ? out.filter(() => Math.random() < 34 / out.length) : out; for (const [i, j, was] of out2) { const p = at(i, j), full = w.is(i, j) === GONE, dir = n.clone().multiplyScalar(full && Math.random() < .6 ? -1 : 1); for (let k = full ? 2 : 1; k--;) this.toss(p.clone().add(V(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(.1)), dir.multiplyScalar(1 + Math.random() * 2.4).add(V(Math.random() - .5, Math.random() * 1.6, Math.random() - .5)), w.door ? 0x5a3418 : was & (v[3] ? 2 : 1) ? 0x8a6a44 : !w.tone && Math.random() < .45 ? COL[w.sty[v[3]]] : 0xb8ac96, w.door || was ? [.03, .02 + Math.random() * .09, .03] : [.02 + Math.random() * .05, .02 + Math.random() * .06, .02]); }
     this.puff(c, .5 + out.length * .02); g.sound.thud(c, 5, w.door ? 190 : 90, .3); g.sound.thud(c, 3, 1500, .12, 'bandpass'); if (through) { g.sound.crack(c); g.sound.thud(c, 3.5, 420, .35, 'bandpass'); } return out.length;
   }
+  /* the door as it is now, to be carried around */
+  spare(d) { d.o.updateMatrixWorld(true); const o = d.o.clone(true), G = new T.Group(); o.visible = true; o.position.set(-d.w / 2, -d.h / 2, 0); o.rotation.set(0, 0, 0); o.traverse(m => { if (m.isMesh) { m.geometry = m.geometry.clone(); m.renderOrder = 3; m.frustumCulled = false; } }); G.add(o); G.position.copy(d.o.localToWorld(V(d.w / 2, d.h / 2, 0))); G.quaternion.copy(d.o.getWorldQuaternion(Q())); d.off = G; }
   /* a lot of old hits at once */
   replay(L) { for (const v of L) this.smash(v, true); for (const w of this.walls) if (w.hits) { this.jobs.add(w); this.solid(w); } for (const d of this.doors) if (d.hits) { this.jobs.add(d); this.solid(d); } this.shut(); }
   toss(p, v, col, size) { if (this.fly.length >= 320) this.fly.shift(); this.fly.push({ p, v, col, size, q: new T.Quaternion().random(), w: V(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(14), t: 9 + Math.random() * 5 }); this.recol = true; }
   puff(p, s) { const o = new T.Sprite(new T.SpriteMaterial({ map: this.dustT, transparent: true, depthWrite: false, opacity: .7, color: 0x8a7f6c })); o.position.copy(p); this.group.add(o); this.puffs.push({ o, t: 0, s }); if (this.puffs.length > 10) { const q = this.puffs.shift(); q.o.removeFromParent(); q.o.material.dispose(); } }
   /* doors: to is the angle it swings to */
-  swing(id, to) { const d = this.doors[id]; if (!d || d.gone >= 1) return; d.to = to; const p = d.c.clone().setY(1); this.g.sound.thud(p, 1.6, to ? 700 : 260, .15, 'bandpass'); this.g.sound.tone(p, 210 + Math.random() * 90, .5, .10, 'sawtooth', .05, 330 + Math.random() * 120); }
+  swing(id, to) { const d = this.doors[id]; if (!d || d.gone >= 1 || d.mine > performance.now()) return; const far = Math.abs(to - d.to); d.to = to; if (far < .3) return; const p = d.c.clone().setY(1); this.g.sound.thud(p, 1.6, to ? 700 : 260, .15, 'bandpass'); this.g.sound.tone(p, 210 + Math.random() * 90, .5, .10, 'sawtooth', .05, 330 + Math.random() * 120); }
   nearDoor(p, r = 1.1) { let b = null, bd = r; for (const d of this.doors) { const l = Math.hypot(d.c.x - p.x, d.c.z - p.z); if (l < bd) { bd = l; b = d; } } return b; }
+  /* a hand on a door. S: which hand. held: it holds on to the door, otherwise it only pushes. Gives back how far the hand is from the wood, or nothing */
+  push(d, p, S, held) {
+    const y0 = d.o.position.y, r = p.clone().sub(d.o.position), s = Math.hypot(r.x, r.z), wrap = v => Math.atan2(Math.sin(v), Math.cos(v)); if (d.gone > .8 || !held && (s > d.w + .10 || s < .12) || p.y < y0 - .1 || p.y > y0 + d.h + .15) return null; const rel = wrap(Math.atan2(-r.z, r.x) - d.yaw0), off = wrap(rel - d.a), far = s * Math.sin(off), K = d.near ||= {}; let to = null;
+    if (held) { K[S] ||= { side: Math.sign(far) || 1, off: T.MathUtils.clamp(off, -.25, .25) }; if (K[S].off === undefined) K[S].off = T.MathUtils.clamp(off, -.25, .25); to = rel - K[S].off; } else { if (Math.abs(off) > 1.2) { delete K[S]; return null; } const was = K[S]; if (Math.abs(far) > .09 && (!was || was.side === Math.sign(far))) { K[S] = { side: Math.sign(far) }; return Math.abs(far) < .2 ? Math.abs(far) : null; } const side = was?.side ?? (Math.sign(far) || 1); K[S] = { side }; const want = rel - side * Math.asin(Math.min(1, .075 / Math.max(.12, s))); if ((want - d.a) * -side <= 0) return Math.abs(far); to = want; }
+    to = T.MathUtils.clamp(to, -1.75, 1.75); const step = T.MathUtils.clamp(to - d.a, -.35, .35), was = Math.abs(d.a) > .35, still = Math.abs(d.a) < .02; d.a += step; d.to = d.a; d.v = step; d.o.rotation.y = d.yaw0 + d.a; d.mine = performance.now() + 300; if (was !== Math.abs(d.a) > .35) { this.solid(d); this.shut(); } if (still && Math.abs(step) > .01 || Math.random() < Math.abs(step) * .8) this.g.sound.tone(p, 200 + Math.random() * 120, .25, .07, 'sawtooth', 0, 300 + Math.random() * 100); return Math.abs(far);
+  }
   /* which way a door opens away from p */
   away(d, p) { const y = d.yaw0, t = -((p.x - d.o.position.x) * Math.sin(y) + (p.z - d.o.position.z) * Math.cos(y)); return t > 0 ? -1.75 : 1.75; }
   tick(dt) {

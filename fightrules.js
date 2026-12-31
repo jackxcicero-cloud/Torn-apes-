@@ -9,11 +9,11 @@ const FIGHT = {
 class FightArena extends Arena_ {
   /* one: tell a single person. pos: where somebody is */
   constructor(tell, one, pos, o = {}) {
-    super(m => tell({ ...m, g: 'fight', ...(m.t === 'arena' ? this.extra() : {}) }), Object.assign({ wait: 6, seconds: 240, head: 12, end: 9, runners: 8 }, o)); this.one = one || (() => {}); this.pos = pos || (() => null); this.parts = [...Arena_.PARTS, 'legL', 'legR']; this.fresh();
+    super(m => tell({ ...m, g: 'fight', ...(m.t === 'arena' ? this.extra() : {}) }), Object.assign({ wait: 6, seconds: 240, head: 12, end: 9, runners: 8 }, o)); this.one = (id, m) => one?.(id, { ...m, g: 'fight' }); this.pos = pos || (() => null); this.parts = [...Arena_.PARTS, 'legL', 'legR']; this.soft = true; this.fresh();
   }
   fresh() { this.log = []; this.items = []; this.pocket = new Map(); this.limbs = {}; this.off = {}; this.sore = 1e3; this.last_ = new Map(); this.open = new Map(); }
   extra() { return { kind: this.monster ? 'tenant' : '', items: this.items.map(i => [i.k, i.at, i.by || '', i.n, i.side || 'R']), off: Object.keys(this.off), open: [...this.open] }; }
-  join(id, map, kind) { const late = this.phase === 'play' || this.phase === 'end'; super.join(id, 0, ''); if (late && this.log.length) this.one(id, { t: 'grab', g: 'fight', do: 'log', v: this.log }); }
+  join(id, map, kind) { const late = this.phase === 'play' || this.phase === 'end'; super.join(id, 0, ''); void late; }
   leave(id) { this.let(id); super.leave(id); }
   begin() {
     this.fresh(); const spots = [...Array(FIGHT.loot).keys()].sort(() => Math.random() - .5), n = this.in.size, put = (k, c, m) => { while (c-- > 0) this.items.push({ k, at: spots.pop(), by: null, n: m }); };
@@ -24,19 +24,13 @@ class FightArena extends Arena_ {
   armed(id) { return /^b[0-3]$/.test(id) && this.alive(id); }          // four of the computer grubs find a pistol sooner or later
   let(id) { const i = this.gun(id), p = i && this.pos(id); if (!i) return; i.by = null; i.at = Array.isArray(p) ? [p[0], Math.max(.05, p[1] - 1), p[2]].map(v => Math.round(v * 100) / 100) : Math.floor(Math.random() * FIGHT.loot); this.push(); }
   kill(id, how) { this.let(id); super.kill(id, how); }
-  quick(by, what, t) { const k = by + what, n = performance.now() / 1000, l = this.last_.get(k) ?? -1e4; if (n - l < t * .8) return false; this.last_.set(k, n); return true; }
+  wall(w) { return w >= 200 ? w - 200 < FIGHT.doors : w >= 0 && w < FIGHT.walls; }
   grab(by, what, id, part, v, n) {
-    if (['smash', 'door', 'take', 'load', 'shot', 'put'].includes(what)) { if (this.phase !== 'play') return false; return this[what + '_'](by, id, part, v, n); }
+    if (['door', 'take', 'load', 'shot', 'put'].includes(what)) { if (this.phase !== 'play') return false; return this[what + '_'](by, id, part, v, n); }
     if (what === 'hold' && this.off['arm' + (part === 'L' ? 'L' : 'R')]) return false;
-    if (what === 'slam') { const h = this.held; if (!this.hunting || by !== this.monster || h?.id !== id || !v || h.sl - this.t < .45) return false; h.sl = this.t; this.tell({ t: 'grab', do: 'slam', id, v }); if ((h.rub = (h.rub || 0) + 6) >= 24) this.kill(id, 'wall'); return true; }          // four good slams
     const ok = super.grab(by, what, id, part, v); if (ok && what === 'hold') this.arm = part === 'L' ? 'L' : 'R'; return ok;
   }
-  /* v: [which wall or door, along, height, side, how wide, how deep] */
-  smash_(by, id, part, v) {
-    if (!this.hunting || by !== this.monster || !v || this.log.length > 1400) return false; const w = Math.round(v[0]), d = w >= 200; if (d ? w - 200 >= FIGHT.doors : w < 0 || w >= FIGHT.walls) return false; if (Math.abs(v[1]) > 12 || v[2] < -.2 || v[2] > 3.2 || !(v[4] > 0) || v[4] > .75 || !this.quick(by, v[5] > 1 ? 'burst' : 'smash', v[5] > 1 ? .12 : .09)) return false;
-    const q = [w, v[1], v[2], v[3] ? 1 : 0, v[4], v[5] > 1 ? 2 : v[5] ? 1 : 0]; this.log.push(q); this.tell({ t: 'grab', do: 'smash', id: by, v: q }); return true;
-  }
-  door_(by, id, part, v) { const i = Number(id), a = v && Math.max(-1.75, Math.min(1.75, v[0])); if (!Number.isInteger(i) || i < 0 || i >= FIGHT.doors || a === null || a === undefined || by !== this.monster && !this.alive(by) || !this.quick('door', i, .35)) return false; this.open.set(i, a); this.tell({ t: 'grab', do: 'door', id: i, v: [a] }); return true; }
+  door_(by, id, part, v) { const i = Number(id), a = v && Math.max(-1.75, Math.min(1.75, v[0])); if (!Number.isInteger(i) || i < 0 || i >= FIGHT.doors || a === null || a === undefined || by !== this.monster && !this.alive(by) || !this.quick('door', i, .1)) return false; this.open.set(i, a); this.tell({ t: 'grab', do: 'door', id: i, v: [a] }); return true; }
   take_(by, id, side) {
     const i = this.items[Number(id)]; if (!i || i.by || i.at === null || !this.alive(by) || by[0] === 'b' && this.in.get(by) === undefined) return false; const P = this.pocket.get(by) || { a: 0, b: 0 }; this.pocket.set(by, P);
     if (FIGHT.box[i.k]) { if (P[i.k] >= 48) return false; P[i.k] += i.n; i.at = null; this.tell({ t: 'grab', do: 'ammo', id: by, what: i.k, v: [P.a, P.b] }); } else { this.let(by); i.by = by; i.side = side === 'L' ? 'L' : 'R'; i.at = null; this.last_.delete(by + 'shot'); } this.push(); return true;
