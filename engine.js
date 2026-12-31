@@ -73,6 +73,18 @@ const World = {
 
 /* ---------- walking routes ---------- */
 const fileURL = u => { const p = window.PRINTS?.[u]; return p ? u + '?v=' + p : u; }; THREE.DefaultLoadingManager.setURLModifier(fileURL);
+/* Downloads a few files at a time. One that stops coming for 7 seconds is dropped and asked for again, so a bad moment in the wifi never leaves the game stuck */
+const LINE = { busy: 0, wait: [] };
+async function grab(u, as) {
+  if (LINE.busy >= 6) await new Promise(r => LINE.wait.push(r)); else LINE.busy++;
+  try {
+    for (let i = 0; ; i++) {
+      const stop = new AbortController(); let dog; const feed = () => { clearTimeout(dog); dog = setTimeout(() => stop.abort(), 7000 + i * 6000); };
+      try { feed(); const r = await fetch(fileURL(u), { signal: stop.signal }); if (!r.ok) throw Error(u + ' ' + r.status); const L = [], R = r.body.getReader(); for (;;) { const { done, value } = await R.read(); if (done) break; L.push(value); feed(); } const b = new Blob(L, { type: r.headers.get('content-type') || '' }); return as === 'blob' ? b : as === 'json' ? JSON.parse(await b.text()) : await b.arrayBuffer(); }
+      catch (e) { if (i > 7) throw Error('could not download ' + u); await new Promise(r => setTimeout(r, Math.min(8000, 500 * 2 ** i))); } finally { clearTimeout(dog); }
+    }
+  } finally { const next = LINE.wait.shift(); if (next) next(); else LINE.busy--; }
+}
 class Nav {
   constructor(nodes, edges) { this.n = nodes.map(a => V(a[0], a[2] || 0, a[1])); this.e = edges; this.tall = nodes.some(a => a[2]); this.near_ = nodes.map(() => []); edges.forEach(([a, b]) => { this.near_[a].push(b); this.near_[b].push(a); }); }
   /* keeps somebody on one route until they get there, or until the goal moves. Turning around halfway up the stairs gets nobody anywhere */
@@ -231,7 +243,7 @@ class Sound {
     const w = c.createBufferSource(), lp = c.createBiquadFilter(), g = c.createGain(); w.buffer = n; w.loop = true; lp.type = 'lowpass'; lp.frequency.value = 180; g.gain.value = .12; w.connect(lp).connect(g).connect(this.hum); w.start(); for (const k in this.raw || {}) this.decode(k);
   }
   /* Recorded lines. Returns a handle: dur (seconds), level() for moving a mouth, at(point) to follow a speaker, stop(). */
-  async voices() { this.lines = await fetch(fileURL('assets/voice/list.json')).then(r => r.json()); this.raw = {}; this.clips = {}; await Promise.all(Object.keys(this.lines).map(async n => { this.raw[n] = await fetch(`assets/voice/${n}.mp3`).then(r => r.arrayBuffer()); if (this.c) await this.decode(n); })); }
+  async voices() { this.lines = await grab('assets/voice/list.json', 'json'); this.raw = {}; this.clips = {}; await Promise.all(Object.keys(this.lines).map(async n => { this.raw[n] = await grab(`assets/voice/${n}.mp3`, 'arrayBuffer'); if (this.c) await this.decode(n); })); }
   async decode(n) { if (this.clips[n] || !this.raw?.[n]) return; const raw = this.raw[n]; this.raw[n] = null; try { const b = await this.c.decodeAudioData(raw), d = b.getChannelData(0), k = Math.floor(b.sampleRate / 30), env = []; for (let i = 0; i < d.length; i += k) { let s = 0; for (let j = i; j < Math.min(i + k, d.length); j++) s += d[j] * d[j]; env.push(Math.min(1, Math.sqrt(s / k) * 5)); } this.clips[n] = { b, env }; } catch (e) { /* this browser can't play it: the game goes on without the line */ } }
   voice(n, p, vol = 2) {
     const dur = this.lines?.[n] || 1.5, clip = this.clips?.[n], t0 = performance.now(), age = () => (performance.now() - t0) / 1000; let src, pan;

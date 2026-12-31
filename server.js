@@ -20,7 +20,7 @@ const server = http.createServer((req, res) => {
   const file = url === '/' ? '/index.html' : url; if (!PUBLIC.test(file)) { res.writeHead(404); return res.end('Not found'); }
   if (file === '/index.html') { res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-cache' }); return res.end(PAGE); }
   const f = fs.createReadStream(path.join(ROOT, file)); f.on('error', () => { res.writeHead(404); res.end('Not found'); });
-  f.on('open', () => { res.writeHead(200, { 'content-type': TYPES[path.extname(file)], 'cache-control': file.startsWith('/assets') ? 'public, max-age=3600' : 'no-cache' }); f.pipe(res); });
+  f.on('open', () => { res.writeHead(200, { 'content-type': TYPES[path.extname(file)], 'content-length': fs.statSync(path.join(ROOT, file)).size, 'cache-control': !file.startsWith('/assets') ? 'no-cache' : req.url.includes('?v=') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600' }); f.pipe(res); res.on('close', () => f.destroy()); });
 });
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
 const send = (ws, d) => ws.readyState === 1 && ws.send(JSON.stringify(d)), all = (r, d, not) => { for (const c of rooms.get(r) || []) if (c !== not) send(c, d); };
