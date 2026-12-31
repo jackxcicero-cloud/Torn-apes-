@@ -24,7 +24,7 @@ class FightArena extends Arena_ {
   armed(id) { return /^b[0-3]$/.test(id) && this.alive(id); }          // four of the computer grubs find a pistol sooner or later
   let(id) { const i = this.gun(id), p = i && this.pos(id); if (!i) return; i.by = null; i.at = Array.isArray(p) ? [p[0], Math.max(.05, p[1] - 1), p[2]].map(v => Math.round(v * 100) / 100) : Math.floor(Math.random() * FIGHT.loot); this.push(); }
   kill(id, how) { this.let(id); super.kill(id, how); }
-  quick(by, what, t) { const k = by + what, l = this.last_.get(k) ?? 1e4; if (l - this.t < t) return false; this.last_.set(k, this.t); return true; }
+  quick(by, what, t) { const k = by + what, n = performance.now() / 1000, l = this.last_.get(k) ?? -1e4; if (n - l < t * .8) return false; this.last_.set(k, n); return true; }
   grab(by, what, id, part, v, n) {
     if (['smash', 'door', 'take', 'load', 'shot', 'put'].includes(what)) { if (this.phase !== 'play') return false; return this[what + '_'](by, id, part, v, n); }
     if (what === 'hold' && this.off['arm' + (part === 'L' ? 'L' : 'R')]) return false;
@@ -33,7 +33,7 @@ class FightArena extends Arena_ {
   }
   /* v: [which wall or door, along, height, side, how wide, how deep] */
   smash_(by, id, part, v) {
-    if (!this.hunting || by !== this.monster || !v || this.log.length > 1400) return false; const w = Math.round(v[0]), d = w >= 200; if (d ? w - 200 >= FIGHT.doors : w < 0 || w >= FIGHT.walls) return false; if (Math.abs(v[1]) > 12 || v[2] < -.2 || v[2] > 3.2 || !(v[4] > 0) || v[4] > .75 || !this.quick(by, 'smash', .09)) return false;
+    if (!this.hunting || by !== this.monster || !v || this.log.length > 1400) return false; const w = Math.round(v[0]), d = w >= 200; if (d ? w - 200 >= FIGHT.doors : w < 0 || w >= FIGHT.walls) return false; if (Math.abs(v[1]) > 12 || v[2] < -.2 || v[2] > 3.2 || !(v[4] > 0) || v[4] > .75 || !this.quick(by, v[5] > 1 ? 'burst' : 'smash', v[5] > 1 ? .12 : .09)) return false;
     const q = [w, v[1], v[2], v[3] ? 1 : 0, v[4], v[5] > 1 ? 2 : v[5] ? 1 : 0]; this.log.push(q); this.tell({ t: 'grab', do: 'smash', id: by, v: q }); return true;
   }
   door_(by, id, part, v) { const i = Number(id), a = v && Math.max(-1.75, Math.min(1.75, v[0])); if (!Number.isInteger(i) || i < 0 || i >= FIGHT.doors || a === null || a === undefined || by !== this.monster && !this.alive(by) || !this.quick('door', i, .35)) return false; this.open.set(i, a); this.tell({ t: 'grab', do: 'door', id: i, v: [a] }); return true; }
@@ -43,7 +43,7 @@ class FightArena extends Arena_ {
   }
   put_(by) { if (!this.gun(by)) return false; this.let(by); return true; }
   load_(by) {
-    const i = this.gun(by), P = this.pocket.get(by); if (!i || !P) return false; const G = FIGHT.guns[i.k], k = i.k === 'p' ? 'a' : 'b', need = Math.min(G.mag - i.n, P[k]); if (need <= 0 || !this.quick(by, 'load', G.load * .8)) return false; P[k] -= need; i.n += need; this.last_.set(by + 'shot', this.t - G.load * .7); this.tell({ t: 'grab', do: 'load', id: by, what: i.k, v: [i.n, P.a, P.b] }); return true;
+    const i = this.gun(by), P = this.pocket.get(by); if (!i || !P) return false; const G = FIGHT.guns[i.k], k = i.k === 'p' ? 'a' : 'b', need = Math.min(G.mag - i.n, P[k]); if (need <= 0 || !this.quick(by, 'load', G.load * .8)) return false; P[k] -= need; i.n += need; this.tell({ t: 'grab', do: 'load', id: by, what: i.k, v: [i.n, P.a, P.b] }); return true;
   }
   /* v: from where to where. part: the limb that was hit, n: with how many bullets */
   shot_(by, id, part, v, n) {
