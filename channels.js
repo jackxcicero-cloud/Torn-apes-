@@ -212,6 +212,6 @@ class FakeLobby extends Channel {
   }
   swap_() { const g = this.g; g.black(smooth(this.st / .4)); this.once('v', 1, () => this.f.speak('real')); if (this.st > 3) g.finish('SOMETHING ELSE GOT OUT', ''); }
   free_() { const g = this.g, m = this.glass.mesh; g.hud(''); m.visible = false; m.updateMatrixWorld(true); this.shards = new Shards(m.matrixWorld, 1.66, 1.96, V(-1, 0, 0)); this.root.add(this.shards.mesh); this.boom = this.me2.p.clone().setY(.7); g.burst(this.boom, [0xffffff, 0xbfd8ff, 0x7fa8ff], 200, 3.4); this.me2.ape.root.visible = false; g.freeze = true; this.go('end'); }
-  end_() { const g = this.g, t = this.st; g.boost = .5 + smooth(t); if (t > 1.6) g.black(smooth((t - 1.6) / 1.2), 0xf2f6ff); if (t > 3.6) { const first = !g.store.tvall; g.store.tvall = (g.store.tvall || 0) + 1; g.store.ch = 1; if (first) { g.profile.hats.hat = 'computer'; g.changed(); } g.save(); g.finish('YOU BEAT THE SIMULATION', first ? 'YOU WON THE TV HEAD! IT IS IN COSMETICS' : 'OR DID YOU?'); } }
+  end_() { const g = this.g, t = this.st; g.boost = .5 + smooth(t); if (t > 1.6) g.black(smooth((t - 1.6) / 1.2), 0xf2f6ff); if (t > 3.6) { const first = !g.store.tvall; g.store.tvall = (g.store.tvall || 0) + 1; g.store.ch = 1; if (first) { g.profile.hats.hat = 'computer'; g.changed(); } g.save(); g.finish('YOU BEAT THE SIMULATION', first ? 'YOU WON THE TV HEAD AND CARTOON GRUB! THEY ARE IN COSMETICS' : 'OR DID YOU?'); } }
 }
 const CHANNELS = [null, null, Missing, Bedtime, Cameras, DeadChannel, FakeLobby];

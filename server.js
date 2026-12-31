@@ -6,7 +6,7 @@ const PUBLIC = /^\/(index\.html|(engine|arena|net|voice|computer|modes|story|sch
 const BAD = /FUCK|SHIT|NIGG|FAGG|CUNT|BITCH|RAPE|NAZI|HITLER|PORN|PENIS|DICK|SLUT|WHORE/;
 const code = (v, n) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, n);
 const cleanName = v => { const name = code(v, 12); const plain = name.replace(/1/g, 'I').replace(/0/g, 'O').replace(/3/g, 'E').replace(/4/g, 'A').replace(/5/g, 'S'); return BAD.test(name) || BAD.test(plain) ? '' : name; };
-const looks = d => ({ color: Array.isArray(d.color) && d.color.length === 3 ? d.color.map(v => Math.max(0, Math.min(9, Math.round(Number(v) || 0)))) : null, hats: Object.fromEntries(['body', 'hat', 'face', 'neck', 'chest', 'back', 'belt', 'pet'].map(k => [k, typeof d.hats?.[k] === 'string' ? d.hats[k].replace(/[^a-z]/g, '').slice(0, 12) : ''])) });
+const looks = d => ({ color: Array.isArray(d.color) && d.color.length === 3 ? d.color.map(v => Math.max(0, Math.min(9, Math.round(Number(v) || 0)))) : null, hats: Object.fromEntries(['skin', 'body', 'hat', 'face', 'neck', 'chest', 'back', 'belt', 'pet'].map(k => [k, typeof d.hats?.[k] === 'string' ? d.hats[k].replace(/[^a-z]/g, '').slice(0, 12) : ''])) });
 const card = ws => ({ id: ws.id, name: ws.acc.name, role: bank.role(ws.acc), quiet: bank.quiet(ws.acc), hide: !!ws.fun?.hide && bank.role(ws.acc) === 'owner', ...ws.me });
 const pose = p => Array.isArray(p) && p.length === 21 && p.every(v => Number.isFinite(v) && Math.abs(v) < 500) ? p : null;
 

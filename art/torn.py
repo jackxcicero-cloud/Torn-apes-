@@ -1,7 +1,8 @@
-"""Pieces that come off a grub: arms, head, ears, eyes and both halves, closed with modeled flesh. usage: python torn.py ape.glb gore.glb OUTDIR"""
+"""Pieces that come off a grub: arms, head, ears, eyes and both halves, closed with modeled flesh. usage: python torn.py ape.glb gore.glb OUTDIR [toon|sock]"""
 import bpy, sys, math, bmesh, random
 from mathutils import Vector as V, Matrix as M
-SRC,GORE,OUT=sys.argv[1:4]; random.seed(3); bpy.ops.wm.read_factory_settings(use_empty=True)
+SRC,GORE,OUT=sys.argv[1:4]; KIND=sys.argv[4] if len(sys.argv)>4 else ''; EARX={'toon':.172,'sock':.176}.get(KIND,.138)          # where the ears start
+random.seed(3); bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=GORE); gore={o.name:o for o in bpy.context.scene.objects if o.type=='MESH'}
 bpy.ops.import_scene.gltf(filepath=SRC); sc=bpy.context.scene
 ar=next(o for o in sc.objects if o.type=='ARMATURE'); ob=[o for o in sc.objects if o.type=='MESH' and o.find_armature()]; bpy.context.view_layer.update()
@@ -54,7 +55,8 @@ bm.free();
 turn('jaw',V((1,0,0)),.6); bm,mats=grab(); b=bm.copy(); m=list(mats); keep(b,lambda c:abs(c.x)<.23); cut(b,(0,0,-.115),(0,0,1),m); out('head',b,m,(0,0,.05),[],.55)
 # ears and eyes
 for s,S in((1,'L'),(-1,'R')):
-    b=bm.copy(); m=list(mats); keep(b,lambda c:c.x*s>.1 and -.1<c.z<.12); cut(b,(s*.138,0,0),(s,0,0),m); out('ear'+S,b,m,(s*.165,.03,.02),[],1)
+    b=bm.copy(); m=list(mats); keep(b,lambda c:c.x*s>.1 and -.1<c.z<.12); cut(b,(s*EARX,0,0),(s,0,0),m); out('ear'+S,b,m,(s*.165,.03,.02),[],1)
+    if KIND: q=gore['eyeball'].copy(); q.data=q.data.copy(); q.name='eye'+S; sc.collection.objects.link(q); done.append(q); continue
     b=bm.copy(); m=list(mats); idx=[i for i,q in enumerate(m) if q.name.split('.')[0] in('eye','pupil','claw')]; bmesh.ops.delete(b,geom=[f for f in b.faces if f.material_index not in idx],context='FACES'); keep(b,lambda c:c.x*s>0)
     c=(s*.058,-.108,.022); out('eye'+S,b,m,c,[('gut',place((c[0],c[1]+.03+k*.036,c[2]-.004*k),M.Rotation(math.pi/2,4,'Z'),.8)) for k in range(3)] if 'gut' in gore else [],.6)
 bm.free()
@@ -74,4 +76,4 @@ for o in done: o.select_set(True)
 for m in bpy.data.materials:
     if m.use_nodes:
         for t in[t for t in m.node_tree.nodes if t.type=='TEX_IMAGE']: m.node_tree.nodes.remove(t)
-bpy.ops.export_scene.gltf(filepath=OUT+'/torn.glb',export_format='GLB',use_selection=True,export_yup=True,export_animations=False,export_skins=False)
+bpy.ops.export_scene.gltf(filepath=OUT+f"/torn{'_'+KIND if KIND else ''}.glb",export_format='GLB',use_selection=True,export_yup=True,export_animations=False,export_skins=False)
