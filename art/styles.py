@@ -217,4 +217,33 @@ class Hippo(Mouth):                                            # the one who mad
             S='L' if q>0 else 'R'
             for i,F in enumerate(E.FING): p=np.array(F[2])*.7+np.array(F[1])*.3; E.sph(V((q*(p[0]+.022),p[1],p[2]+.014)),.018,NA,f'f{i}b{S}',(1.0,1.1,.75))
             for k in(-1,0,1): h=E.ray((q*(.110+k*.044),-.6,-.735),(0,1,0)); h and E.sph(h+V((0,.004,0)),.0165,NA,'spine',(1.05,.6,.85))
-STYLES=dict(tape=Tape,toon=Toon,real=Real,craft=Craft,hippo=Hippo)
+class Pygmy(Mouth):                                            # a baby pygmy hippo: wet, round, mostly head
+    fur=.0006; rough=.24; tris=14000; lump=.6; grid=.0038
+    MW=.098; TOP=staticmethod(lambda u:-.050+3.4*u*u); LOW=staticmethod(lambda u:-.050+3.4*u*u-.014*max(0,1-(u/.098)**2)**.6)
+    def shape(s,E):
+        U,D,ell,cap=E.U,E.D,E.ell,E.cap
+        f=ell((0,.040,-.400),(.200,.172,.170)); f=U(f,ell((0,.050,-.250),(.160,.125,.105)),.10); f=U(f,ell((0,.050,-.140),(.140,.115,.090)),.07); f=U(f,ell((.098,-.045,-.545),(.072,.092,.054)),.012)          # a short little barrel
+        g=ell((0,.040,.070),(.186,.170,.158)); g=U(g,ell((.075,-.050,-.030),(.090,.092,.076)),.05); g=U(g,ell((0,-.110,-.028),(.104,.082,.068)),.04)          # big round head, puffy cheeks, small snout
+        g=U(g,ell((.034,-.180,.012),(.018,.014,.013)),.012); g=D(g,ell((.036,-.198,.014),(.0085,.012,.0065)),.003)
+        g=U(g,ell((.150,.045,.196),(.032,.020,.034)),.014); g=D(g,ell((.152,.025,.200),(.019,.012,.021)),.006); f=U(f,g,.03)
+        f=U(f,ell((.190,.045,-.235),(.080,.076,.076)),.05); f=U(f,cap(E.SH,E.EL,.066,.060),.03); f=U(f,cap(E.EL,(.725,.03,-.25),.060,.064),.03); f=U(f,ell((.800,.02,-.25),(.084,.080,.056)),.010)
+        for F in E.FING+[E.THUMB]: f=U(f,cap(F[0],F[1],.034,.034),.014); f=U(f,cap(F[1],tuple(np.array(F[2])*.7+np.array(F[1])*.3),.034,.032),.01)
+        return f
+    def paint(s,E,x,y,z):
+        ax=np.abs(x); w=wob(x,y,z); c=base(x,'5b5166'); c=mix(c,'453c50',sm(.0,.16,y)*.7); c=mix(c,'6d6279',sm(.4,1,w)*.35); PK='e0a0a4'
+        belly=sm(1.10,.70,ring(x,z,0,-.42,.135,.140))*sm(.0,-.05,y); chin=sm(-.028,-.075,z)*sm(-.05,-.10,y)*(z>-.15); ear=sm(1.08,.9,ring(ax,z,.152,.200,.020,.022))*sm(.047,.039,y); cheek=sm(1.2,.5,np.sqrt(((ax-.118)/.036)**2+((z+.004)/.026)**2))*sm(-.02,-.06,y); sole=sm(1.05,.9,ring(ax,z,.098,-.545,.044,.034))*sm(-.10,-.115,y)
+        for m in(belly*.9,chin*.85,ear,sole): c=mix(c,PK,m)
+        c=mix(c,'ea8795',cheek*.75); c=mix(c,'2a222f',sm(1.15,.9,ring(ax,z,.036,.014,.0085,.0065))*sm(-.16,-.175,y)); c=mix(c,PK,sm(.700,.725,ax)*sm(-.246,-.264,z)*.9)
+        return c,np.zeros(len(x))
+    def parts(s,E):
+        W,IR,NA,MO,TG,LI=E.smat('eye','fffaf4',.12),E.smat('iris','2b1712',.05),E.smat('nail','efe0c8',.35),E.smat('mouth','7a2036',.6),E.smat('tongue','f0808f',.5),E.smat('ink','2a222f',.7)
+        for q in(1,-1):                                       # big wet baby eyes
+            e=V((q*.078,-.104,.074)); R=.0400; E.sph(e,R,W,'head'); d=V((q*.10,-1,.02)).normalized(); E.sph(e+d*.0130,.0320,IR,'head',(1,1,1.08)); E.sph(e+d*.0400+V((-.008,0,.013)),.0085,E.CL,'head',(1,.6,1)); E.sph(e+d*.0400+V((.009,.001,-.011)),.0040,E.CL,'head',(1,.6,1))
+        US=np.linspace(-.098,.098,45); band=lambda us,p,q:[[(u,s.TOP(u)+(s.LOW(u)-s.TOP(u))*k) for u in us] for k in np.linspace(p,q,6)]
+        sheet(E,band(US,0,1),LI,'head',.0026,s); sheet(E,band(US*.97,.12,.92),MO,'head',.0036,s)
+        sheet(E,[[(u,s.TOP(u)+(s.LOW(u)-s.TOP(u))*(.92-(1-k)*.5*math.sqrt(max(0,1-(u/.052)**2)))) for u in np.linspace(-.052,.052,25)] for k in np.linspace(0,1,5)],TG,'head',.0048,s)
+        for q in(1,-1):
+            S='L' if q>0 else 'R'
+            for i,F in enumerate(E.FING): p=np.array(F[2])*.7+np.array(F[1])*.3; E.sph(V((q*(p[0]+.022),p[1],p[2]+.013)),.0165,NA,f'f{i}b{S}',(1.0,1.1,.75))
+            for k in(-1,0,1): h=E.ray((q*(.098+k*.038),-.6,-.580),(0,1,0)); h and E.sph(h+V((0,.004,0)),.0145,NA,'spine',(1.05,.6,.85))
+STYLES=dict(tape=Tape,toon=Toon,real=Real,craft=Craft,hippo=Hippo,pygmy=Pygmy)
