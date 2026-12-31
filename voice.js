@@ -54,6 +54,7 @@ class Voice {
     const id = String.fromCharCode(...new Uint8Array(buf, 0, 8)), o = this.g.net.others.get(id); if (!o || this.muted.has(id) || !this.allowed) return; const b = new Uint8Array(buf, 8); let s = 0; for (const c of b) { const m = (Math.pow(256, (c < 128 ? 127 - c : c - 128) / 127) - 1) / 255; s += m * m; }
     o.loud = Math.min(1, Math.sqrt(s / b.length) * 9); o.spoke = performance.now(); if (!await this.ready()) return; const c = this.g.sound.c;
     if (!o.voice) { const node = new AudioWorkletNode(c, 'torn-speaker', { numberOfInputs: 0, outputChannelCount: [1] }), gain = c.createGain(), pan = this.g.sound.panner(o.p || V()); gain.gain.value = 1.1; pan.refDistance = 2; pan.rolloffFactor = 1; node.connect(gain).connect(pan); o.voice = { node, pan }; }
+    { const big = this.g.mode?.P?.get?.(id)?.st === 'boss'; o.voice.pan.refDistance = big ? 90 : 2; }
     o.voice.node.port.postMessage(b);
   }
   drop(o) { if (!o.voice) return; o.voice.node.port.postMessage(null); o.voice.node.disconnect(); o.voice.pan.disconnect(); o.voice = null; }

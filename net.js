@@ -1,7 +1,7 @@
 /* Multiplayer. Works by itself when the game is opened from server.js.
    If the game is hosted somewhere else, put your server's address here, e.g. 'https://my-apes.onrender.com' */
 const SERVER = '';
-const kindOf = m => m instanceof YourTurnDead ? 'dead' : m instanceof Sleepover ? 'sleep' : m instanceof Grubbies ? 'grub' : m instanceof ToyFactory ? 'toy' : m instanceof FishingDock ? 'fish' : m instanceof NightTrain ? 'train' : m instanceof StitchFight ? 'ring' : m instanceof ParasiteLab ? 'bio' : m instanceof MonsterHub ? 'hub' : m instanceof NpcMode ? 'npc' : 'thing';
+const kindOf = m => m instanceof YourTurnDead ? 'dead' : m instanceof Sleepover ? 'sleep' : m instanceof Grubbies ? 'grub' : m instanceof ToyFactory ? 'toy' : m instanceof FishingDock ? 'fish' : m instanceof NightTrain ? 'train' : m instanceof StitchFight ? 'ring' : m instanceof ParasiteLab ? 'bio' : m instanceof MonsterHub ? 'hub' : m instanceof NpcMode ? 'npc' : m instanceof HeroWar ? 'hero' : 'thing';
 class Net {
   constructor(g) { this.g = g; this.others = new Map(); this.state = 'OFFLINE'; this.room = ''; this.sent = 0; this.find(); }
   async find() {
@@ -33,6 +33,7 @@ class Net {
   left(id) { const o = this.others.get(id); if (o) { this.g.voice.drop(o); o.giant?.root.removeFromParent(); o.ape.root.removeFromParent(); o.tag.mesh.removeFromParent(); o.ape.mats.forEach(m => m.dispose()); o.tag.mesh.material.map.dispose(); this.others.delete(id); } }
   got(d) {
     if (d.t === 'welcome') { this.drop(); this.lead = null; this.id = d.id; this.room = d.room; this.state = 'ONLINE'; this.note = ''; this.name(d.name); d.players.forEach(p => this.player(p)); this.g.voice.hear(); this.g.mode?.again?.(d.id); }
+    else if (d.t === 'hero') this.g.mode?.hero?.(d); else if (d.t === 'wall') this.g.wall?.news(d);
     else if (d.t === 'fun') this.g.mods.party(d);
     else if (d.t === 'account') this.account(d); else if (d.t === 'did' || d.t === 'list') this.g.mods.got(d); else if (d.t === 'code') this.g.computer.msg = d.text; else if (d.t === 'link') this.link = d.code; else if (d.t === 'role') { this.role = d.role; this.g.say(d.role ? 'YOU ARE A MOD NOW! PRESS X ON YOUR LEFT HAND' : 'YOU ARE NOT A MOD ANYMORE', 5); }
     else if (d.t === 'hush') { this.quiet = d.on; this.g.say(d.on ? 'A MOD MUTED YOU' : 'YOU CAN TALK AGAIN', 4); } else if (d.t === 'shut') this.note = 'YOU WERE KICKED FROM ' + d.room;
