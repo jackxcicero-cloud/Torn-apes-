@@ -1,4 +1,4 @@
-/* Hero War, part 4: only for whoever made this game. The Owner of Everything, a giant on Shatterworld who does whatever they want,
+/* Incursion, part 4: only for whoever made this game. The Owner of Everything, a giant on Shatterworld who does whatever they want,
    and Hippo Man, who can get inside somebody's head and move their hands. */
 const GPOW = [['flick', 'FLICK'], ['slam', 'FIST SLAM'], ['clap', 'CLAP'], ['throw', 'GRAB + THROW'], ['puppet', 'PUPPET'], ['freeze', 'FREEZE'], ['snap', 'SNAP: DUST'], ['back', 'BRING BACK'], ['small', 'SHRINK THEM'], ['large', 'GROW THEM'], ['give', 'GIVE POWER'], ['take', 'TAKE POWER'], ['duel', 'MAKE 2 FIGHT'], ['beast', 'MONSTER'], ['car', 'RAIN CARS'], ['meteor', 'METEOR'], ['sky', 'SKY: NEXT'], ['low', 'LOW GRAVITY'], ['talk', 'SCARY SPEECH'], ['end', 'END IT']];
 const SPEECH = ['WELCOME TO SHATTERWORLD', 'HERE, YOU ARE NOTHING', 'I AM IN CONTROL. I AM IN CHARGE', 'YOU WILL PLAY ALONG', 'OR I WILL TEAR THE REST OF YOU APART'];

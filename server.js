@@ -35,7 +35,7 @@ function putIn(ws, room) {
   send(ws, { t: 'welcome', id: ws.id, room, name: ws.acc.name, players: [...rooms.get(room)].map(card) }); send(ws, { t: 'fun', ...rooms.get(room).fun }); rooms.get(room).add(ws); ws.room = room; rules(ws, rooms.get(room)); all(room, { t: 'player', ...card(ws) }, ws);
   wallNews(ws);
 }
-/* Hero War. When another room is fighting at the same time, it is the world that comes down on yours. */
+/* Incursion. When another room is fighting at the same time, it is the world that comes down on yours. */
 const wallNews = to => { const r = rooms.get(to.room), w = r?.wreck; send(to, { t: 'wall', list: bank.wall.slice(-60), n: bank.wall.length, wreck: w && w.until > Date.now() ? { left: w.until - Date.now(), names: w.names } : null }); };
 const FAST = process.env.HERO_FAST ? JSON.parse(process.env.HERO_FAST) : {};
 function heroHooks(room, r) {

@@ -1,4 +1,4 @@
-/* Hero War: the heroes, both maps and the referee. The server and the game use this same file.
+/* Incursion: the heroes, both maps and the referee. The server and the game use this same file.
    A map is a list of pieces. Everybody builds the same list, so "piece 812 broke" means the same wall for everyone. */
 const HERO = {          // hp, how hard one hit can be, and the four moves: grip, trigger, A, B
   webs: { name: 'WEBS', hp: 110, cap: 26, col: [2, 1, 2], hue: '#d8344a', gear: { head: 'h_webs', spine: 'b_webs' }, how: ['WEB SWING: HOLD GRIP. PALM ON A WALL: CLIMB', 'LITTLE WEBS', 'YANK SOMEBODY', 'WEB UP EVERYBODY'] },
@@ -81,7 +81,7 @@ function shatterMap() {
 /* st: in (playing), down (knocked out, back in a moment), dust (gave everything), boss (the giant), out (gone from Shatterworld) */
 class HeroParty {
   constructor(tell, one, o = {}) { this.tell = tell; this.one = one; this.o = Object.assign({}, HWAR, o); this.in = new Set(); this.p = new Map(); this.phase = 'idle'; this.t = 0; this.ev = []; this.map = cityMap(); this.ruin = new Ruin(this.map); this.dirty = false; this.link = null; this.hold = null; this.close = 0; this.shard = new Map(); this.moved = new Map(); this.g = 'hero'; }
-  bot(id) { return /^b\d+$/.test(id); }
+  bot(id) { return /^b\d$/.test(id); }
   get on() { return this.phase === 'fight' || this.phase === 'fall' || this.phase === 'shatter'; }
   who(id) { return this.o.who?.(id) || {}; }
   name(id) { return this.bot(id) ? BOTS_[+id.slice(1) % BOTS_.length] : this.who(id).name || 'SOMEBODY'; }
@@ -125,7 +125,7 @@ class HeroParty {
   num(v, m) { return Number.isFinite(v) ? Math.max(-m, Math.min(m, v)) : 0; }
   act(by, d) {
     const own = !!this.who(by).owner, me = by; if (typeof d.as === 'string' && this.bot(d.as) && by === this.host) by = d.as; const a = this.p.get(by); if (!a) return; const k = d.do, vec = (v, m) => Array.isArray(v) ? [0, 1, 2].map(i => this.num(v[i], m)) : [0, 0, 0];
-    if (k === 'pick') { const h = HERO[d.hero]; if (!h || (h.mine && !own) || this.phase === 'shatter' || a.st === 'dust' || a.st === 'boss') return; const n = this.fresh(by, d.hero, Math.max(1, Math.min(20, Math.floor(this.num(d.lvl, 20)) || 1))); n.kos = a.kos; n.ult = this.phase === 'wait' ? 0 : Math.min(a.ult, 60); if (a.st === 'down') { n.st = 'down'; n.t = a.t; } this.p.set(by, n); return this.push({ what: 'pick', id: by }); }
+    if (k === 'pick') { const h = HERO[d.hero]; if (!h || (h.mine && !own) || a.st === 'out' || a.st === 'dust' || a.st === 'boss') return; const n = this.fresh(by, d.hero, Math.max(1, Math.min(20, Math.floor(this.num(d.lvl, 20)) || 1))); n.kos = a.kos; n.n = a.n; n.fx = a.fx; if (a.st === 'in' && this.phase !== 'wait') n.hp = Math.max(1, Math.round(n.max * a.hp / a.max)); n.ult = this.phase === 'wait' ? 0 : Math.min(a.ult, 60); if (a.st === 'down') { n.st = 'down'; n.t = a.t; } this.p.set(by, n); return this.push({ what: 'pick', id: by }); }
     if (k === 'skip' && own) { if (d.v === 'fight' && this.phase === 'wait') return this.next(); if (d.v === 'fall') { if (this.phase === 'wait') { this.reset(); this.crew(); } return this.fall(); } if (d.v === 'crash') { if (this.phase === 'wait' || this.phase === 'fight') this.fall(); return this.crash(); } if (d.v === 'save' && this.phase === 'fall') { this.saver = [by, this.name(by), '', 0]; this.go('saved', this.o.saved); this.link?.save(by, this); return this.unlink(); } if (d.v === 'end' && this.phase === 'shatter') { this.t = 0; } return; }
     if (k === 'fx') { if (typeof d.k !== 'string' || !Array.isArray(d.a) || d.a.length > 40 || !d.a.every(v => Number.isFinite(v) && Math.abs(v) < 1e4)) return; return this.tell({ t: 'hero', fx: d.k.slice(0, 10), a: d.a, z: String(d.z ?? '').slice(0, 24), by }, me); }
     if (k === 'bots') { if (me !== this.host || !Array.isArray(d.b) || d.b.length > 80 || !d.b.every(v => Number.isFinite(v) && Math.abs(v) < 600)) return; this.botAt = d.b; return this.tell({ t: 'hero', bots: d.b }, me); }

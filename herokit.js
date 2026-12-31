@@ -1,4 +1,4 @@
-/* Hero War, part 1: the city that breaks, Shatterworld, the sky over them, everything that glows, and the costumes.
+/* Incursion, part 1: the city that breaks, Shatterworld, the sky over them, everything that glows, and the costumes.
    Thousands of wall pieces are drawn with a handful of drawings: real models close by, one flat picture each far away. */
 const AIR = {          // sun colour, light from above, light from below, sky top, sky middle, sky low, fog, how far you can see, stars
   day: ['#ffe9c4', '#aebfdc', '#6f665f', '#2f74c4', '#9ccbee', '#e8d9bd', '#a9c6dc', 240, 0], fall: ['#ff9a7a', '#8f7fc0', '#5f3f52', '#1a0d33', '#7a2f6a', '#ff8a4a', '#6a3a5e', 210, .6], red: ['#ff7a5a', '#a04a4a', '#5a2020', '#1c0306', '#7d1414', '#ff5a2a', '#5e1717', 190, .3],

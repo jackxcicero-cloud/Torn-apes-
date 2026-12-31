@@ -1,4 +1,4 @@
-/* Hero War, part 3: what every hero can do. Four moves each: grip, trigger, A, B.
+/* Incursion, part 3: what every hero can do. Four moves each: grip, trigger, A, B.
    A move gives back how long until you can use it again, false if nothing happened, or { tick, end } while you keep the button down. */
 const hue_ = w => HERO[w.power || w.my.hero].hue, SKYWARD = (w, d, n = 8) => { if (w.phase === 'fall' && d.y > .42) w.say({ do: 'push', n }); };
 Object.assign(HeroWar.prototype, {
