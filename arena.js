@@ -1,6 +1,6 @@
 /* Referee for Be the Monster: one monster, twenty runners, three minutes. The server runs one per room; solo players run their own. */
 class Arena {
-  constructor(tell, o = {}) { this.tell = tell; this.o = Object.assign({ wait: 6, seconds: 180, head: 10, end: 7, runners: 20, punches: 5, tired: 40, rest: 5 }, o); this.in = new Map(); this.phase = 'idle'; this.t = 0; this.gone = new Set(); this.bots = 0; this.broken = new Set(); }
+  constructor(tell, o = {}) { this.tell = tell; this.o = Object.assign({ wait: 6, seconds: 180, head: 10, end: 7, runners: 20, punches: 5, tired: 40, rest: 5 }, o); this.in = new Map(); this.phase = 'idle'; this.t = 0; this.gone = new Set(); this.bots = 0; this.broken = new Set(); this.parts = Arena.PARTS; }
   join(id, map, kind) { if (this.in.has(id)) return; if (!this.in.size) this.map = [0, 1, 2].includes(map) ? map : 0; this.in.set(id, { kind: kind === 'butcher' ? kind : '', out: this.phase === 'play' || this.phase === 'end' }); if (this.phase === 'idle') this.set('wait', this.o.wait); this.push(); }
   leave(id) { if (!this.in.delete(id)) return; if (this.held?.id === id) this.held = null; if (!this.in.size) { this.phase = 'idle'; this.monster = null; return; } if (this.phase === 'play' && id === this.monster) this.over('left'); else { this.push(); this.check(); } }
   set(phase, t) { this.phase = phase; this.t = t; }
@@ -22,8 +22,8 @@ class Arena {
     if (what === 'drop') { this.held = null; this.safe.set(id, this.t); say(); return true; }
     if (what === 'throw') { if (!v) return false; this.held = null; this.thrown = { id, t: this.t }; say(); return true; }
     if (what === 'scrape') { if (!v || h.sc - this.t < .1) return false; h.sc = this.t; say(); if ((h.rub = (h.rub || 0) + 1) >= 24) this.kill(id, 'wall'); return true; }          // dragged along something: that hurts, and too much of it kills
-    if (what === 'saw') { if (!v || !Arena.PARTS.includes(part)) return false; say(); return true; }
-    if (what !== 'rip' || !Arena.PARTS.includes(part) || !this.cuts.has(id) && !this.cuts.set(id, new Set()) || this.cuts.get(id).has(part) || h.last - this.t < .2 && h.n) return false;
+    if (what === 'saw') { if (!v || !this.parts.includes(part)) return false; say(); return true; }
+    if (what !== 'rip' || !this.parts.includes(part) || !this.cuts.has(id) && !this.cuts.set(id, new Set()) || this.cuts.get(id).has(part) || h.last - this.t < .2 && h.n) return false;
     const c = this.cuts.get(id); c.add(part); h.last = this.t; h.n = 1; say(); if (part === 'head' || part === 'half') this.kill(id, part); else if (c.has('armL') && c.has('armR')) this.bleed = { id, t: this.t }; return true;          // no arms left: a few seconds to live
   }
   /* the monster breaks the building: foam takes five punches; every cord it snaps in a net costs a little energy */

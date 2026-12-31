@@ -380,7 +380,7 @@ class NpcParty extends Party {
 }
 /* Voting for what to play in Be the Monster */
 class HubParty extends Party {
-  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 15, seconds: 0, head: 0, end: 0, games: 4 }, o)); this.g = 'hub'; this.v = {}; this.m = {}; }
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 15, seconds: 0, head: 0, end: 0, games: 5 }, o)); this.g = 'hub'; this.v = {}; this.m = {}; }
   push(hit) { this.tell({ t: 'party', g: 'hub', phase: this.phase, time: Math.round(this.t * 10) / 10, in: this.in.size, v: { ...this.v }, m: { ...this.m }, hit: hit || null }); }
   leave(id) { delete this.v[id]; delete this.m[id]; super.leave(id); }
   act(by, what, id) { const n = +id; if (what === 'map' && this.in.has(by) && [0, 1, 2].includes(n)) { this.m[by] = n; this.push(); return true; } if (what !== 'vote' || !this.in.has(by) || !Number.isInteger(n) || n < 0 || n >= this.o.games) return false; this.v[by] = n; this.push(); return true; }

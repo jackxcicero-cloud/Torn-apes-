@@ -1,7 +1,7 @@
 /* Monsters on two legs that a player can be: the Butcher, who saws, and the Pale One, who is far too tall and can go down on all fours.
    They walk with the joystick. The Pale One clicks the right stick to crawl, and then moves on his hands like everybody else. */
 class Pale extends Man {
-  constructor(g) { super(g, g.tpl.pale, 'pale'); this.tall = 2.70; this.grip = .12; this.skin.map = g.paleTex.paint; this.skin.normalMap = g.paleTex.normal; this.skin.roughness = .62; this.skin.needsUpdate = true; for (const m of this.mats) if (m.name === 'pupil') { m.emissive.setHex(0xffffff); m.emissiveIntensity = 1.6; } }
+  constructor(g, kind = 'pale', tex = g.paleTex, tall = 2.70) { super(g, g.tpl[kind], kind); this.tall = tall; this.grip = .12; this.skin.map = tex.paint; this.skin.normalMap = tex.normal; this.skin.roughness = .62; this.skin.needsUpdate = true; for (const m of this.mats) if (m.name === 'pupil') { m.emissive.setHex(0xffffff); m.emissiveIntensity = 1.6; } }
   outfit() { this.happy = false; }
   speak() {}
   /* on all fours: his back is flat, his knees are higher than his back */
@@ -12,7 +12,7 @@ class Pale extends Man {
     this.p.set(head.x, gy, head.z); this.feet.forEach((f, i) => f.copy(this.spot(i, 0)));
   }
 }
-const BRUTES = { butcher: { big: 1.4, eye: 2.05, speed: 5.4, reach: .85, hold: 'L' }, pale: { big: 1.55, eye: 2.70, speed: 4.6, reach: 1.15, low: 1.12, lowEye: .84 } };
+const BRUTES = { butcher: { big: 1.4, eye: 2.05, speed: 5.4, reach: .85, hold: 'L' }, pale: { big: 1.55, eye: 2.70, speed: 4.6, reach: 1.15, low: 1.12, lowEye: .84 }, tenant: { big: 1.12, eye: 1.72, speed: 3.7, reach: .62, low: 1, lowEye: .66 } };
 const SAWS = { earL: .5, earR: .5, armL: 1.4, armR: 1.4, head: 1.9, half: 2.6 };          // metres of blade it takes
 
 /* joystick walking for somebody too heavy to swing on their arms. o: { base } the floor they stand on */
@@ -24,20 +24,20 @@ function stickWalk(g, o, dt, speed) {
 
 /* the body, worn by you (own) or by a friend */
 class Brute {
-  constructor(m, kind, own) { this.m = m; const g = this.g = m.g; this.kind = kind; this.own = own; this.C = BRUTES[kind]; this.f = kind === 'pale' ? new Pale(g) : new Man(g); this.f.outfit(false); g.scene.add(this.f.root); this.low = false; this.cut = new Map(); this.done = 0; if (own) this.f.b.head.scale.setScalar(.001); else this.f.root.visible = false; }
+  constructor(m, kind, own) { this.m = m; const g = this.g = m.g; this.kind = kind; this.own = own; this.C = BRUTES[kind]; this.f = kind === 'tenant' ? new Tenant(g) : kind === 'pale' ? new Pale(g) : new Man(g); this.f.outfit(false); g.scene.add(this.f.root); this.low = false; this.cut = new Map(); this.done = 0; if (own) this.f.b.head.scale.setScalar(.001); else this.f.root.visible = false; }
   drop() { this.f.vo?.stop?.(); this.f.root.removeFromParent(); this.f.mats.forEach(m => m.dispose()); }
   /* you become him, wherever you are standing now */
   wear(p) { const g = this.g, C = this.C; this.low = false; this.base = World.floor(V(p.x, p.y, p.z)); this.sink = 0; this.size(C.big, V(p.x, this.base + C.eye, p.z)); g.me.root.visible = g.twin.root.visible = false; g.ghost = true; g.freeze = true; this.f.put(p.x, p.z, g.rig.rotation.y + Math.PI, this.base); }
   size(k, head) { const g = this.g; g.k = k; g.rig.scale.setScalar(k); g.rig.updateMatrixWorld(true); const h = wpos(g.cam); g.rig.position.add(head).sub(h); g.rig.updateMatrixWorld(true); g.head.copy(wpos(g.cam)); g.loose(); g.vel.set(0, 0, 0); }
   room(p, h) { const s = World.sweep(p, p.clone().add(V(0, h, 0)), .12); return s.p.y; }
   /* down on all fours, or up again if there is space */
-  toggle() {
-    const g = this.g, C = this.C; if (!C.low || this.m.grip) return; const h = g.head.clone();
+  toggle(force) {
+    const g = this.g, C = this.C; if (!C.low || !force && (this.m.grip || this.stay)) return; const h = g.head.clone();
     if (!this.low) { this.low = true; g.freeze = false; this.size(C.low, V(h.x, this.base + C.lowEye, h.z)); g.sound.crack(h); g.say(g.vr ? 'CRAWLING. PUSH OFF WITH YOUR HANDS' : 'CRAWLING. C TO STAND UP', 2.5); }
     else { const b = World.floor(h, .1), up = this.room(h, 3) - b; if (up < 1.9) return g.say('NO SPACE TO STAND UP', 1.6); this.low = false; this.base = b; this.sink = Math.max(0, C.eye - up + .16); this.size(C.big, V(h.x, b + C.eye - this.sink, h.z)); g.freeze = true; g.sound.crack(h); }
     g.sound.growl(h, 2, .8, 52); g.share('crawl', this.low ? 1 : 0);
   }
-  walk(dt) { const m = this.m; stickWalk(this.g, this, dt, m.waking || m.s.phase !== 'play' ? 0 : this.C.speed * (m.grip ? .6 : 1)); this.duck(dt); }
+  walk(dt) { const m = this.m; stickWalk(this.g, this, dt, m.waking || m.s.phase !== 'play' ? 0 : this.C.speed * (m.grip ? .6 : 1) * (this.f.pace?.() ?? 1)); this.duck(dt); }
   /* low ceilings: he bends his knees */
   duck(dt) { const g = this.g, h = g.head, p = V(h.x, this.base + 1, h.z), top = this.room(p, 2.4), want = Math.max(0, this.C.eye - (top - this.base) + .14), d = T.MathUtils.clamp(want - this.sink, -2.5 * dt, 6 * dt); this.sink += d; g.rig.position.y -= d; g.rig.updateMatrixWorld(true); }
   tick(dt) {
