@@ -43,6 +43,8 @@ class Panel {
     }
   }
 }
+/* several shapes as one, so the headset draws them in one go */
+function oneMesh(L) { const G = new T.BufferGeometry(), I = []; let o = 0; for (const g of L) { for (const i of g.index.array) I.push(i + o); o += g.attributes.position.count; } for (const k of ['position', 'normal', 'uv']) { const n = L[0].attributes[k].itemSize, a = new Float32Array(o * n); let at = 0; for (const g of L) { a.set(g.attributes[k].array, at); at += g.attributes[k].array.length; } G.setAttribute(k, new T.BufferAttribute(a, n)); } G.setIndex(I); return G; }
 class Vox {
   constructor(g, A, light) {
     this.g = g; this.A = A; if (!light) return; const d = A.data; this.group = new T.Group(); A.group.add(this.group); light.flipY = false; light.channel = 1; light.colorSpace = T.SRGBColorSpace; light.anisotropy = 4;
@@ -56,7 +58,7 @@ class Vox {
       const o = new T.Group(), k = new Panel({ id, door: true, n: 8, m: 16, cs: wd / 8, cz: h / 16, half: .022, skin: .008, sty: [5, 5], gut: 4, edge: 4, core: 4, put: (s, z, t) => [s, z, -t], light: () => () => [0, 0], uv: p => [p[0] / wd, 1 - p[1] / h] });
       /* the hinge is at one end; the door swings around it */
       const m = ax ? V(at, .012, -c) : V(c, .012, -at), along = ax ? V(0, 0, -1) : V(1, 0, 0); k.c = m.clone(); k.along = along; k.w = wd; k.h = h; o.position.copy(m).addScaledVector(along, -hinge * wd / 2); k.yaw0 = Math.atan2(-along.z * hinge, along.x * hinge); k.o = o; k.ax = ax; k.at = at; k.pos = c; k.nz = ax ? V(1, 0, 0) : V(0, 0, 1); k.rest = ang * (id % 2 ? 1 : -1); k.a = k.to = k.rest; this.group.add(o);
-      const kn = new T.Group(); for (const s of [-1, 1]) { const b = new T.Mesh(Vox.knob ||= new T.SphereGeometry(.030, 14, 10), this.brass ||= new T.MeshStandardMaterial({ color: 0xb98a3a, metalness: .9, roughness: .3 })); b.position.set(wd - .085, .98, s * .062); const q = new T.Mesh(Vox.stem ||= new T.CylinderGeometry(.011, .018, .05, 10).rotateX(Math.PI / 2), this.brass); q.position.set(wd - .085, .98, s * .042); kn.add(b, q); } o.add(kn); k.kn = kn; o.rotation.y = k.yaw0 + k.a; return k;
+      const kn = new T.Group(); { const b = new T.Mesh(Vox.knob ||= oneMesh([-1, 1].flatMap(s => [new T.SphereGeometry(.030, 12, 8).translate(0, 0, s * .062), new T.CylinderGeometry(.011, .018, .05, 8).rotateX(Math.PI / 2).translate(0, 0, s * .042)])), this.brass ||= new T.MeshStandardMaterial({ color: 0xb98a3a, metalness: .9, roughness: .3 })); b.position.set(wd - .085, .98, 0); kn.add(b); } o.add(kn); k.kn = kn; o.rotation.y = k.yaw0 + k.a; return k;
     });
     this.gear(); this.reset();
   }

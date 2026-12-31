@@ -97,7 +97,7 @@ AFRAME.registerComponent('torn-apes', {
   /* Only the place you are in stays in the headset's memory. The others are let go a few seconds after you leave and come back when you return. */
   sweep() { const keep = this.areas.lobby.pics; for (const t of [...ONCARD]) if (!keep.has(t)) t.dispose(); },          // a mode is over: clear out its signs, screens and skins
   trim(dt) {
-    if ((this.trimT = (this.trimT || 0) + dt) < 1) return; const d = this.trimT, L = Object.values(this.areas).filter(A => A.pics); this.trimT = 0; const keep = new Set(), gone = []; for (const A of L) { A.idle = A.group.visible ? 0 : A.idle + d; if (A.idle < 8) { if (A.group.visible || A.held) { A.held = true; A.pics.forEach(t => keep.add(t)); } } else if (A.held) { A.held = false; gone.push(A); } }
+    if ((this.trimT = (this.trimT || 0) + dt) < 1) return; const d = this.trimT, L = Object.values(this.areas).filter(A => A.pics); this.trimT = 0; const keep = new Set(), gone = []; for (const A of L) { A.idle = A.group.visible ? 0 : A.idle + d; if (A.idle < 3) { if (A.group.visible || A.held) { A.held = true; A.pics.forEach(t => keep.add(t)); } } else if (A.held) { A.held = false; gone.push(A); } }
     for (const A of gone) A.pics.forEach(t => { if (!keep.has(t)) t.dispose(); });
   },
   bright(A, k) { for (const m of A.lit) m.lightMapIntensity = Math.PI * 2 * k; },
@@ -153,7 +153,7 @@ AFRAME.registerComponent('torn-apes', {
   goLobby() { this.enter('lobby', LOBBY_START, 0); this.sound.setHum(.25); },
   finish(a, b) { if (!this.mode) return; const m = this.mode; this.mode = null; m.stop(); this.hud(''); this.sign(a, b || 'PICK A PORTAL'); this.goLobby(); this.sweep(); this.fadeOut = 1; this.say(a + (b ? '. ' + b : ''), 5); },
   swap(M) { const m = this.mode; this.mode = null; m?.stop(); this.hud(''); this.sweep(); this.launch(M); },
-  launch(M) { if (!this.full) return this.say(`THIS ROOM IS STILL LOADING. ${this.pct || 0}%`, 2); this.told = false; this.modeT = 0; const m = this.mode = new M(this); this.sound.setHum(1); this.hud(''); try { m.start(); } catch (e) { console.error(e); this.mode = null; try { m.stop(); } catch (_) { /* half built */ } this.hud(''); this.goLobby(); this.say('THAT ROOM DID NOT LOAD. RELOAD THE GAME', 6); } this.fadeOut = 1; },
+  launch(M) { if (!this.full) return this.say(`THIS ROOM IS STILL LOADING. ${this.pct || 0}%`, 2); this.told = false; this.modeT = 0; this.sweep(); const m = this.mode = new M(this); this.sound.setHum(1); this.hud(''); try { m.start(); } catch (e) { console.error(e); this.mode = null; try { m.stop(); } catch (_) { /* half built */ } this.hud(''); this.goLobby(); this.say('THAT ROOM DID NOT LOAD. RELOAD THE GAME', 6); } this.fadeOut = 1; },
 
   /* ---------- mirrors ---------- */
   buildMirror() {

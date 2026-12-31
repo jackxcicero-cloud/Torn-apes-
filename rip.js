@@ -4,7 +4,7 @@ const PARTNAME = { armL: 'ARM', armR: 'ARM', legL: 'LEG', legR: 'LEG', earL: 'EA
 
 /* cut the big map into blocks, so the headset only draws the ones you can look at */
 function slice(group, size = 9, cut = [4.35]) {
-  const jobs = []; group.traverse(m => { if (m.isMesh && m.geometry.index && m.geometry.index.count > 9000) jobs.push(m); });
+  const jobs = []; group.traverse(m => { if (m.isMesh && m.geometry.index && m.geometry.index.count > 24000) jobs.push(m); });
   for (const m of jobs) {
     const g = m.geometry, I = g.index.array, P = g.attributes.position, cells = {}; for (let i = 0; i < I.length; i += 3) { const k = Math.floor(P.getX(I[i]) / size) + ',' + Math.floor(P.getZ(I[i]) / size) + ',' + cut.filter(h => Math.max(P.getY(I[i]), P.getY(I[i + 1]), P.getY(I[i + 2])) > h).length; (cells[k] ||= []).push(I[i], I[i + 1], I[i + 2]); }
     for (const k in cells) { const q = new T.BufferGeometry(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(cells[k]); const b = new T.Box3(), v = V(); for (const i of cells[k]) b.expandByPoint(v.fromBufferAttribute(P, i)); q.boundingBox = b; q.boundingSphere = b.getBoundingSphere(new T.Sphere()); const o = new T.Mesh(q, m.material); o.position.copy(m.position); o.quaternion.copy(m.quaternion); o.scale.copy(m.scale); m.parent.add(o); } m.removeFromParent();
@@ -258,7 +258,7 @@ class BeMonster {                                       // one monster, twenty r
     g.black(0); this.stand_(best || N.n[N.doors].clone().add(V(0, 1.4, 0)), Math.random() * 6); g.fadeOut = 1; g.say('KILL THEM ALL', 3); g.sound.growl(g.head, 3, 1.8, 40); this.tip = 12;
   }
   tick(dt) {
-    const g = this.g, c = TUNE.beMonster, s = this.s; if (this.solo) this.solo.tick(dt); this.clock = Math.max(0, this.solo ? this.clock - dt : (this.ends - performance.now()) / 1000); this.n = (this.n || 0) + 1; if (this.s !== s) return;
+    const g = this.g, c = TUNE.beMonster, s = this.s; if (this.solo) this.solo.tick(dt); this.clock = Math.max(0, this.solo ? this.clock - dt : (this.ends - performance.now()) / 1000); this.n = (this.n || 0) + 1; if (this.s !== s) return; this.vox?.warm?.();
     const start = this.waking, on = this.s.phase === 'play' && !start; if (on && !this.woke) { this.woke = true; if (this.hunter) this.wake(); else if (!this.out) { g.say('IT IS IN THE BUILDING', 3); g.sound.growl(null, 1, 2.4, 40); } }
     if (this.hunter && start && !this.M.wake) g.black(1); this.brute?.tick(dt); if (this.tv) { const o = g.net.others.get(this.monster), n = o?.now; if (n && this.monster) this.tv.tick(dt, V(n[0], n[1], n[2]), new T.Quaternion(n[3], n[4], n[5], n[6]), [this.brute?.f.root, o.giant?.root]); }
     if (this.grip) { this.grip.t += dt; if (!this.hunter && !g.net.others.get(this.monster)) { const id = this.grip.id; this.grip = null; this.ground(id); } } this.soar(dt); const foe = this.hunter ? g.head : start ? null : g.net.others.get(this.monster)?.p, look = foe || g.head; g.speed = (this.hunter ? this.brute ? 1 : this.dash(dt) : g.lostArm ? 1.1 : 1.3) * (this.stun > 0 && !this.hunter ? .6 : 1); this.maulTick(dt); if (!this.tag) this.guestTick(dt); const feet = this.runs ? V(look.x, World.floor(look, 0), look.z) : null;
