@@ -2,11 +2,11 @@
 The body is one smooth sculpt (blended volumes, not separate shapes). Eyes sit at z=0, facing -Y."""
 import bpy, sys, os, math, numpy as np, cv2
 from types import SimpleNamespace
-sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from looks import LOOKS
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from looks import LOOKS; from styles import STYLES; LOOKS.update(STYLES)
 from mathutils import Vector
 from skimage.measure import marching_cubes
 from scipy.ndimage import gaussian_filter
-OUT,PREV=sys.argv[1:3]; LOOK=LOOKS[sys.argv[3]]() if len(sys.argv)>3 else None; h=.0045
+OUT,PREV=sys.argv[1:3]; LOOK=LOOKS[sys.argv[3]]() if len(sys.argv)>3 else None; QUICK='QUICK' in os.environ; h=.0062 if QUICK else getattr(LOOK,'grid',.0045)          # QUICK=1: a rough one, to look at the shape
 lo=np.array([-1.0,-.34,-.86]); hi=np.array([1.0,.30,.29])
 ax=[np.arange(lo[i],hi[i],h,dtype=np.float32) for i in range(3)]
 half=ax[0]>-.03; Xs=ax[0][half]
@@ -95,6 +95,8 @@ def math_(op,a,b):
 sep=N.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'],sep.inputs[0]); arm=math_('GREATER_THAN',math_('ABSOLUTE',sep.outputs[0],0),.24)
 fz,fx=noise(150,(1,1,.13)),noise(150,(.13,1,1)); fur=math_('ADD',math_('MULTIPLY',fz,math_('SUBTRACT',1,arm)),math_('MULTIPLY',fx,arm))
 skin=noise(120,(1,1,1),6); hgt=math_('ADD',math_('MULTIPLY',fur,at.outputs['Alpha']),math_('MULTIPLY',math_('MULTIPLY',skin,.55),math_('SUBTRACT',1,at.outputs['Alpha'])))
+if getattr(LOOK,'weave',0):                         # cloth: threads crossing over and under
+    mv=lambda i:math_('SINE',math_('MULTIPLY',sep.outputs[i],LOOK.weave),0); hgt=math_('ADD',math_('MULTIPLY',hgt,.35),math_('MULTIPLY',math_('ADD',math_('MULTIPLY',mv(0),mv(2)),1),.33))
 bp=N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=1; bp.inputs['Distance'].default_value=LOOK.fur if LOOK else .0055; L.new(hgt,bp.inputs['Height']); L.new(bp.outputs[0],B.inputs['Normal'])
 ao=N.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value=.07; ao.samples=16
 k=math_('MULTIPLY',math_('ADD',math_('MULTIPLY',hgt,.8),.62),math_('POWER',ao.outputs['AO'],1.3))
@@ -107,9 +109,9 @@ act(low); d=low.modifiers.new('d','DECIMATE'); d.ratio=(LOOK.tris if LOOK else 1
 low.data.color_attributes.remove(low.data.color_attributes[0])
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.2,island_margin=.004); bpy.ops.object.mode_set(mode='OBJECT')
 lm=bpy.data.materials.new('ape'); lm.use_nodes=True; low.data.materials.append(lm); LN=lm.node_tree
-sc.render.engine='CYCLES'; sc.cycles.samples=24; imgs={}
+sc.render.engine='CYCLES'; sc.cycles.samples=3 if QUICK else 24; TX=1024 if QUICK else 2048; imgs={}
 for nm in('color','normal'):
-    im=imgs[nm]=bpy.data.images.new('ape_'+nm,2048,2048); 
+    im=imgs[nm]=bpy.data.images.new('ape_'+nm,TX,TX); 
     if nm=='normal': im.colorspace_settings.name='Non-Color'
     n=LN.nodes.new('ShaderNodeTexImage'); n.image=im; LN.nodes.active=n; n.select=True
     L.new((em if nm=='color' else B).outputs[0],O.inputs[0])
@@ -141,6 +143,8 @@ for n,(a,b,p) in bones.items():
     if n.startswith('upper'): r=np.maximum(r-.02,.004)+np.maximum(0,.20-np.abs(P[:,0]))*1.2
     W.append(1/np.maximum(r,.003)**5)
 W=np.array(W).T; keep=np.argsort(-W,1)[:,:4]; m0=np.zeros_like(W); np.put_along_axis(m0,keep,1,1); W=W*m0; W/=W.sum(1,keepdims=True)
+if hasattr(LOOK,'gape'):                                 # a mouth drawn on: the skin under it stretches down with the chin
+    k=np.array([LOOK.gape(*p) for p in P]); bn=list(bones); hi_,ji=bn.index('head'),bn.index('jaw'); t=W[:,hi_]+W[:,ji]; W[:,hi_]=t*(1-k); W[:,ji]=t*k
 for j,n in enumerate(bones):
     vg=low.vertex_groups.new(name=n)
     for i in np.nonzero(W[:,j]>.01)[0]: vg.add([int(i)],float(W[i,j]),'REPLACE')
@@ -174,7 +178,7 @@ def wire(pts,r,mt,bone):
     for p,q in zip(sp.points,pts): p.co=(*q,1)
     o=bpy.data.objects.new('w',cu); sc.collection.objects.link(o); act(o); bpy.ops.object.convert(target='MESH'); add(bpy.context.object,mt,bone)
 def metal(m): next(q for q in m.node_tree.nodes if q.type=='BSDF_PRINCIPLED').inputs['Metallic'].default_value=.8
-if LOOK: LOOK.parts(SimpleNamespace(V=Vector,smat=smat,sph=sph,spike=spike,stitch=stitch,ray=ray,disc=disc,torus=torus,box=box,wire=wire,metal=metal,PU=PU,CL=CL,TH=TH))
+if LOOK: LOOK.parts(SimpleNamespace(V=Vector,smat=smat,sph=sph,spike=spike,stitch=stitch,ray=ray,disc=disc,torus=torus,box=box,wire=wire,metal=metal,low=low,add=add,PU=PU,CL=CL,TH=TH))
 else:
     for s in(1,-1):
         e=Vector((s*.058,-.108,.022)); R=.0415; sph(e,R,WH,'head',(1,1,1.08)); dr=Vector((-s*.10,-1,.0)).normalized(); r=.0285
@@ -187,6 +191,7 @@ else:
 act(low,*parts[1:]); bpy.ops.object.join(); low.parent=ro; mod=low.modifiers.new('a','ARMATURE'); mod.object=ro
 print('ape tris',sum(len(p.vertices)-2 for p in low.data.polygons),flush=True)
 act(ro,low); bpy.ops.export_scene.gltf(filepath=f'{OUT}/ape.glb',export_format='GLB',use_selection=True,export_yup=True,export_image_format='JPEG',export_animations=False)
+if 'NOVIEW' in os.environ: sys.exit()
 # ---- preview ----
 def light(loc,e,c,s):
     l=bpy.data.lights.new('l','AREA'); l.energy=e; l.color=c; l.size=s; o=bpy.data.objects.new('l',l); o.location=loc; o.rotation_euler=(Vector((0,0,-.25))-o.location).to_track_quat('-Z','Y').to_euler(); sc.collection.objects.link(o)
