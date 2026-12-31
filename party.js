@@ -354,10 +354,12 @@ class RingParty extends Party {
 /* The parasite lab is not a match: it runs for as long as somebody is in it. The server only passes on what people press, the host works out what happens. */
 const BIODO = new Set('ta tb tn mv grub let rope claw fire volt ice gas rad heal end ser door gun shot sym unsym down up inf bite pull eat eatb env fast dna cell rip hold drop jab'.split(' '));
 class BioParty extends Party {
-  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 0, seconds: 3600, head: 0, end: 0 }, o)); this.g = 'bio'; }
-  more() { return {}; } tick() {}
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 0, seconds: 3600, head: 0, end: 0 }, o)); this.g = 'bio'; this.beat = Date.now(); }
+  more() { return {}; }
+  /* the headset that runs the lab went to sleep: somebody who is awake takes over */
+  tick() { if (this.in.size < 2) { this.beat = Date.now(); return; } if (Date.now() - this.beat < 4000) return; const L = [...this.in]; this.host = L[(L.indexOf(this.host) + 1) % L.length]; this.beat = Date.now(); this.push(); }
   join(id) { if (this.in.has(id)) return; this.in.add(id); if (!this.host || !this.in.has(this.host)) this.host = id; this.phase = 'play'; this.push(); }
-  leave(id) { if (!this.in.delete(id)) return; if (!this.in.size) { this.phase = 'idle'; this.host = ''; return; } if (this.host === id) this.host = [...this.in][0]; this.push({ what: 'unsym', id: '', by: id }); }
+  leave(id) { if (!this.in.delete(id)) return; if (!this.in.size) { this.phase = 'idle'; this.host = ''; return; } if (this.host === id) { this.host = [...this.in][0]; this.beat = Date.now(); } this.push({ what: 'unsym', id: '', by: id }); }
   act(by, what, id) { if (!this.in.has(by) || !BIODO.has(what) || !/^[\w.:\- ]{0,12}$/.test(id)) return false; if (what === 'inf' && by !== this.host) return false; this.push({ what, id, by }); return true; }
 }
 /* NPC: one monster with ten guesses, a crowd that all looks the same, and the players hiding in it. in, dead. c0.. never were anybody; b0.. are computer players */

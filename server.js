@@ -64,7 +64,7 @@ function enter(ws, d) {
 }
 const kicked = new Map(); let wrong = 0; setInterval(() => { wrong = 0; for (const [k, v] of kicked) if (v.t < Date.now()) kicked.delete(k); }, 36e5);
 wss.on('connection', ws => {
-  ws.id = crypto.randomUUID().slice(0, 8); ws.alive = true; ws.budget = 60; ws.wrong = 0; ws.hear = false; ws.on('pong', () => { ws.alive = true; }); ws.on('error', () => {}); ws.on('close', () => leave(ws));
+  ws.id = crypto.randomUUID().slice(0, 8); ws.alive = true; ws.budget = 150; ws.wrong = 0; ws.hear = false; ws.on('pong', () => { ws.alive = true; }); ws.on('error', () => {}); ws.on('close', () => leave(ws));
   ws.on('message', (raw, bin) => {
     if (--ws.budget < 0) return; if (bin) return talk(ws, raw); let d; try { d = JSON.parse(raw); } catch { return; } if (!d || typeof d !== 'object') return;
     if (d.t === 'login') { if (ws.key !== undefined) return; ws.key = String(d.key); Promise.race([bank.ready, new Promise(r => setTimeout(r, 6000))]).then(() => { ws.acc = bank.login(ws.key, cleanName(d.name)); ws.me = looks(d); hello(ws); }); return; }
@@ -91,7 +91,7 @@ wss.on('connection', ws => {
       else if (d.t === 'team') { if (ws.place && ws.place !== 'AWAY') for (const c of r) if (c !== ws && c.place === ws.place) send(c, { t: 'team', k: code(d.k, 8), v: d.v, id: ws.id }); }
       else if (d.t === 'party' || d.t === 'do' || d.t === 'pups') {
         const P = d.g === 'dead' ? r.dead : d.g === 'thing' ? r.thing : d.g === 'sleep' ? r.sleep : d.g === 'grub' ? r.grub : d.g === 'toy' ? r.toy : d.g === 'fish' ? r.fish : d.g === 'train' ? r.train : d.g === 'ring' ? r.ring : d.g === 'bio' ? r.bio : d.g === 'hub' ? r.hub : d.g === 'npc' ? r.npc : null; if (!P) return; if (d.t === 'party') return d.on ? P.join(ws.id) : P.leave(ws.id);
-        if (d.t === 'pups') { if (ws.id === P.host && Array.isArray(d.b) && d.b.length <= 200 && d.b.every(v => Number.isFinite(v) && Math.abs(v) < 500)) { if (P === r.ring) { P.bots_ = {}; for (let i = 0; i + 8 < d.b.length; i += 9) P.bots_['c' + d.b[i]] = [d.b[i + 1], d.b[i + 2], d.b[i + 3]]; } all(ws.room, { t: 'pups', g: d.g, b: d.b }, ws); } return; }
+        if (d.t === 'pups') { if (ws.id === P.host && Array.isArray(d.b) && d.b.length <= 200 && d.b.every(v => Number.isFinite(v) && Math.abs(v) < 500)) { if (P === r.ring) { P.bots_ = {}; for (let i = 0; i + 8 < d.b.length; i += 9) P.bots_['c' + d.b[i]] = [d.b[i + 1], d.b[i + 2], d.b[i + 3]]; } P.beat = Date.now(); all(ws.room, { t: 'pups', g: d.g, b: d.b }, ws); } return; }
         if (d.do === 'out' && !(d.g === 'fish' ? ws.p?.[0] < -6.9 && ws.p[1] > .2 : d.g === 'toy' ? ws.p?.[2] > 7.8 : ws.p?.[2] < -18.5)) return; P.act(ws.id, String(d.do), String(d.id ?? '').slice(0, 12));
       } else if (d.t === 'sew') d.on ? r.sew.join(ws.id) : r.sew.leave(ws.id);
       else if (d.t === 'sewdo') {                       // the host speaks for the computer grubs, everyone else only for themselves
@@ -102,8 +102,8 @@ wss.on('connection', ws => {
     }
   });
 });
-setInterval(() => { for (const c of wss.clients) c.budget = 60; }, 1000);
-setInterval(() => { for (const r of rooms.values()) { r.arena.tick(.25); r.sew.tick(.25); r.dead.tick(.25); r.thing.tick(.25); r.sleep.tick(.25); r.grub.tick(.25); r.toy.tick(.25); r.fish.tick(.25); r.train.tick(.25); r.hub.tick(.25); r.npc.tick(.25); } }, 250);
+setInterval(() => { for (const c of wss.clients) c.budget = 150; }, 1000);
+setInterval(() => { for (const r of rooms.values()) { r.arena.tick(.25); r.sew.tick(.25); r.dead.tick(.25); r.thing.tick(.25); r.sleep.tick(.25); r.grub.tick(.25); r.toy.tick(.25); r.fish.tick(.25); r.train.tick(.25); r.hub.tick(.25); r.npc.tick(.25); r.bio.tick(.25); } }, 250);
 setInterval(() => { for (const r of rooms.values()) r.ring.tick(.05); }, 50);          // fists are quicker than everything else
 setInterval(() => { for (const c of wss.clients) { if (!c.alive) { c.terminate(); continue; } c.alive = false; c.ping(); } }, 20000);
 server.listen(PORT, () => console.log('Grubby VR running on port ' + PORT));

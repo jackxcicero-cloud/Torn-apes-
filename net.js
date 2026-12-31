@@ -12,7 +12,7 @@ class Net {
   open() {
     this.state = 'CONNECTING'; const ws = this.ws = new WebSocket(this.url); ws.binaryType = 'arraybuffer';
     ws.onopen = () => this.say({ t: 'login', key: this.key(), ...this.g.profile }); ws.onmessage = e => { try { if (typeof e.data !== 'string') return this.g.voice.got(e.data); this.got(JSON.parse(e.data)); } catch (x) { console.error(x); } };
-    ws.onclose = () => { this.drop(); if (this.g.mode?.heard) this.g.finish('LOST CONNECTION', 'TRY AGAIN'); this.state = 'RECONNECTING'; this.want = this.room || 'PUBLIC'; this.room = ''; setTimeout(() => this.open(), 4000); };
+    ws.onclose = () => { this.drop(); if (this.g.mode?.lost) this.g.mode.lost(); else if (this.g.mode?.heard || this.g.mode?.party && kindOf(this.g.mode) && !this.g.mode.solo) this.g.finish('LOST CONNECTION', 'TRY AGAIN'); this.state = 'RECONNECTING'; this.want = this.room || 'PUBLIC'; this.room = ''; setTimeout(() => this.open(), 4000); };
   }
   get on() { return this.ws && this.ws.readyState === 1; }
   get count() { return this.room ? this.others.size + 1 : 0; }
@@ -31,7 +31,7 @@ class Net {
   drop() { for (const id of [...this.others.keys()]) this.left(id); }
   left(id) { const o = this.others.get(id); if (o) { this.g.voice.drop(o); o.giant?.root.removeFromParent(); o.ape.root.removeFromParent(); o.tag.mesh.removeFromParent(); o.ape.mats.forEach(m => m.dispose()); o.tag.mesh.material.map.dispose(); this.others.delete(id); } }
   got(d) {
-    if (d.t === 'welcome') { this.drop(); this.lead = null; this.id = d.id; this.room = d.room; this.state = 'ONLINE'; this.note = ''; this.name(d.name); d.players.forEach(p => this.player(p)); this.g.voice.hear(); }
+    if (d.t === 'welcome') { this.drop(); this.lead = null; this.id = d.id; this.room = d.room; this.state = 'ONLINE'; this.note = ''; this.name(d.name); d.players.forEach(p => this.player(p)); this.g.voice.hear(); this.g.mode?.again?.(d.id); }
     else if (d.t === 'fun') this.g.mods.party(d);
     else if (d.t === 'account') this.account(d); else if (d.t === 'did' || d.t === 'list') this.g.mods.got(d); else if (d.t === 'code') this.g.computer.msg = d.text; else if (d.t === 'link') this.link = d.code; else if (d.t === 'role') { this.role = d.role; this.g.say(d.role ? 'YOU ARE A MOD NOW! PRESS X ON YOUR LEFT HAND' : 'YOU ARE NOT A MOD ANYMORE', 5); }
     else if (d.t === 'hush') { this.quiet = d.on; this.g.say(d.on ? 'A MOD MUTED YOU' : 'YOU CAN TALK AGAIN', 4); } else if (d.t === 'shut') this.note = 'YOU WERE KICKED FROM ' + d.room;
