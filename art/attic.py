@@ -33,7 +33,7 @@ def cloth(p0,p1,z,m,seed,two=True):                               # a blanket hu
     for k in range(b):
         for i in(0,a): f=(S[0][i][k],S[0][i][k+1],S[1][i][k+1],S[1][i][k]); bm.faces.new(f if i==0 else f[::-1])
     for i in range(a): bm.faces.new((S[0][i][b],S[0][i+1][b],S[1][i+1][b],S[1][i][b]))
-    finish(bm,m,None,0,True)
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:]); finish(bm,m,None,0,True)
 def fairy(p,q,n,sag=.12):                                        # strings of little lights
     p,q=V(p),V(q); P=[p.lerp(q,t/12)+V((0,0,-sag*math.sin(math.pi*t/12))) for t in range(13)]; tube(P,.005,'dark',5)
     for k in range(n): t=(k+.5)/n*12; i=int(t); c=P[i].lerp(P[min(12,i+1)],t-i); bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=1,radius=.019); bm.transform(M.Translation(c-V((0,0,.02)))); finish(bm,'glowwarm',None,0,True)
@@ -69,11 +69,22 @@ for k in range(7):                                               # candles on th
 B=bx(place(0,0)); B(-.42,.42,-.30,.30,.10,.125,m='oak',b=.01); [B(*sorted((s*.40,s*.32)),*sorted((t*.28,t*.20)),0,.10,m='wood',b=.006) for s in(-1,1) for t in(-1,1)]; col(-.42,.42,-.30,.30,0,.125); anchor('board',place(0,0,0,.127))
 anchor('rise',place(0,2.9)); anchor('stairs',place(0,SY+.5)); [anchor(f'seat{k}',place(1.05*math.sin(k*math.tau/8+math.pi),1.05*math.cos(k*math.tau/8+math.pi))) for k in range(8)]
 box(-1.0,1.0,SY,SY+.9,0,.03,'dark',.004); box(-1.05,1.05,SY+.9,SY+.96,0,.9,'wood',.01); col(-1.05,1.05,SY+.88,SY+.98,0,.95); [box(s-.03,s+.03,SY,SY+.96,0,.9,'wood',.01) for s in(-1.05,1.05)]
-for x,y,s,r in((-6.8,-2.9,.9,.2),(-5.6,-3.6,.7,.5),(-6.6,-3.4,.6,.1),(6.4,-3.3,1.0,-.2),(7.4,-2.2,.75,.4),(5.2,-3.8,.6,.7)): crate(x,y,s,r)
-for x,y,z,r in((-6.7,-2.95,.9,.4),(6.4,-3.3,1.0,.2),(3.9,-3.9,0,.1),(4.0,-3.85,.4,.3),(-3.8,-3.9,0,.2)): carton(x,y,z,.6,.45,.4,r)
-sofa(-4.7,.6,R,w=1.8); floorlamp(5.0,1.6,1.5,16); table(6.6,.6,.3,1.1,.7,.6); chair(3.6,-2.2,2.4)
-anchor('sign',M.Translation((0,Y0-.35,2.75))); l=bpy.data.lights.new('moon','AREA'); l.shape='RECTANGLE'; l.size=1.6; l.size_y=1.4; l.energy=130; l.color=(.45,.6,1); o=bpy.data.objects.new('moon',l); o.location=(-3.6,SY+.2,3.0); o.rotation_euler=(1.25,0,-.3); sc.collection.objects.link(o)
-point(0,1,4.2,30,(.35,.48,1),.6); point(-4,1.6,2.2,14,(1,.55,.25),.2); point(4,2,2.2,14,(1,.55,.25),.2)
+for x,y,s,r in((-5.75,-3.9,.9,.12),(-4.75,-4.05,.7,.4),(-5.8,-2.85,.66,-.1),(5.75,-3.95,.9,-.12),(5.85,-2.85,.72,.3)): crate(x,y,s,r)
+for x,y,z,r in((-5.7,-3.9,.9,.4),(5.7,-3.95,.9,.2),(4.7,-4.15,0,.1),(4.75,-4.12,.4,.3),(-3.8,-4.1,0,.2),(5.85,-2.85,.72,.1)): carton(x,y,z,.6,.45,.4,r)
+sofa(-5.1,.4,R,w=1.8); floorlamp(5.5,1.9,1.15,26); table(5.55,.55,R,1.1,.7,.6); chair(3.9,-2.5,2.4); floorlamp(-5.6,1.95,1.15,26)
+box(-5.9,-4.3,-1.35,1.95,0,.014,'rug',.004); box(4.1,5.9,-1.9,1.9,0,.014,'rug2' if os.path.exists(f'{TEX}/rug2.jpg') else 'rug',.004)
+def mattress(x,y,r,m,c):                                         # where the sleepover sleeps: a mattress, a blanket pushed aside, a pillow
+    p=place(x,y,r); box(-.48,.48,-.95,.95,.015,.17,'cream',.05,p); col(x-.5,x+.5,y-.5,y+.5,0,.17)
+    bm=bmesh.new(); N=14; g=[[bm.verts.new((-.56+1.12*u/N,-1.0+1.25*v/N,.232+.022*math.sin(u*1.3+v*.9+x)+.018*math.sin(v*1.7-u*.6)-(.13*max(0,abs(u/N-.5)*2-.82)/.18))) for v in range(N+1)] for u in range(N+1)]
+    for u in range(N):
+        for v in range(N): bm.faces.new((g[u][v],g[u+1][v],g[u+1][v+1],g[u][v+1]))
+    bmesh.ops.solidify(bm,geom=bm.faces[:],thickness=-.03); bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:]); finish(bm,m,p,0,True); pillow(x-math.sin(r)*.68,y+math.cos(r)*.68,.27,.5,c,r)
+mattress(-3.5,-1.9,.35,'quilt','blue2'); mattress(4.9,-.9,-.12,'teal','yellow2'); mattress(-2.1,-3.3,1.2,'red2','moss')
+# a round window in the gable behind you, with the moon outside
+zc=3.35; lathe([(.50,-.03),(.62,-.03),(.64,.05),(.50,.05),(.50,-.03)],'wood',M.Translation((0,SY+.01,zc))@M.Rotation(-R,4,'X'),36); lathe([(.0,.012),(.51,.012)],'glow',M.Translation((0,SY+.01,zc))@M.Rotation(-R,4,'X'),36)
+box(-.52,.52,SY+.02,SY+.06,zc-.025,zc+.025,'wood',.004); box(-.025,.025,SY+.02,SY+.06,zc-.52,zc+.52,'wood',.004)
+anchor('sign',M.Translation((0,Y0-.35,3.05))); l=bpy.data.lights.new('moon','AREA'); l.shape='DISK'; l.size=.9; l.energy=150; l.color=(.45,.6,1); o=bpy.data.objects.new('moon',l); o.location=(0,SY+.14,zc); o.rotation_euler=(1.15,0,0); sc.collection.objects.link(o)
+point(0,1,4.2,30,(.35,.48,1),.6); point(-3.4,3.0,2.0,26,(1,.60,.30),.18); point(3.4,3.0,2.0,26,(1,.60,.30),.18); point(0,2.9,2.9,20,(1,.70,.45),.2)
 # ---- the way up from the loft in the lobby: a pull-down stair and a hatch. Its own part, set down in the lobby by the game (bottom step at the origin, going towards -x)
 def climb():
     n=9; rise=2.45; run=2.35
@@ -81,7 +92,7 @@ def climb():
     for s in(-1,1):
         bm=bmesh.new(); f=bm.faces.new([bm.verts.new((x,s*.45,z)) for x,z in((.06,0),(.06,.20),(-run-.05,rise+.02),(-run-.05,rise-.26),(-.18,0))]); bmesh.ops.solidify(bm,geom=[f],thickness=.05); finish(bm,'honey')
         tube([(-.2,s*.47,.85),(-run,s*.47,rise+.55)],.022,'wood',8); [tube([(x,s*.47,.2-x*1.02),(x,s*.47,.66-x*1.02+(-x)*-.02)],.014,'wood',6) for x in(-.25,-1.2,-2.1)]
-    box(-3.15,-2.45,-.62,.62,2.40,2.45,'wood',.01); box(-3.2,-3.15,-.66,.66,2.2,3.75,'plank',.01); [box(-3.15,-2.42,*sorted((s*.66,s*.60)),2.2,3.75,'plank',.01) for s in(-1,1)]
-    box(-3.14,-3.12,-.6,.6,2.45,3.7,'dark'); [box(-2.46,-2.38,*sorted((s*.74,s*.58)),2.3,3.65,'white',.02) for s in(-1,1)]; box(-2.46,-2.38,-.74,.74,3.50,3.64,'white',.02); lathe([(.0,3.30),(.05,3.33),(.05,3.38),(.0,3.41)],'glowwarm',place(-2.8,0),10)
+    box(-3.15,-2.45,-.62,.62,2.40,2.45,'wood',.01); box(-3.2,-3.15,-.66,.66,2.2,3.42,'plank',.01); [box(-3.15,-2.42,*sorted((s*.66,s*.60)),2.2,3.42,'plank',.01) for s in(-1,1)]
+    box(-3.14,-3.12,-.6,.6,2.45,3.38,'dark'); [box(-2.46,-2.38,*sorted((s*.74,s*.58)),2.3,3.28,'white',.02) for s in(-1,1)]; box(-2.46,-2.38,-.74,.74,3.24,3.40,'white',.02); lathe([(.0,3.05),(.05,3.08),(.05,3.13),(.0,3.16)],'glowwarm',place(-2.8,0),10)
 solo('atticstair',climb)
 export('attic')

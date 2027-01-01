@@ -13,7 +13,7 @@ class Pale extends Man {
   }
 }
 const BRUTES = { butcher: { big: 1.4, eye: 2.05, speed: 5.4, reach: .85, hold: 'L' }, pale: { big: 1.55, eye: 2.70, speed: 4.6, reach: 1.15, low: 1.12, lowEye: .84 }, tenant: { big: 1.12, eye: 1.72, speed: 3.7, reach: .62, low: 1, lowEye: .66 },
-  taxi: { big: 1.3, eye: 1.62, speed: 4, reach: .95, low: 1.3, lowEye: 1.12, hands: true }, butler: { big: 1.4, eye: 2.24, speed: 4.3, reach: 1.05 } };          // hands: he always walks on his hands, like a gorilla
+  taxi: { big: 1.3, eye: 1.62, speed: 4, reach: .95, low: 1.3, lowEye: 1.12, hands: true }, butler: { big: 1.4, eye: 2.24, speed: 4.3, reach: 1.05 }, stray: { big: 1.2, eye: 1.3, speed: 4, reach: .95, low: 1.15, lowEye: .98, run: 1.55, hands: true }, drown: { big: 1.4, eye: 2.14, speed: 4.1, reach: 1.05 } };          // hands: he always walks on his hands, like a gorilla
 const SAWS = { earL: .5, earR: .5, armL: 1.4, armR: 1.4, head: 1.9, half: 2.6 };          // metres of blade it takes
 
 /* joystick walking for somebody too heavy to swing on their arms. o: { base } the floor they stand on */
@@ -23,9 +23,10 @@ function stickWalk(g, o, dt, speed) {
   const h = wpos(g.cam), fl = o.base ?? 0, to = V(h.x, 0, h.z), n = Math.max(1, Math.ceil(speed * dt / .12)); for (let i = 0; i < n; i++) { to.addScaledVector(go, dt * speed / n); for (const y of [.5, 1.3]) { const p = to.clone().setY(fl + y); World.pushOut(p, .3, true); to.x = p.x; to.z = p.z; } } r.position.x += to.x - h.x; r.position.z += to.z - h.z; const fy = World.floor(V(to.x, fl, to.z)), nb = fl + T.MathUtils.clamp(fy - fl, -6 * dt, 3.4 * dt); r.position.y += nb - fl; o.base = nb; r.updateMatrixWorld(true); o.pace = go.length() * speed; o.go = go;
 }
 
+const C_ = b => b.C.run || 1.3;
 /* the body, worn by you (own) or by a friend */
 class Brute {
-  constructor(m, kind, own) { this.m = m; const g = this.g = m.g; this.kind = kind; this.own = own; this.C = BRUTES[kind]; this.f = kind === 'taxi' ? new Collector(g) : kind === 'butler' ? new Pale(g, 'butler', g.guestTex.butler, 2.20) : kind === 'tenant' ? new Tenant(g) : kind === 'pale' ? new Pale(g) : new Man(g); this.f.outfit(false); g.scene.add(this.f.root); this.low = !!this.C.hands; this.cut = new Map(); this.done = 0; if (own) this.f.b.head.scale.setScalar(.001); else this.f.root.visible = false; }
+  constructor(m, kind, own) { this.m = m; const g = this.g = m.g; this.kind = kind; this.own = own; this.C = BRUTES[kind]; this.f = kind === 'taxi' ? new Collector(g) : kind === 'butler' ? new Pale(g, 'butler', g.guestTex.butler, 2.20) : kind === 'stray' ? new Stray(g) : kind === 'drown' ? new Drown(g) : kind === 'tenant' ? new Tenant(g) : kind === 'pale' ? new Pale(g) : new Man(g); this.f.outfit(false); g.scene.add(this.f.root); this.low = !!this.C.hands; this.cut = new Map(); this.done = 0; if (own) this.f.b.head.scale.setScalar(.001); else this.f.root.visible = false; }
   drop() { this.f.vo?.stop?.(); this.f.root.removeFromParent(); this.f.mats.forEach(m => m.dispose()); }
   /* you become him, wherever you are standing now */
   wear(p) { const g = this.g, C = this.C; this.low = !!C.hands; this.base = World.floor(V(p.x, p.y, p.z)); this.sink = 0; this.size(C.hands ? C.low : C.big, V(p.x, this.base + (C.hands ? C.lowEye : C.eye), p.z)); g.me.root.visible = g.twin.root.visible = false; g.ghost = true; g.freeze = !C.hands; this.f.put(p.x, p.z, g.rig.rotation.y + Math.PI, this.base); }
@@ -38,15 +39,15 @@ class Brute {
     else { const b = World.floor(h, .1), up = this.room(h, 3) - b; if (up < 1.9) return g.say('NO SPACE TO STAND UP', 1.6); this.low = false; this.base = b; this.sink = Math.max(0, C.eye - up + .16); this.size(C.big, V(h.x, b + C.eye - this.sink, h.z)); g.freeze = true; g.sound.crack(h); }
     g.sound.growl(h, 2, .8, 52); g.share('crawl', this.low ? 1 : 0);
   }
-  walk(dt) { const m = this.m; stickWalk(this.g, this, dt, m.waking || m.s.phase !== 'play' ? 0 : this.C.speed * (m.grip ? .6 : 1) * (this.f.pace?.() ?? 1) * (m.dash?.(dt) || 1)); this.duck(dt); m.ram?.(dt, this); }
+  walk(dt) { const m = this.m; stickWalk(this.g, this, dt, m.waking || m.s.phase !== 'play' ? 0 : this.C.speed * (m.grip ? .6 : 1) * (this.f.pace?.() ?? 1) * (m.dash?.(dt) || 1) * (m.pool ? 2.1 : 1) * (m.blind_ > 0 ? .25 : 1)); this.duck(dt); m.ram?.(dt, this); }
   /* low ceilings: he bends his knees */
-  duck(dt) { const g = this.g, h = g.head, p = V(h.x, this.base + 1, h.z), top = this.room(p, 2.4), want = Math.max(0, this.C.eye - (top - this.base) + .14), d = T.MathUtils.clamp(want - this.sink, -2.5 * dt, 6 * dt); this.sink += d; g.rig.position.y -= d; g.rig.updateMatrixWorld(true); }
+  duck(dt) { const g = this.g, h = g.head, p = V(h.x, this.base + 1, h.z), top = this.room(p, 2.4), want = Math.max(this.m.pool ? this.C.eye - .62 : 0, this.C.eye - (top - this.base) + .14), d = T.MathUtils.clamp(want - this.sink, -2.5 * dt, 6 * dt); this.sink += d; g.rig.position.y -= d; g.rig.updateMatrixWorld(true); }
   tick(dt) {
     const g = this.g, f = this.f, m = this.m;
     if (this.own) {
       const stick = g.vr ? g.raw.right?.buttons[3]?.pressed : g.keys.KeyC; if (stick && !this.was && m.s.phase === 'play' && !m.waking) this.toggle(); this.was = stick; if (this.low && (this.tell = (this.tell || 0) - dt) < 0) { this.tell = 2; g.share('crawl', 1); }
-      const a = g.ahead_(), y = Math.atan2(a.x, a.z), [L, R] = g.handPose; f.root.visible = true; f.fing = this.kind === 'butcher' ? null : g.fing;
-      if (this.low) { let q = y - f.face; q = Math.atan2(Math.sin(q), Math.cos(q)); f.face += q * Math.min(1, dt * 6); f.crouch(dt, g.head.clone().addScaledVector(flat(a).normalize(), -.10), a, L, R, Math.hypot(g.vel.x, g.vel.z) + (g.phase ? 1.5 : 0)); g.speed = 1.3; }
+      const a = g.ahead_(), y = Math.atan2(a.x, a.z), [L, R] = g.handPose; f.root.visible = !this.off; f.fing = this.kind === 'butcher' ? null : g.fing;
+      if (this.low) { let q = y - f.face; q = Math.atan2(Math.sin(q), Math.cos(q)); f.face += q * Math.min(1, dt * 6); f.crouch(dt, g.head.clone().addScaledVector(flat(a).normalize(), -.10), a, L, R, Math.hypot(g.vel.x, g.vel.z) + (g.phase ? 1.5 : 0)); g.speed = C_(this) * (m.blind_ > 0 ? .4 : 1); }
       else { const h = V(g.head.x, this.base, g.head.z).addScaledVector(V(Math.sin(y), 0, Math.cos(y)), -.12); if (f.p.distanceTo(h) > .004) f.speed = Math.max(.1, Math.min(3.2, this.pace || 0)); f.p.copy(h); f.face = y; f.pose(dt, {}); f.root.position.y = f.p.y + Math.min(f.tall || 2.15, g.head.y - f.p.y); f.root.updateMatrixWorld(true); f.reach('L', L.p, L.q, V(.5, -.8, 0).applyAxisAngle(UP, y)); f.reach('R', R.p, R.q, V(-.5, -.8, 0).applyAxisAngle(UP, y)); if (g.fing) { f.curl('L', ...g.fing[0]); if (this.kind !== 'butcher') f.curl('R', ...g.fing[1]); } }
     } else {
       const o = g.net.others.get(m.monster), P = o?.p, on = !!P && !!o.now && o.area === g.place_(); f.root.visible = on && !this.off; if (!on) return; const fg = o.fing; f.fing = fg ? [fg.slice(0, 3), fg.slice(3)] : null; const q = new T.Quaternion(...o.now.slice(3, 7)), look = V(0, 0, -1).applyQuaternion(q), L = { p: V(o.now[7], o.now[8], o.now[9]), q: new T.Quaternion(...o.now.slice(10, 14)) }, R = { p: V(o.now[14], o.now[15], o.now[16]), q: new T.Quaternion(...o.now.slice(17, 21)) };

@@ -4,7 +4,7 @@ const STUFF = { need: 2.4, eyes: 5, near: 12 }, rng_ = s => () => { s = s + 0x6D
 /* loaded after everything else, so that nobody has to wait for it */
 async function loadGuests(g, glb, pic) {
   const [tx, bt, hd, ...t] = await Promise.all([glb('taxi.glb'), glb('butler.glb'), glb('hoard.glb'), pic('assets/taxi_paint.jpg'), pic('assets/taxi_normal.jpg'), pic('assets/butler_paint.jpg'), pic('assets/butler_normal.jpg')]); for (const q of t) { q.flipY = false; q.anisotropy = 4; } t[0].colorSpace = t[2].colorSpace = T.SRGBColorSpace;
-  g.guestTex = { taxi: { paint: t[0], normal: t[1] }, butler: { paint: t[2], normal: t[3] } }; g.hoard = {}; hd.scene.updateMatrixWorld(true); hd.scene.traverse(o => { if (o.isMesh) g.hoard[o.name] = o; }); g.tpl.taxi = tx.scene; g.tpl.butler = bt.scene;
+  g.guestTex = { taxi: { paint: t[0], normal: t[1] }, butler: { paint: t[2], normal: t[3] } }; g.hoard = {}; hd.scene.updateMatrixWorld(true); hd.scene.traverse(o => { if (o.isMesh) g.hoard[o.name] = o; }); g.tpl.taxi = tx.scene; g.tpl.butler = bt.scene; await loadProwl(g, glb, pic);
 }
 class Collector extends Pale { constructor(g) { super(g, 'taxi', g.guestTex.taxi, 1.62); this.lean = .78; this.airy = 1.62; } }
 
@@ -48,17 +48,17 @@ class Dining {
   drop() { this.root.traverse(o => { if (o.isMesh) o.material.dispose(); }); this.root.removeFromParent(); this.inst.forEach(q => { q.I.removeFromParent(); q.I.material.dispose(); q.I.dispose(); }); }
 }
 
-const GUESTDO = new Set(['stuff', 'snip', 'free', 'clatter', 'bell']);
+const GUESTDO = new Set(['stuff', 'snip', 'free', 'clatter', 'bell', 'dazzle']);
 Object.assign(BeMonster.prototype, {
   /* he can have arrived late: the models load in the background */
   guests_() {
     const k = this.s.kind, g = this.g; if (this.s.phase !== 'play' || !g.hoard || this.tag) return; if (k === 'taxi' && !this.hoard_) this.hoard_ = new Hoard(this); if (k === 'butler' && !this.dining) this.dining = new Dining(this);
     if (BRUTES[k] && !this.brute) { this.brute = new Brute(this, k, this.hunter); if (this.hunter) this.brute.wear(g.head); }
   },
-  guestsGone() { this.hoard_?.drop(); this.hoard_ = null; this.dining?.drop(); this.dining = null; this.echo?.drop(); this.echo = null; for (const id of [...this.stuffed_?.keys() || []]) this.unsew(id); this.shelf_?.forEach(a => { a.root.removeFromParent(); a.mats.forEach(m => m.dispose()); }); this.shelf_ = []; this.eyes_?.stop(); this.eyes_ = null; this.cup_?.o.removeFromParent(); this.cup_ = null; this.flown?.forEach(f => f.o.removeFromParent()); this.flown = []; this.sew_ = 0; this.sewing_ = 0; this.bell_ = 0; this.pulls = null; },
+  guestsGone() { this.prowlGone(); this.hoard_?.drop(); this.hoard_ = null; this.dining?.drop(); this.dining = null; this.echo?.drop(); this.echo = null; for (const id of [...this.stuffed_?.keys() || []]) this.unsew(id); this.shelf_?.forEach(a => { a.root.removeFromParent(); a.mats.forEach(m => m.dispose()); }); this.shelf_ = []; this.eyes_?.stop(); this.eyes_ = null; this.cup_?.o.removeFromParent(); this.cup_ = null; this.flown?.forEach(f => f.o.removeFromParent()); this.flown = []; this.sew_ = 0; this.sewing_ = 0; this.bell_ = 0; this.pulls = null; },
   guest(what, id, part, v, n) {
     const g = this.g, S = g.sound, me = id === this.me, p = v && V(v[0], v[1], v[2]);
-    if (what === 'stuff') return this.stuff(id, p, v[3], this.o_?.stuffed || 45);
+    if (what === 'dazzle') return this.dazzled(id); if (what === 'stuff') return this.stuff(id, p, v[3], this.o_?.stuffed || 45);
     if (what === 'snip') { const z = this.stuffed_?.get(id); if (!z) return; z.n = n; z.sew.forEach(q => q.forEach((o, i) => { o.visible = i >= n; })); S.thud(z.p, 3, 1900, .14, 'bandpass'); S.thud(z.p, 2.5, 900, .2, 'bandpass', .05); S.crack(z.p); if (me) { g.buzzAll(.7, 120); g.say('SOMEBODY IS PULLING YOUR STITCHES OUT!', 1.4); } if (this.hunter && !(this.told > performance.now())) { this.told = performance.now() + 7000; g.say('SOMEBODY IS TOUCHING YOUR COLLECTION!', 2.5); S.voice('taxi_who', null, 1.6); } return; }
     if (what === 'free') { const z = this.stuffed_?.get(id); if (!z) return; g.burst(z.p, [0xe8dcc0, 0xd8c8a0, 0xffffff], 60, 2); S.chime(true); this.unsew(id); this.ground(id, z.p); const who = part === this.me ? 'YOU' : this.name(part); if (me) g.say('YOU ARE FREE! RUN!', 2.5); else if (!this.hunter && !/^b/.test(id)) g.say(`${who} SAVED ${this.name(id)}!`, 2); return; }
     if (what === 'clatter') { const c = this.dining?.cups[+id.slice(1)]; if (c) { c.on = false; this.dining.fresh = true; } g.burst(p, [0xffffff, 0xe8e4da, 0xc8c4ba], 26, 2.4); for (let i = 0; i < 5; i++) S.thud(p, 3.2, 2600 + Math.random() * 2600, .10, 'bandpass', i * .035); this.echo?.ring(p, part === 'hit' ? 6 : 12, 1); if (part === 'hit' && this.hunter) { g.flash(0xffffff, .7); g.buzzAll(1, 300); g.say('SOMEBODY THREW A PLATE AT YOU', 2); } return; }
@@ -90,7 +90,7 @@ Object.assign(BeMonster.prototype, {
 
   /* ---------- every frame ---------- */
   guestTick(dt) {
-    this.guests_(); const g = this.g, k = this.brute?.kind, on = this.s.phase === 'play' && !this.waking; this.hoard_?.tick(dt); this.dining?.tick(dt); this.throwTick(dt); if (this.stuffed_?.size) for (const [id, z] of this.stuffed_) if (id === this.me) { z.d.copy(flat(g.ahead_()).normalize()); this.stiff(id, g.twins.ape, z); }
+    this.guests_(); const g = this.g, k = this.brute?.kind, on = this.s.phase === 'play' && !this.waking; this.hoard_?.tick(dt); this.dining?.tick(dt); this.throwTick(dt); this.prowlTick(dt); if (this.stuffed_?.size) for (const [id, z] of this.stuffed_) if (id === this.me) { z.d.copy(flat(g.ahead_()).normalize()); this.stiff(id, g.twins.ape, z); }
     if (k !== 'taxi' && k !== 'butler') return; const stick = g.vr ? !!g.raw.right?.buttons[3]?.pressed : !!g.keys.KeyC, press = stick && !this.stick_; this.stick_ = stick; this.bell_ = (this.bell_ || 0) + dt;
     if (this.hunter && k === 'butler') { this.echo ||= new Echo(this); this.echo.tick(dt); if (press && on) { if (this.bell_ > 22) this.act('bell', ''); else g.say(`THE BELL NEEDS ${Math.ceil(22 - this.bell_)} MORE SECONDS`, 1.2); } if (this.grip && on && this.grip.t > 1 && this.dining) { const h = this.hang(); if (h && Math.hypot(h.p.x - this.dining.at.x, h.p.z - this.dining.at.z) < 1.75 && Math.abs(h.p.y - this.dining.at.y) < 2.4 && !(this.ate > performance.now())) { this.ate = performance.now() + 900; this.act('serve', this.grip.id); } } }
     if (this.hunter && k === 'taxi') { this.sewTick(dt, on); const M = [...this.stuffed_ || []], want = M.length && on && !this.noEyes; if (press) this.noEyes = !this.noEyes; if (want) { const [, z] = M[Math.floor(performance.now() / 1000 / STUFF.eyes) % M.length]; (this.eyes_ ||= new SpyTV(g, '● THROUGH THEIR EYES')).tick(dt, z.p.clone().addScaledVector(z.d, .2).add(V(0, .05, 0)), Q().setFromUnitVectors(V(0, 0, -1), z.d)); } else if (this.eyes_) { this.eyes_.stop(); this.eyes_ = null; } }

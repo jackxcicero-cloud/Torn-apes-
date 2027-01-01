@@ -1,6 +1,7 @@
-"""Makes the Taxidermist and the Butler ready for the game: fewer triangles, one painted picture, four fingers. usage: GAME=1 python monsters2game.py taxi|butler OUTDIR"""
+"""Makes the Taxidermist and the Butler ready for the game: fewer triangles, one painted picture, four fingers. usage: GAME=1 python monsters2game.py taxi|butler|stray|drown OUTDIR"""
 import sys,os; os.environ["GAME"]="1"; ARGS=sys.argv[1:3]; sys.argv=[sys.argv[0],"none","none"]; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'monsters2.py')).read()); KIND,OUT=ARGS
-import re; D=taxidermist() if KIND=='taxi' else butler()[0]; sc=C.scene; RAY=dict(taxi=9500,skull=2600,apron=900,butler=12500)
+if KIND in('stray','drown'): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'monsters3.py')).read())
+import re; D=dict(taxi=lambda:taxidermist(),butler=lambda:butler()[0],stray=lambda:stray(),drown=lambda:drowned())[KIND](); sc=C.scene; RAY=dict(taxi=9500,skull=2600,apron=900,butler=12500,stray=12000,drown=15000)
 def act(*o): bpy.ops.object.select_all(action='DESELECT'); [q.select_set(True) for q in o]; C.view_layer.objects.active=o[0]
 def tris(o): return sum(len(p.vertices)-2 for p in o.data.polygons)
 bone=lambda n:re.sub(r'^f(\d)([ab][LR])$',lambda m:f"f{min(2,int(m[1])) if m[1]!='4' else 3}{m[2]}",n)          # the fourth finger moves with the third one
@@ -16,7 +17,7 @@ for o in list(D.all):
     a=o.data.color_attributes.new('Col','FLOAT_COLOR','POINT'); n=len(o.data.vertices); q=np.ones((n,4),np.float32); q[:,:3]=np.array(c)[:3]; q[:,:3]*=np.random.default_rng(len(hard)).uniform(.8,1.15,(n,1)); a.data.foreach_set('color',np.clip(q,0,1).ravel()); (glow if B.inputs['Emission Strength'].default_value>.1 and B.inputs['Emission Color'].default_value[0]>.02 else metal if B.inputs['Metallic'].default_value>.5 else hard).append(o)
 def one(L,name):
     act(*L); bpy.ops.object.join(); o=C.object; o.name=name; o.data.materials.clear(); m=bpy.data.materials.new(name); m.use_nodes=True; o.data.materials.append(m); B=base(m); B.inputs['Roughness'].default_value=.3 if name=='metal' else .6; B.inputs['Metallic'].default_value=.85 if name=='metal' else 0; a=m.node_tree.nodes.new('ShaderNodeVertexColor'); a.layer_name='Col'; m.node_tree.links.new(a.outputs[0],B.inputs['Base Color'])
-    if name=='glow': B.inputs['Emission Color'].default_value=(1,.32,.03,1); B.inputs['Emission Strength'].default_value=1.4
+    if name=='glow': B.inputs['Emission Color'].default_value=dict(stray=(1,.62,.20,1),drown=(.70,.93,1,1)).get(KIND,(1,.32,.03,1)); B.inputs['Emission Strength'].default_value=1.4
     while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
     return o
 extra=[one(L,n) for L,n in((hard,'bits'),(metal,'metal'),(glow,'glow')) if L]; print({o.name:tris(o) for o in extra},flush=True)
@@ -42,7 +43,7 @@ if len(soft)>1:          # one after the other, so that the mask does not get th
 for q,h in zip(P_,soft):
     mt=h.data.materials[0]; nt=mt.node_tree; B=base(mt); O=next(n for n in nt.nodes if n.type=='OUTPUT_MATERIAL'); em=nt.nodes.new('ShaderNodeEmission'); nt.links.new(B.inputs['Base Color'].links[0].from_socket,em.inputs[0])
     for nm in('paint','normal'):
-        n=LN.nodes.new('ShaderNodeTexImage'); n.image=IM[nm]; LN.nodes.active=n; nt.links.new((em if nm=='paint' else B).outputs[0],O.inputs[0]); act(q,h); [setattr(o,'hide_render',o not in(q,h)) for o in sc.objects]; bpy.ops.object.bake(type='EMIT' if nm=='paint' else 'NORMAL',use_selected_to_active=True,cage_extrusion=.02,max_ray_distance=.05,margin=6)
+        n=LN.nodes.new('ShaderNodeTexImage'); n.image=IM[nm]; LN.nodes.active=n; nt.links.new((em if nm=='paint' else B).outputs[0],O.inputs[0]); act(q,h); [setattr(o,'hide_render',o not in(q,h)) for o in sc.objects]; bpy.ops.object.bake(type='EMIT' if nm=='paint' else 'NORMAL',use_selected_to_active=True,cage_extrusion=.010 if KIND=='drown' else .02,max_ray_distance=.022 if KIND=='drown' else .05,margin=6)
 for nm,im in IM.items(): im.file_format='JPEG'; im.filepath_raw=f'{OUT}/{KIND}_{nm}.jpg'; im.save()
 print('baked',flush=True); [bpy.data.objects.remove(o) for o in soft+([q for q in P_ if q is not low])]
 for n in[n for n in LN.nodes if n.type=='TEX_IMAGE']: LN.nodes.remove(n)

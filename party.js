@@ -380,11 +380,13 @@ class NpcParty extends Party {
 }
 /* Voting for what to play in Be the Monster */
 class HubParty extends Party {
-  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 15, seconds: 0, head: 0, end: 0, games: 5 }, o)); this.g = 'hub'; this.v = {}; this.m = {}; }
-  push(hit) { this.tell({ t: 'party', g: 'hub', phase: this.phase, time: Math.round(this.t * 10) / 10, in: this.in.size, v: { ...this.v }, m: { ...this.m }, hit: hit || null }); }
+  constructor(tell, one, o = {}) { super(tell, one, Object.assign({ wait: 15, seconds: 0, head: 0, end: 0, games: 7 }, o)); this.g = 'hub'; this.v = {}; this.m = {}; }
+  push(hit) { this.tell({ t: 'party', g: 'hub', phase: this.phase, time: Math.round(this.t * 10) / 10, in: this.in.size, who: [...this.in], live: this.o.live?.() || null, v: { ...this.v }, m: { ...this.m }, hit: hit || null }); }
   leave(id) { delete this.v[id]; delete this.m[id]; super.leave(id); }
   act(by, what, id) { const n = +id; if (what === 'map' && this.in.has(by) && [0, 1, 2].includes(n)) { this.m[by] = n; this.push(); return true; } if (what !== 'vote' || !this.in.has(by) || !Number.isInteger(n) || n < 0 || n >= this.o.games) return false; this.v[by] = n; this.push(); return true; }
   most(v) { const c = {}; for (const n of Object.values(v)) c[n] = (c[n] || 0) + 1; const top = Math.max(0, ...Object.values(c)), L = Object.keys(c).filter(n => c[n] === top); return L.length ? +L[Math.floor(Math.random() * L.length)] : -1; }
-  begin() { let go = this.most(this.v); const map = this.most(this.m); if (go < 0) go = map < 0 ? Math.floor(Math.random() * this.o.games) : Math.random() < .5 ? 0 : 3; this.v = {}; this.m = {}; this.phase = 'wait'; this.t = this.o.wait; this.push({ what: 'go', id: go, map }); }
+  /* somebody new: everybody waits a little longer for them, but not forever */
+  join(id) { const n = this.in.size; super.join(id); if (n && this.in.size > n && this.phase === 'wait' && this.t < 9 && (this.held_ = (this.held_ || 0) + 1) < 4) { this.t = 9; this.push(); } }
+  begin() { let go = this.most(this.v); const map = this.most(this.m), L = this.o.live?.(); this.held_ = 0; if (L && (go < 0 || [0, 5, 6].includes(go) || go === L.id)) go = L.id; if (go < 0) go = map < 0 ? Math.floor(Math.random() * this.o.games) : [0, 3, 5, 6][Math.floor(Math.random() * 4)]; this.v = {}; this.m = {}; this.phase = 'wait'; this.t = this.o.wait; this.push({ what: 'go', id: go, map }); }
 }
 if (typeof module !== 'undefined') module.exports = { NpcParty, HubParty, BioParty, DeadParty, ThingParty, SleepParty, GrubParty, ToyParty, FishParty, TrainParty, RingParty };

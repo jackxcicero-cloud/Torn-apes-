@@ -4,7 +4,7 @@ const wpos = o => o.getWorldPosition(V());
 
 /* ---------- tweak these ---------- */
 const TUNE = {
-  brightness: { warehouse: 2.4, lobby: 1.3, play: 1.6, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3, den: 2.6, sitcom: 1.5, street: 2.6, bedroom: 2.4, station: 2.2, plant: 2.2, forest: 3.6, morgue: 1.7, steve: 2.2, attic: 2.4, grub: 2.6, toy: 2.0, dock: 2.8, train: 2.2, ring: 2.4, biolab: 2.2, labwing: 2.2, hub: 2.0, backrooms: 2.0, mansion: 2.6 },
+  brightness: { warehouse: 2.4, lobby: 1.3, play: 1.6, house: 2.6, candy: 1.05, basement: 2.2, school: 2.6, carnival: 3, den: 2.6, sitcom: 1.5, street: 2.6, bedroom: 2.4, station: 2.2, plant: 2.2, forest: 3.6, morgue: 1.7, steve: 2.2, attic: 2.4, grub: 2.6, toy: 2.0, dock: 2.8, train: 2.2, ring: 2.4, biolab: 2.2, labwing: 2.2, hub: 2.7, backrooms: 2.0, mansion: 2.6 },
   jump: 1.9, keep: 1.2, maxJump: 8.5, hop: 1, gravity: 9.8,        // how hard a push throws you, the top speed, extra lift off the ground
   arm: 1.5, unstick: 1, memory: .1, drag: 5, stickSpeed: 3.2,
   handRoll: 0.9,                                        // how far palms turn inward, in radians
@@ -123,6 +123,7 @@ const JELLY = '\nfloat jy = clamp(-(transformed.y + .08) / .6, 0., 1.3), ja = 1.
 const BATTER = `\nif (uHurt > 0.) { vec3 q = vBody * 38.; float a = sin(q.x + 1.7 * sin(q.y * .7)) * sin(q.y * 1.1 + 1.3 * sin(q.z * .8)) * .5 + .5, b = sin(q.x * 2.3 + 2.) * sin(q.y * 2.9 + sin(q.x * 1.7) * 1.4) * .5 + .5, f = smoothstep(-.19, -.13, vBody.y) * smoothstep(-.03, .07, vBody.z);
   float p = f * smoothstep(1.02 - uHurt * 1.15, 1.25 - uHurt * 1.05, a), r = f * smoothstep(1.32 - uHurt * 1.05, 1.44 - uHurt * 1.05, b * .75 + a * .25); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.40, .13, .26) + vec3(.012, .0, .012), min(.92, p * 1.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.20, .006, .006) * (.55 + b), r * .95); }\n`;
 class Ape {
+  static dim = 1;          // how dark the game is right now, for bodies
   constructor(template, scale = 1) {
     this.jelly = { value: new T.Vector4(0, 0, 0, 0) };
     this.root = cloneRig(template); this.scale = scale; this.b = {}; this.rest = {}; this.mats = []; this.worn = {}; this.tint = { value: new T.Color(1, 1, 1) }; this.tintOn = { value: 0 }; this.cut = { value: new T.Vector4(0, 0, 0, 0) }; this.hurt = { value: 0 };
@@ -173,7 +174,7 @@ class Ape {
     if (this.swap && close !== this.close) { this.close = close; for (const q of this.swap) q.o.geometry = close ? q.full : q.low; }
   }
   friend(lite) { this.lite_ ||= lite; const L = {}; lite.traverse(o => { if (o.isSkinnedMesh) L[o.material.name] = o.geometry; }); this.swap = []; this.root.traverse(o => { if (o.isSkinnedMesh && L[o.material.name]) this.swap.push({ o, full: o.geometry, low: L[o.material.name] }); }); this.cull(); this.swap.forEach(q => { q.o.boundingSphere.radius = 2; }); }
-  env(at, k = .8) { if (this.simple ??= this.mats.some(m => m.name === 'ape')) this.lod(); for (const m of this.mats) { const tex = at; m.envMapIntensity = m.userData.wet ? k * 1.1 : k; if (m.envMap !== tex) { const had = !!m.envMap; m.envMap = tex; if (!had) m.needsUpdate = true; } } }
+  env(at, k = .8) { k *= Ape.dim; if (this.simple ??= this.mats.some(m => m.name === 'ape')) this.lod(); for (const m of this.mats) { const tex = at; m.envMapIntensity = m.userData.wet ? k * 1.1 : k; if (m.envMap !== tex) { const had = !!m.envMap; m.envMap = tex; if (!had) m.needsUpdate = true; } } }
   wear(slot, src) {
     if (this.worn[slot]) { this.worn[slot].removeFromParent(); this.mats = this.mats.filter(m => !this.worn[slot].mats.includes(m)); delete this.worn[slot]; }
     const shell = slot === 'body', worn = this.worn.body && !shell; if (shell && !this.own) this.b.head.scale.setScalar(src ? .001 : 1);      // inside a carton there is no head to see

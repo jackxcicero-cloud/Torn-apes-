@@ -254,8 +254,8 @@ def chair(x,y,r,m='wood'):
     for z in(.62,.76,.90): B(-.17,.17,.175,.2,z,z+.07,m=m)
     pcol(p,-.22,.22,-.22,.22,0,.5); pcol(p,-.22,.22,.15,.22,.5,1.0)
 def sofa(x,y,r,m='sofa',w=2.1):
-    p=place(x,y,r); B=bx(p); B(-w/2,w/2,-.42,.42,.1,.34,m=m,b=.05); B(-w/2,w/2,.18,.45,.3,.95,m=m,b=.09)
-    for s in(-1,1): B(*sorted((s*w/2,s*(w/2-.24))),-.46,.42,.1,.64,m=m,b=.09); B(*sorted((s*.01,s*(w/2-.25))),-.44,.2,.33,.5,m=m,b=.06); B(*sorted((s*.02,s*(w/2-.26))),.08,.24,.48,.86,m=m,b=.07); lathe([(.03,0),(.045,.1)],'wood',p@M.Translation((s*(w/2-.1),-.36,0)),10)
+    p=place(x,y,r); B=bx(p); B(-w/2+.04,w/2-.04,-.41,.40,.1,.36,m=m,b=.012); B(-w/2+.03,w/2-.03,.18,.45,.2,.95,m=m,b=.014)          # nothing flush with the arms: flush faces bake black
+    for s in(-1,1): B(*sorted((s*w/2,s*(w/2-.24))),-.46,.42,.1,.64,m=m,b=.016); B(*sorted((s*.003,s*(w/2-.235))),-.44,.2,.33,.5,m=m,b=.014); B(*sorted((s*.003,s*(w/2-.235))),.08,.24,.48,.86,m=m,b=.014); lathe([(.03,0),(.045,.1)],'wood',p@M.Translation((s*(w/2-.1),-.36,0)),10)
     pcol(p,-w/2,w/2,-.46,.45,0,.5); pcol(p,-w/2,w/2,.12,.45,.5,.95)
 def floorlamp(x,y,h=1.5,power=18,color=(1,.62,.3)):
     p=place(x,y); lathe([(.15,0),(.15,.02),(.03,.05),(.018,.1),(.018,h-.1),(.03,h-.08)],'dark',p,18); lathe([(.21,h-.12),(.13,h+.16)],'glowwarm',p,22); point(x,y,h+.35,power*.5,color); point(x,y,h-.3,power*.6,color); pcol(p,-.12,.12,-.12,.12,0,h)
